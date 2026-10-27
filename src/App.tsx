@@ -7,6 +7,7 @@ import { DocumentArchive } from "./components/DocumentArchive";
 import { EconomicsStudio } from "./components/EconomicsStudio";
 import { EconomicsCoOp } from "./components/EconomicsCoOp";
 import { ProgressDashboard } from "./components/ProgressDashboard";
+import { FinanceExamStudio } from "./components/FinanceExamStudio";
 import { GLOSSARY_TERMS } from "./lib/data/glossary";
 import {
   loadBookmarkedQuestionIds,
@@ -29,7 +30,7 @@ export default function App() {
   // Tab state within active subject
   // Business tabs: "practice" | "glossary" | "archive" | "progress"
   // Economics tabs: "econs-practice" | "econs-diagrams" | "econs-glossary" | "econs-branch"
-  const [businessTab, setBusinessTab] = useState<"practice" | "glossary" | "archive" | "progress">("practice");
+  const [businessTab, setBusinessTab] = useState<"practice" | "finance-test" | "glossary" | "archive" | "progress">("practice");
   const [econsTab, setEconsTab] = useState<"econs-practice" | "econs-diagrams" | "econs-glossary" | "econs-branch">("econs-practice");
 
   // Persistent States via permanent cookies / localStorage
@@ -159,6 +160,14 @@ export default function App() {
                 onSaveSubmission={handleSaveSubmission}
                 bookmarkedIds={bookmarkedIds}
                 onToggleBookmark={handleToggleBookmark}
+                onOpenFinanceTest={() => setBusinessTab("finance-test")}
+              />
+            )}
+
+            {businessTab === "finance-test" && (
+              <FinanceExamStudio
+                onSaveSubmission={handleSaveSubmission}
+                onReturnToPractice={() => setBusinessTab("practice")}
               />
             )}
 

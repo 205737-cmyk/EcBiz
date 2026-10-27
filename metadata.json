@@ -1,0 +1,6 @@
+{
+  "name": "EcBiz Study",
+  "description": "Zero-cost, CIE Cambridge-aligned Business Studies & Economics practice platform featuring 0264 syllabus glossary, verified question bank, two-pass blueprint generator, and instant AO1-AO4 assessment engine.",
+  "permissions": [],
+  "capabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

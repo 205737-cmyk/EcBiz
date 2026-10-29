@@ -71,7 +71,7 @@ export const BLUEPRINTS: Blueprint[] = [
     id: "bp-4m-outline",
     name: "03. Dual Factor Contextual Outline",
     marks: 4,
-    paper: 1,
+    paper: "both",
     unit: "Unit 2: People in business",
     commandWord: "Outline two",
     description: "Requires identifying two separate points (AO1) and applying each directly to the case context (AO2).",
@@ -132,7 +132,7 @@ export const BLUEPRINTS: Blueprint[] = [
     id: "bp-6m-analyse",
     name: "05. Balanced Analytical Examination (Pro & Con)",
     marks: 6,
-    paper: 1,
+    paper: "both",
     unit: "Unit 4: Operations management",
     commandWord: "Explain one advantage and one disadvantage",
     description: "Tests balanced analysis: 1 advantage and 1 disadvantage, each with contextual application and developed chain of analysis.",
@@ -410,13 +410,19 @@ export function generateScenario(
 ): DynamicScenario {
   let blueprint = BLUEPRINTS.find((b) => b.id === blueprintId);
   if (!blueprint) {
-    const candidates = BLUEPRINTS.filter((b) => {
+    let candidates = BLUEPRINTS.filter((b) => {
       const markMatch = targetMarks ? b.marks === targetMarks : true;
       const paperMatch = targetPaper
         ? b.paper === "both" || b.paper === targetPaper
         : true;
       return markMatch && paperMatch;
     });
+
+    // If no candidate matched both paper and mark, preserve the requested mark tier above all else
+    if (candidates.length === 0 && targetMarks) {
+      candidates = BLUEPRINTS.filter((b) => b.marks === targetMarks);
+    }
+
     blueprint =
       candidates[Math.floor(Math.random() * candidates.length)] || BLUEPRINTS[0];
   }

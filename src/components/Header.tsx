@@ -66,15 +66,14 @@ export function Header({
               <span>⚡ Quick Quiz</span>
             </button>
             <button
-              onClick={() => setActiveTab("finance-test")}
+              onClick={() => setActiveTab("sections")}
               className={`hover:text-[#0F2042] dark:hover:text-white transition-colors whitespace-nowrap shrink-0 pb-0.5 flex items-center gap-1.5 ${
-                activeTab === "finance-test"
+                activeTab === "sections"
                   ? "text-[#0F2042] dark:text-[#38BDF8] border-b-2 border-[#0F2042] dark:border-[#38BDF8] font-semibold"
-                  : "text-emerald-700 dark:text-emerald-400 font-semibold"
+                  : ""
               }`}
             >
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-              Finance Exam (5.1 & 5.2)
+              <span>Sections & Chapters</span>
             </button>
             <button
               onClick={() => setActiveTab("glossary")}

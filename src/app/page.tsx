@@ -11,6 +11,7 @@ import { EconomicsCoOp } from "../components/EconomicsCoOp";
 import { ProgressDashboard } from "../components/ProgressDashboard";
 import { FinanceExamStudio } from "../components/FinanceExamStudio";
 import { DailyQuickQuiz } from "../components/DailyQuickQuiz";
+import { SectionsView } from "../components/SectionsView";
 import { GLOSSARY_TERMS } from "../lib/data/glossary";
 import {
   loadBookmarkedQuestionIds,
@@ -31,10 +32,15 @@ export default function Home() {
   const [theme, setTheme] = useState<"light" | "dark">("light");
 
   // Tab state within active subject
-  // Business tabs: "practice" | "quick-quiz" | "finance-test" | "glossary" | "archive" | "progress"
+  // Business tabs: "practice" | "quick-quiz" | "sections" | "glossary" | "archive" | "progress"
   // Economics tabs: "econs-practice" | "econs-diagrams" | "econs-glossary" | "econs-branch"
-  const [businessTab, setBusinessTab] = useState<"practice" | "quick-quiz" | "finance-test" | "glossary" | "archive" | "progress">("practice");
+  const [businessTab, setBusinessTab] = useState<"practice" | "quick-quiz" | "sections" | "glossary" | "archive" | "progress">("practice");
   const [econsTab, setEconsTab] = useState<"econs-practice" | "econs-diagrams" | "econs-glossary" | "econs-branch">("econs-practice");
+
+  // Finance Exam Pop-up Modal State
+  const [showFinanceExamModal, setShowFinanceExamModal] = useState<boolean>(false);
+  const [selectedPracticeSection, setSelectedPracticeSection] = useState<string>("5");
+  const [selectedPracticeTopic, setSelectedPracticeTopic] = useState<string | undefined>("5.1");
 
   // Persistent States via permanent cookies
   const [submissions, setSubmissions] = useState<StudentSubmissionRecord[]>([]);
@@ -166,8 +172,24 @@ export default function Home() {
                 onSaveSubmission={handleSaveSubmission}
                 bookmarkedIds={bookmarkedIds}
                 onToggleBookmark={handleToggleBookmark}
-                onOpenFinanceTest={() => setBusinessTab("finance-test")}
+                onOpenFinanceTest={() => setShowFinanceExamModal(true)}
                 onOpenQuickQuiz={() => setBusinessTab("quick-quiz")}
+                onOpenSections={() => setBusinessTab("sections")}
+                initialSectionCode={selectedPracticeSection}
+                initialTopicCode={selectedPracticeTopic}
+              />
+            )}
+
+            {businessTab === "sections" && (
+              <SectionsView
+                initialSectionCode={selectedPracticeSection || "1"}
+                onSelectTopicForPractice={(sectionCode, topicCode) => {
+                  setSelectedPracticeSection(sectionCode);
+                  setSelectedPracticeTopic(topicCode);
+                  setBusinessTab("practice");
+                }}
+                onOpenFinanceExam={() => setShowFinanceExamModal(true)}
+                onReturnToPractice={() => setBusinessTab("practice")}
               />
             )}
 
@@ -204,13 +226,6 @@ export default function Home() {
 
                 <DailyQuickQuiz onOpenFullGlossary={() => setBusinessTab("glossary")} />
               </div>
-            )}
-
-            {businessTab === "finance-test" && (
-              <FinanceExamStudio
-                onSaveSubmission={handleSaveSubmission}
-                onReturnToPractice={() => setBusinessTab("practice")}
-              />
             )}
 
             {businessTab === "glossary" && (
@@ -286,6 +301,56 @@ export default function Home() {
           </div>
         </div>
       </footer>
+
+      {/* Finance Exam Pop-up Modal */}
+      {showFinanceExamModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="modal-finance-title"
+          className="fixed inset-0 z-50 overflow-y-auto bg-black/75 backdrop-blur-sm flex items-start justify-center p-3 sm:p-5 md:p-8"
+        >
+          <div
+            className="fixed inset-0 -z-10"
+            onClick={() => setShowFinanceExamModal(false)}
+          />
+
+          <div className="relative bg-[#FAF9F6] dark:bg-[#0C1322] border border-[#E7E5E4] dark:border-[#1E293B] rounded-2xl w-full max-w-6xl shadow-2xl overflow-hidden my-auto animate-in fade-in zoom-in-95 duration-150">
+            <div className="bg-[#0F2042] text-white px-5 sm:px-6 py-4 flex items-center justify-between border-b border-blue-900/50 sticky top-0 z-20">
+              <div className="flex items-center gap-3">
+                <span className="p-2 rounded-lg bg-emerald-500/20 text-emerald-400 text-lg">📝</span>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="px-2 py-0.5 rounded bg-emerald-500 text-[#0F172A] text-[10px] font-mono font-bold uppercase tracking-wider">
+                      Pop-up Benchmark Exam
+                    </span>
+                    <span className="text-xs text-blue-200 font-mono">Topics 5.1 & 5.2</span>
+                  </div>
+                  <h2 id="modal-finance-title" className="font-academic-serif text-lg sm:text-xl font-bold text-white">
+                    Paper 2 Finance Benchmark Examination
+                  </h2>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-3">
+                <button
+                  onClick={() => setShowFinanceExamModal(false)}
+                  className="px-3.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white text-xs font-semibold transition-colors flex items-center gap-1.5 cursor-pointer border border-white/15"
+                >
+                  <span>✕ Close Pop-up</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="p-4 sm:p-6 max-h-[82vh] overflow-y-auto">
+              <FinanceExamStudio
+                onSaveSubmission={handleSaveSubmission}
+                onReturnToPractice={() => setShowFinanceExamModal(false)}
+              />
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

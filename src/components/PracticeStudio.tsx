@@ -28,6 +28,7 @@ import {
 import { evaluateStudentEssay } from "../lib/engine/evaluator";
 import { checkWebGPUSupport, initializeWebLLM, WebLLMStatus } from "../lib/engine/webllm";
 import { formatTime } from "../lib/utils";
+import { FocusTimer } from "./FocusTimer";
 
 interface PracticeStudioProps {
   onSaveSubmission: (record: StudentSubmissionRecord) => void;
@@ -35,6 +36,9 @@ interface PracticeStudioProps {
   onToggleBookmark: (id: string) => void;
   onOpenFinanceTest?: () => void;
   onOpenQuickQuiz?: () => void;
+  onOpenSections?: () => void;
+  initialSectionCode?: string;
+  initialTopicCode?: string;
 }
 
 export function PracticeStudio({
@@ -43,18 +47,40 @@ export function PracticeStudio({
   onToggleBookmark,
   onOpenFinanceTest,
   onOpenQuickQuiz,
+  onOpenSections,
+  initialSectionCode,
+  initialTopicCode,
 }: PracticeStudioProps) {
   // Navigation / Practice Mode
+  // "topical_practice" = Practice by Paper 1 or Paper 2 with explicit 2m/4m/6m/8m/12m mark tiers
   // "paper2_case_study" = Authentic Paper 2 with full-length Case Study Insert & 8m/12m questions
-  // "topical_practice" = Practice by Section & Topic dropdowns
   // "verified_archive" = Browse verified past paper questions
-  const [practiceMode, setPracticeMode] = useState<"topical_practice" | "paper2_case_study" | "verified_archive">("paper2_case_study");
+  const [practiceMode, setPracticeMode] = useState<"topical_practice" | "paper2_case_study" | "verified_archive">(
+    "topical_practice"
+  );
 
-  // Topical Filter States
-  const [selectedSectionCode, setSelectedSectionCode] = useState<string>("5");
-  const [selectedTopicCode, setSelectedTopicCode] = useState<string>("5.1");
-  const [selectedMarkTier, setSelectedMarkTier] = useState<MarkTier>(8);
-  const [selectedPaper, setSelectedPaper] = useState<PaperNumber>(2);
+  // Focus Timer toggle state
+  const [showFocusTimer, setShowFocusTimer] = useState<boolean>(true);
+
+  // Paper & Mark Tier Selection States
+  const [selectedPaper, setSelectedPaper] = useState<PaperNumber>(1);
+  const [selectedMarkTier, setSelectedMarkTier] = useState<MarkTier>(4);
+  const [selectedSectionCode, setSelectedSectionCode] = useState<string>(initialSectionCode || "1");
+  const [selectedTopicCode, setSelectedTopicCode] = useState<string>(initialTopicCode || "1.1");
+
+  // Sync initial props if changed from parent
+  useEffect(() => {
+    if (initialSectionCode) {
+      setSelectedSectionCode(initialSectionCode);
+      if (initialTopicCode) {
+        setSelectedTopicCode(initialTopicCode);
+      } else {
+        const topics = getTopicsForSection(initialSectionCode);
+        if (topics.length > 0) setSelectedTopicCode(topics[0].code);
+      }
+      setPracticeMode("topical_practice");
+    }
+  }, [initialSectionCode, initialTopicCode]);
 
   // Paper 2 Case Study States
   const paper2Studies = getAllPaper2CaseStudies();
@@ -291,31 +317,25 @@ export function PracticeStudio({
 
   return (
     <div className="max-w-6xl mx-auto px-6 py-10 transition-colors">
-      {/* Top Banner: Direct Launcher for Finance Exam (Topics 5.1 & 5.2) */}
+      {/* Pop-up Exam Quick Launcher */}
       {onOpenFinanceTest && (
-        <div className="mb-8 p-5 bg-gradient-to-r from-[#0F2042] to-[#1E3A8A] text-white rounded-xl shadow-md flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="flex items-start gap-3">
-            <span className="p-2.5 rounded-lg bg-white/10 text-xl shrink-0">📊</span>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="px-2 py-0.5 rounded bg-emerald-500 text-white text-[10px] font-mono font-bold uppercase">
-                  Syllabus Benchmark Exam
-                </span>
-                <span className="text-xs text-blue-200 font-mono">Topics 5.1 & 5.2</span>
-              </div>
-              <h2 className="font-academic-serif font-bold text-lg text-white mt-0.5">
-                Practice Finance Test: Needs, Sources of Finance & Cash-Flow Forecasting
-              </h2>
-              <p className="text-xs text-blue-100 mt-0.5">
-                Structured 35-minute exam with cash-flow calculations, overdraft dilemmas, and full Cambridge mark schemes.
-              </p>
+        <div className="mb-6 p-3.5 bg-gradient-to-r from-emerald-950/80 via-[#0F2042] to-slate-900 border border-emerald-500/30 text-white rounded-xl shadow-xs flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <span className="p-1.5 rounded-lg bg-emerald-500/20 text-base shrink-0">📝</span>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="px-1.5 py-0.5 rounded bg-emerald-500 text-[#0F172A] text-[9px] font-mono font-bold uppercase">
+                Pop-up Benchmark Exam
+              </span>
+              <span className="font-academic-serif font-bold text-xs text-white">
+                Paper 2 Finance Test (Topics 5.1 & 5.2: Needs, Sources & Cash-Flow)
+              </span>
             </div>
           </div>
           <button
             onClick={onOpenFinanceTest}
-            className="px-5 py-2.5 bg-emerald-500 hover:bg-emerald-400 text-slate-900 font-bold text-xs rounded-lg transition-all shadow-sm shrink-0 flex items-center justify-center gap-2"
+            className="px-3 py-1.5 bg-emerald-400 hover:bg-emerald-300 text-slate-900 font-bold text-xs rounded-lg transition-all shrink-0 shadow-xs whitespace-nowrap"
           >
-            Launch Finance Test →
+            Launch Pop-up ↗
           </button>
         </div>
       )}
@@ -331,36 +351,58 @@ export function PracticeStudio({
           </p>
         </div>
 
-        {/* Engine Selector */}
-        <div className="flex items-center gap-2 bg-[#F5F5F4] dark:bg-[#1E293B] p-1.5 rounded-lg border border-[#E7E5E4] dark:border-[#334155] text-xs">
+        {/* Focus Timer & Engine Selectors */}
+        <div className="flex flex-wrap items-center gap-2.5">
           <button
-            onClick={() => setAiEngineType("instant")}
-            className={`px-3 py-1.5 font-medium rounded-md transition-colors whitespace-nowrap ${
-              aiEngineType === "instant"
-                ? "bg-white dark:bg-[#0F172A] text-[#0F2042] dark:text-[#38BDF8] shadow-sm font-semibold"
-                : "text-[#57534E] dark:text-[#94A3B8] hover:text-[#1C1917] dark:hover:text-white"
+            onClick={() => setShowFocusTimer(!showFocusTimer)}
+            className={`px-3 py-1.5 rounded-lg border text-xs font-semibold transition-all flex items-center gap-1.5 ${
+              showFocusTimer
+                ? "bg-[#0F2042] dark:bg-[#38BDF8] text-white dark:text-[#0F172A] border-[#0F2042] dark:border-[#38BDF8] shadow-sm"
+                : "bg-white dark:bg-[#162032] text-[#1C1917] dark:text-[#E2E8F0] border-[#D6D3D1] dark:border-[#334155] hover:bg-[#F5F5F4]"
             }`}
           >
-            Instant CIE Examiner
+            <span>⏱ Focus Countdown</span>
+            <span className="text-[10px] opacity-80">{showFocusTimer ? "Hide" : "Show"}</span>
           </button>
-          <button
-            onClick={() => {
-              if (!webllmEngine && webllmStatus.isSupported) {
-                handleLoadWebLLM();
-              } else if (webllmEngine) {
-                setAiEngineType("webllm");
-              }
-            }}
-            className={`px-3 py-1.5 font-medium rounded-md transition-colors whitespace-nowrap ${
-              aiEngineType === "webllm"
-                ? "bg-white dark:bg-[#0F172A] text-[#0F2042] dark:text-[#38BDF8] shadow-sm font-semibold"
-                : "text-[#57534E] dark:text-[#94A3B8] hover:text-[#1C1917] dark:hover:text-white"
-            }`}
-          >
-            Local Qwen 2.5 WebGPU
-          </button>
+
+          {/* Engine Selector */}
+          <div className="flex items-center gap-2 bg-[#F5F5F4] dark:bg-[#1E293B] p-1.5 rounded-lg border border-[#E7E5E4] dark:border-[#334155] text-xs">
+            <button
+              onClick={() => setAiEngineType("instant")}
+              className={`px-3 py-1.5 font-medium rounded-md transition-colors whitespace-nowrap ${
+                aiEngineType === "instant"
+                  ? "bg-white dark:bg-[#0F172A] text-[#0F2042] dark:text-[#38BDF8] shadow-sm font-semibold"
+                  : "text-[#57534E] dark:text-[#94A3B8] hover:text-[#1C1917] dark:hover:text-white"
+              }`}
+            >
+              Instant CIE Examiner
+            </button>
+            <button
+              onClick={() => {
+                if (!webllmEngine && webllmStatus.isSupported) {
+                  handleLoadWebLLM();
+                } else if (webllmEngine) {
+                  setAiEngineType("webllm");
+                }
+              }}
+              className={`px-3 py-1.5 font-medium rounded-md transition-colors whitespace-nowrap ${
+                aiEngineType === "webllm"
+                  ? "bg-white dark:bg-[#0F172A] text-[#0F2042] dark:text-[#38BDF8] shadow-sm font-semibold"
+                  : "text-[#57534E] dark:text-[#94A3B8] hover:text-[#1C1917] dark:hover:text-white"
+              }`}
+            >
+              Local Qwen 2.5 WebGPU
+            </button>
+          </div>
         </div>
       </div>
+
+      {/* Focus Timer Component */}
+      {showFocusTimer && (
+        <div className="mb-8">
+          <FocusTimer />
+        </div>
+      )}
 
       {/* Practice Mode Selector Tabs */}
       <div className="flex flex-wrap items-center gap-3 p-1.5 bg-[#F5F5F4] dark:bg-[#1E293B] rounded-xl border border-[#E7E5E4] dark:border-[#334155] mb-8 text-xs font-medium">
@@ -403,14 +445,25 @@ export function PracticeStudio({
           <span>📚 Verified Past Paper Bank (189 Questions)</span>
         </button>
 
-        {onOpenQuickQuiz && (
-          <button
-            onClick={onOpenQuickQuiz}
-            className="ml-auto px-3.5 py-2 rounded-lg transition-all flex items-center gap-1.5 text-xs font-semibold bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 text-rose-800 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-900/60"
-          >
-            <span>⚡ Take Quick Quiz</span>
-          </button>
-        )}
+        <div className="ml-auto flex items-center gap-2">
+          {onOpenSections && (
+            <button
+              onClick={onOpenSections}
+              className="px-3.5 py-2 rounded-lg transition-all flex items-center gap-1.5 text-xs font-semibold bg-sky-50 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-900 text-sky-800 dark:text-sky-300 hover:bg-sky-100 dark:hover:bg-sky-900/60"
+            >
+              <span>📑 Sections (1–6)</span>
+            </button>
+          )}
+
+          {onOpenQuickQuiz && (
+            <button
+              onClick={onOpenQuickQuiz}
+              className="px-3.5 py-2 rounded-lg transition-all flex items-center gap-1.5 text-xs font-semibold bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 text-rose-800 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-900/60"
+            >
+              <span>⚡ Quick Quiz</span>
+            </button>
+          )}
+        </div>
       </div>
 
       {/* MODE 1: PAPER 2 CASE STUDY ENGINE (2027 SPECIMEN CASE INSERT) */}
@@ -619,13 +672,15 @@ export function PracticeStudio({
 
           {/* Paper 2 Question Navigation Bar */}
           <div>
-            <div className="flex items-center justify-between mb-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
               <span className="text-xs font-bold uppercase tracking-wider text-[#57534E] dark:text-[#94A3B8]">
                 Select Paper 2 Question ({activeCaseStudy.questions.length} parts):
               </span>
-              <span className="text-xs text-[#78716C] dark:text-[#94A3B8]">
-                Part {activePaper2QIndex + 1} of {activeCaseStudy.questions.length}
-              </span>
+              <div className="flex items-center gap-3">
+                <span className="text-xs text-[#78716C] dark:text-[#94A3B8]">
+                  Part {activePaper2QIndex + 1} of {activeCaseStudy.questions.length}
+                </span>
+              </div>
             </div>
             <div className="flex flex-wrap gap-2">
               {activeCaseStudy.questions.map((q, idx) => (
@@ -752,97 +807,134 @@ export function PracticeStudio({
         </div>
       )}
 
-      {/* MODE 2: TOPICAL QUESTIONS BY SYLLABUS SECTION & TOPIC DROPDOWN */}
+      {/* MODE 2: TOPICAL PRACTICE (PAPER 1 & PAPER 2 TARGET MARK TIERS) */}
       {practiceMode === "topical_practice" && (
         <div className="space-y-6">
-          {/* Dual Dropdowns Deck */}
-          <div className="bg-white dark:bg-[#162032] border border-[#E7E5E4] dark:border-[#1E293B] rounded-2xl p-6 shadow-sm">
-            <h3 className="font-academic-serif font-bold text-lg text-[#0F2042] dark:text-[#F1F5F9] mb-4">
-              Select Syllabus Section & Topic
-            </h3>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {/* Section Dropdown */}
+          {/* Paper Selector & Target Mark Tier Controls */}
+          <div className="bg-white dark:bg-[#162032] border border-[#E7E5E4] dark:border-[#1E293B] rounded-2xl p-6 shadow-sm space-y-5">
+            {/* Step 1: Paper Selection Option */}
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-[#E7E5E4] dark:border-[#1E293B]">
               <div>
-                <label className="block text-xs font-bold uppercase text-[#78716C] dark:text-[#94A3B8] mb-1.5">
-                  1. Syllabus Section (1 to 6):
-                </label>
-                <select
-                  value={selectedSectionCode}
-                  onChange={(e) => handleSectionChange(e.target.value)}
-                  className="w-full p-2.5 rounded-lg border border-[#E7E5E4] dark:border-[#334155] bg-[#FAF9F6] dark:bg-[#0C1322] text-xs font-medium text-[#1C1917] dark:text-[#E2E8F0]"
-                >
-                  {SYLLABUS_SECTIONS.map((sec) => (
-                    <option key={sec.code} value={sec.code}>
-                      {sec.title}
-                    </option>
-                  ))}
-                </select>
+                <div className="text-[11px] font-mono font-bold uppercase tracking-wider text-[#0F2042] dark:text-[#38BDF8] mb-0.5">
+                  Examination Paper Selection
+                </div>
+                <h3 className="font-academic-serif text-lg font-bold text-[#0F2042] dark:text-[#F1F5F9]">
+                  Select Cambridge Paper: Paper 1 or Paper 2
+                </h3>
+                <p className="text-xs text-[#57534E] dark:text-[#94A3B8]">
+                  Choose which paper type and syllabus mark tier you wish to practice today.
+                </p>
               </div>
 
-              {/* Topic Dropdown */}
-              <div>
-                <label className="block text-xs font-bold uppercase text-[#78716C] dark:text-[#94A3B8] mb-1.5">
-                  2. Specific Topic from Section {selectedSectionCode}:
-                </label>
-                <select
-                  value={selectedTopicCode}
-                  onChange={(e) => setSelectedTopicCode(e.target.value)}
-                  className="w-full p-2.5 rounded-lg border border-[#E7E5E4] dark:border-[#334155] bg-[#FAF9F6] dark:bg-[#0C1322] text-xs font-medium text-[#1C1917] dark:text-[#E2E8F0]"
+              {/* Paper 1 vs Paper 2 Interactive Buttons */}
+              <div className="flex items-center gap-2 bg-[#FAF9F6] dark:bg-[#0C1322] p-1.5 rounded-xl border border-[#E7E5E4] dark:border-[#334155] shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedPaper(1);
+                    if (selectedMarkTier === 12) setSelectedMarkTier(6);
+                  }}
+                  className={`px-4 py-2.5 rounded-lg text-xs font-bold transition-all flex items-center gap-2 ${
+                    selectedPaper === 1
+                      ? "bg-[#0F2042] text-white dark:bg-[#38BDF8] dark:text-[#0C1322] shadow-sm ring-1 ring-[#0F2042]"
+                      : "text-[#57534E] dark:text-[#94A3B8] hover:text-[#0F2042] dark:hover:text-white"
+                  }`}
                 >
-                  {availableTopics.map((top) => (
-                    <option key={top.code} value={top.code}>
-                      {top.title}
-                    </option>
-                  ))}
-                </select>
+                  <span className="text-sm">📄</span>
+                  <div className="text-left">
+                    <div className="leading-tight">Paper 1</div>
+                    <div className="text-[10px] opacity-80 font-normal">Short Answer (2m · 4m · 6m · 8m)</div>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedPaper(2);
+                    if (selectedMarkTier === 2) setSelectedMarkTier(8);
+                  }}
+                  className={`px-4 py-2.5 rounded-lg text-xs font-bold transition-all flex items-center gap-2 ${
+                    selectedPaper === 2
+                      ? "bg-[#0F2042] text-white dark:bg-[#38BDF8] dark:text-[#0C1322] shadow-sm ring-1 ring-[#0F2042]"
+                      : "text-[#57534E] dark:text-[#94A3B8] hover:text-[#0F2042] dark:hover:text-white"
+                  }`}
+                >
+                  <span className="text-sm">📋</span>
+                  <div className="text-left">
+                    <div className="leading-tight">Paper 2</div>
+                    <div className="text-[10px] opacity-80 font-normal">Case Study (4m · 6m · 8m · 12m)</div>
+                  </div>
+                </button>
               </div>
             </div>
 
-            {/* Key Concepts Tags */}
-            {activeTopicInfo && (
-              <div className="mt-4 pt-4 border-t border-[#E7E5E4] dark:border-[#1E293B]">
-                <span className="text-[11px] font-mono font-bold text-[#78716C] dark:text-[#94A3B8] uppercase block mb-1.5">
-                  Core Syllabus Concepts Tested in {activeTopicInfo.code}:
+            {/* Step 2: Target Mark Tier Selection & Topic Filter */}
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+              <div className="flex flex-wrap items-center gap-3">
+                <span className="text-xs font-mono font-bold uppercase text-[#78716C] dark:text-[#94A3B8]">
+                  Target Mark Tier:
                 </span>
-                <div className="flex flex-wrap gap-1.5">
-                  {activeTopicInfo.keyConcepts.map((kc, i) => (
-                    <span
-                      key={i}
-                      className="px-2.5 py-1 rounded-md bg-[#FAF9F6] dark:bg-[#0C1322] border border-[#E7E5E4] dark:border-[#334155] text-xs font-medium text-[#57534E] dark:text-[#CBD5E1]"
-                    >
-                      {kc}
-                    </span>
-                  ))}
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {(selectedPaper === 1 ? [2, 4, 6, 8] : [4, 6, 8, 12]).map((m) => {
+                    const isSelected = selectedMarkTier === m;
+                    return (
+                      <button
+                        key={m}
+                        type="button"
+                        onClick={() => setSelectedMarkTier(m as MarkTier)}
+                        className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${
+                          isSelected
+                            ? "bg-[#0F2042] text-white dark:bg-[#38BDF8] dark:text-[#0C1322] shadow-sm ring-2 ring-[#0F2042] dark:ring-[#38BDF8]"
+                            : "bg-[#FAF9F6] dark:bg-[#0C1322] text-[#57534E] dark:text-[#94A3B8] border border-[#E7E5E4] dark:border-[#334155] hover:border-[#0F2042] dark:hover:border-[#38BDF8]"
+                        }`}
+                      >
+                        <span className="text-sm font-extrabold">{m} Marks</span>
+                        <span className="text-[10px] opacity-75 font-normal">
+                          {m === 2 && "(AO1 Knowledge)"}
+                          {m === 4 && "(AO1+AO2 Outline)"}
+                          {m === 6 && "(AO1+AO2+AO3 Analysis)"}
+                          {m === 8 && "(AO1–AO4 Evaluation)"}
+                          {m === 12 && "(AO1–AO4 Level 3 Justified Decision)"}
+                        </span>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
-            )}
 
-            {/* Filter by Marks & Paper */}
-            <div className="flex flex-wrap items-center gap-4 mt-4 pt-4 border-t border-[#E7E5E4] dark:border-[#1E293B]">
+              {/* Topic Selector & Scenario Refresh */}
               <div className="flex items-center gap-2">
-                <span className="text-xs text-[#78716C] dark:text-[#94A3B8]">Marks:</span>
-                {[2, 4, 6, 8, 12].map((m) => (
-                  <button
-                    key={m}
-                    onClick={() => setSelectedMarkTier(m as MarkTier)}
-                    className={`px-3 py-1 rounded text-xs font-bold ${
-                      selectedMarkTier === m
-                        ? "bg-[#0F2042] text-white dark:bg-[#38BDF8] dark:text-[#0C1322]"
-                        : "bg-[#FAF9F6] dark:bg-[#0C1322] text-[#57534E] dark:text-[#94A3B8] border border-[#E7E5E4] dark:border-[#334155]"
-                    }`}
-                  >
-                    {m}m
-                  </button>
-                ))}
-              </div>
-
-              <div className="flex items-center gap-2 ml-auto">
-                <button
-                  onClick={generateTopicalQuestion}
-                  className="px-4 py-1.5 bg-[#0F2042] dark:bg-[#38BDF8] text-white dark:text-[#0C1322] rounded-lg text-xs font-semibold hover:opacity-90"
+                <select
+                  value={selectedTopicCode}
+                  onChange={(e) => setSelectedTopicCode(e.target.value)}
+                  className="px-3 py-2 text-xs rounded-xl border border-[#E7E5E4] dark:border-[#334155] bg-[#FAF9F6] dark:bg-[#0C1322] text-[#1C1917] dark:text-[#E2E8F0] font-medium"
                 >
-                  Generate New Topical Scenario ⟳
+                  <option value="1.1">Topic 1.1 Business Activity</option>
+                  <option value="1.2">Topic 1.2 Classification of Business</option>
+                  <option value="1.3">Topic 1.3 Enterprise & Growth</option>
+                  <option value="1.4">Topic 1.4 Business Organisation</option>
+                  <option value="1.5">Topic 1.5 Objectives & Stakeholders</option>
+                  <option value="2.1">Topic 2.1 Motivating Employees</option>
+                  <option value="2.2">Topic 2.2 Organisation & Management</option>
+                  <option value="2.3">Topic 2.3 Recruitment & Selection</option>
+                  <option value="2.4">Topic 2.4 Internal & External Communication</option>
+                  <option value="3.1">Topic 3.1 Marketing & Market Research</option>
+                  <option value="3.2">Topic 3.2 Product & Pricing Strategies</option>
+                  <option value="3.3">Topic 3.3 Distribution & Promotion</option>
+                  <option value="4.1">Topic 4.1 Production & Efficiency</option>
+                  <option value="4.2">Topic 4.2 Costs, Scale & Break-Even</option>
+                  <option value="5.1">Topic 5.1 Business Finance & Needs</option>
+                  <option value="5.2">Topic 5.2 Cash-Flow Forecasting</option>
+                  <option value="5.3">Topic 5.3 Income Statements & Balance Sheets</option>
+                  <option value="6.1">Topic 6.1 Economic & Government Influences</option>
+                </select>
+
+                <button
+                  type="button"
+                  onClick={generateTopicalQuestion}
+                  className="px-4 py-2 bg-[#0F2042] dark:bg-[#38BDF8] text-white dark:text-[#0C1322] rounded-xl text-xs font-bold hover:opacity-90 transition-opacity flex items-center gap-1.5 shadow-sm whitespace-nowrap shrink-0"
+                >
+                  <span>New {selectedMarkTier}m Prompt (Paper {selectedPaper}) ⟳</span>
                 </button>
               </div>
             </div>

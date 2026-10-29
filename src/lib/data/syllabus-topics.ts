@@ -12,6 +12,7 @@ export interface SyllabusSection {
   code: string;
   title: string;
   description: string;
+  consolidationDocUrl?: string;
   topics: SyllabusTopic[];
 }
 
@@ -20,6 +21,7 @@ export const SYLLABUS_SECTIONS: SyllabusSection[] = [
     code: "1",
     title: "1. Understanding business activity",
     description: "Core purpose of business, scarcity, added value, classification, enterprise, legal forms, and objectives.",
+    consolidationDocUrl: "https://docs.google.com/document/d/1vhY8qBmVvCjDHAq8BbR1SblXaNw8lv5hrxvEcioENOw/edit?tab=t.0",
     topics: [
       {
         code: "1.1",
@@ -72,6 +74,7 @@ export const SYLLABUS_SECTIONS: SyllabusSection[] = [
     code: "2",
     title: "2. People in business",
     description: "Worker motivation, management structures, recruitment, selection, training, and workplace communication.",
+    consolidationDocUrl: "https://docs.google.com/document/d/1CPrZbJA-8uhA_tP45FKHjo3pWFHPYnE2q7zL--IYPT8/edit?tab=t.0",
     topics: [
       {
         code: "2.1",
@@ -115,6 +118,7 @@ export const SYLLABUS_SECTIONS: SyllabusSection[] = [
     code: "3",
     title: "3. Marketing",
     description: "Customer focus, market research, marketing mix (Product, Price, Place, Promotion), and marketing strategy.",
+    consolidationDocUrl: "https://docs.google.com/document/d/1Qc3OYlT0VTAUUckaefMS7ynq3h41SvmqpdaZZBf_yWM/edit?tab=t.0",
     topics: [
       {
         code: "3.1",
@@ -185,6 +189,7 @@ export const SYLLABUS_SECTIONS: SyllabusSection[] = [
     code: "4",
     title: "4. Operations management",
     description: "Production methods, costs, scale, break-even analysis, quality assurance, and site location decisions.",
+    consolidationDocUrl: "https://docs.google.com/document/d/141lWIHYvK53CSvJDF9SfmAjYvqRA0MKgX_-ixOUT58A/edit?tab=t.0",
     topics: [
       {
         code: "4.1",
@@ -228,6 +233,7 @@ export const SYLLABUS_SECTIONS: SyllabusSection[] = [
     code: "5",
     title: "5. Financial information and decisions",
     description: "Sources of business finance, cash-flow forecasting, working capital, income statements, balance sheets, and ratio analysis.",
+    consolidationDocUrl: "https://docs.google.com/document/d/1PdKDA-jKsDHv-ndiCXo4Ema7J-YQwkOznqjDIYWDlIs/edit?tab=t.0",
     topics: [
       {
         code: "5.1",

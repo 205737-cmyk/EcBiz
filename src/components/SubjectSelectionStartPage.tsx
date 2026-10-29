@@ -1,7 +1,4 @@
-"use client";
-
 import React from "react";
-import { DailyQuickQuiz } from "./DailyQuickQuiz";
 import { QUIZLET_FOLDER_URL } from "../lib/data/glossary";
 
 interface SubjectSelectionStartPageProps {
@@ -167,19 +164,7 @@ export function SubjectSelectionStartPage({
           </div>
         </div>
 
-        {/* Daily Quick Quiz Feature: 3-question active recall on business terms */}
-        <div className="mb-16">
-          <div className="mb-4">
-            <h2 className="font-academic-serif text-2xl font-bold text-[#0F2042] dark:text-[#F1F5F9]">
-              Daily Active Recall Practice
-            </h2>
-            <p className="text-xs sm:text-sm text-[#57534E] dark:text-[#94A3B8]">
-              Test and reinforce essential Cambridge 0264 textbook definitions with this 3-question daily drill.
-            </p>
-          </div>
 
-          <DailyQuickQuiz onOpenFullGlossary={onOpenBusinessGlossary} />
-        </div>
 
         {/* Resources & Quizlet Strip */}
         <div className="border-t border-[#E7E5E4] dark:border-[#1E293B] pt-10">

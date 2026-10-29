@@ -7,11 +7,13 @@ import { GlossaryTerm } from "../lib/types";
 interface GlossaryViewProps {
   masteredIds: string[];
   onToggleMastered: (id: string) => void;
+  onOpenQuickQuiz?: () => void;
 }
 
 export function GlossaryView({
   masteredIds,
   onToggleMastered,
+  onOpenQuickQuiz,
 }: GlossaryViewProps) {
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedUnit, setSelectedUnit] = useState<string>("all");
@@ -45,8 +47,17 @@ export function GlossaryView({
             </p>
           </div>
 
-          {/* Flashcard Toggle */}
-          <div className="flex items-center gap-2">
+          {/* Action Buttons: Flashcard Toggle & Quick Quiz Drill */}
+          <div className="flex flex-wrap items-center gap-2.5">
+            {onOpenQuickQuiz && (
+              <button
+                onClick={onOpenQuickQuiz}
+                className="px-3.5 py-2 text-xs font-semibold rounded-md border border-rose-200 dark:border-rose-900 bg-rose-50 dark:bg-rose-950/40 text-rose-800 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-900/60 transition-colors flex items-center gap-1.5"
+              >
+                <span>⚡ Quick Quiz Drill</span>
+              </button>
+            )}
+
             <button
               onClick={() => {
                 setIsFlashcardMode(!isFlashcardMode);

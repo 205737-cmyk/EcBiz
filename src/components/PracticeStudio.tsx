@@ -34,6 +34,7 @@ interface PracticeStudioProps {
   bookmarkedIds: string[];
   onToggleBookmark: (id: string) => void;
   onOpenFinanceTest?: () => void;
+  onOpenQuickQuiz?: () => void;
 }
 
 export function PracticeStudio({
@@ -41,6 +42,7 @@ export function PracticeStudio({
   bookmarkedIds,
   onToggleBookmark,
   onOpenFinanceTest,
+  onOpenQuickQuiz,
 }: PracticeStudioProps) {
   // Navigation / Practice Mode
   // "paper2_case_study" = Authentic Paper 2 with full-length Case Study Insert & 8m/12m questions
@@ -400,6 +402,15 @@ export function PracticeStudio({
         >
           <span>📚 Verified Past Paper Bank (189 Questions)</span>
         </button>
+
+        {onOpenQuickQuiz && (
+          <button
+            onClick={onOpenQuickQuiz}
+            className="ml-auto px-3.5 py-2 rounded-lg transition-all flex items-center gap-1.5 text-xs font-semibold bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 text-rose-800 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-900/60"
+          >
+            <span>⚡ Take Quick Quiz</span>
+          </button>
+        )}
       </div>
 
       {/* MODE 1: PAPER 2 CASE STUDY ENGINE (2027 SPECIMEN CASE INSERT) */}

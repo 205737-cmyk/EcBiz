@@ -56,6 +56,16 @@ export function Header({
               Practice Studio
             </button>
             <button
+              onClick={() => setActiveTab("quick-quiz")}
+              className={`hover:text-[#0F2042] dark:hover:text-white transition-colors whitespace-nowrap shrink-0 pb-0.5 flex items-center gap-1.5 ${
+                activeTab === "quick-quiz"
+                  ? "text-[#0F2042] dark:text-[#38BDF8] border-b-2 border-[#0F2042] dark:border-[#38BDF8] font-semibold"
+                  : "text-[#8B1E1E] dark:text-[#F87171] font-semibold"
+              }`}
+            >
+              <span>⚡ Quick Quiz</span>
+            </button>
+            <button
               onClick={() => setActiveTab("finance-test")}
               className={`hover:text-[#0F2042] dark:hover:text-white transition-colors whitespace-nowrap shrink-0 pb-0.5 flex items-center gap-1.5 ${
                 activeTab === "finance-test"

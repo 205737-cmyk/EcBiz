@@ -8,6 +8,7 @@ import { EconomicsStudio } from "./components/EconomicsStudio";
 import { EconomicsCoOp } from "./components/EconomicsCoOp";
 import { ProgressDashboard } from "./components/ProgressDashboard";
 import { FinanceExamStudio } from "./components/FinanceExamStudio";
+import { DailyQuickQuiz } from "./components/DailyQuickQuiz";
 import { GLOSSARY_TERMS } from "./lib/data/glossary";
 import {
   loadBookmarkedQuestionIds,
@@ -28,9 +29,9 @@ export default function App() {
   const [theme, setTheme] = useState<"light" | "dark">("light");
 
   // Tab state within active subject
-  // Business tabs: "practice" | "glossary" | "archive" | "progress"
+  // Business tabs: "practice" | "quick-quiz" | "finance-test" | "glossary" | "archive" | "progress"
   // Economics tabs: "econs-practice" | "econs-diagrams" | "econs-glossary" | "econs-branch"
-  const [businessTab, setBusinessTab] = useState<"practice" | "finance-test" | "glossary" | "archive" | "progress">("practice");
+  const [businessTab, setBusinessTab] = useState<"practice" | "quick-quiz" | "finance-test" | "glossary" | "archive" | "progress">("practice");
   const [econsTab, setEconsTab] = useState<"econs-practice" | "econs-diagrams" | "econs-glossary" | "econs-branch">("econs-practice");
 
   // Persistent States via permanent cookies / localStorage
@@ -161,7 +162,43 @@ export default function App() {
                 bookmarkedIds={bookmarkedIds}
                 onToggleBookmark={handleToggleBookmark}
                 onOpenFinanceTest={() => setBusinessTab("finance-test")}
+                onOpenQuickQuiz={() => setBusinessTab("quick-quiz")}
               />
+            )}
+
+            {businessTab === "quick-quiz" && (
+              <div className="max-w-4xl mx-auto px-6 py-10 transition-colors">
+                <div className="mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div>
+                    <div className="text-xs font-mono font-semibold text-[#8B1E1E] dark:text-[#F87171] uppercase tracking-wider mb-1 flex items-center gap-1.5">
+                      <span className="w-2 h-2 rounded-full bg-[#8B1E1E] dark:bg-[#EF4444]"></span>
+                      Cambridge 0264 Active Recall
+                    </div>
+                    <h1 className="font-academic-serif text-3xl font-bold text-[#0F2042] dark:text-[#F1F5F9]">
+                      Business Studies Quick Quiz
+                    </h1>
+                    <p className="text-sm text-[#57534E] dark:text-[#94A3B8]">
+                      Master essential 2-mark definitions with randomized 3-question active recall drills.
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2.5">
+                    <button
+                      onClick={() => setBusinessTab("glossary")}
+                      className="px-3.5 py-2 bg-white dark:bg-[#162032] border border-[#D6D3D1] dark:border-[#334155] hover:bg-[#F5F5F4] dark:hover:bg-[#1E293B] text-xs font-semibold rounded-lg text-[#0F2042] dark:text-[#38BDF8] transition-colors"
+                    >
+                      0264 Flashcards 🎴
+                    </button>
+                    <button
+                      onClick={() => setBusinessTab("practice")}
+                      className="px-3.5 py-2 bg-[#0F2042] hover:bg-[#1E3A8A] dark:bg-[#38BDF8] dark:hover:bg-[#0284C7] text-white dark:text-[#0F172A] text-xs font-semibold rounded-lg transition-colors"
+                    >
+                      Practice Studio →
+                    </button>
+                  </div>
+                </div>
+
+                <DailyQuickQuiz onOpenFullGlossary={() => setBusinessTab("glossary")} />
+              </div>
             )}
 
             {businessTab === "finance-test" && (
@@ -175,6 +212,7 @@ export default function App() {
               <GlossaryView
                 masteredIds={masteredTerms}
                 onToggleMastered={handleToggleMastered}
+                onOpenQuickQuiz={() => setBusinessTab("quick-quiz")}
               />
             )}
 

@@ -1,5 +1,11 @@
-import type { Metadata } from "next";
 import "./globals.css";
+
+interface Metadata {
+  title?: string;
+  description?: string;
+  openGraph?: Record<string, any>;
+  [key: string]: any;
+}
 
 export const metadata: Metadata = {
   title: "EcBiz Study — CIE Cambridge 0264 / 0450 Business & Economics",

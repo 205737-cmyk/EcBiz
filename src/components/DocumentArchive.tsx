@@ -32,8 +32,8 @@ export function DocumentArchive() {
       title: "Cambridge IGCSE and O Level Business Sixth Edition Textbook",
       description: "Core approved textbook resource covering all units: business activity, people, marketing, operations, finance, and external influences.",
       category: "Core Textbook",
-      url: "/assets/aistudio/Cambridge_IGCSE_and_O_Level_Business_Sixth_Edition_f3095925.pdf",
-      isLocal: true,
+      url: "https://drive.google.com/file/d/1rXshxk0VuDQBny9pVhUbVnAwDzS3gWoI/view?usp=drive_link",
+      isLocal: false,
     },
     {
       title: "CAIE IGCSE Business Studies Revision Guide",
@@ -142,14 +142,6 @@ export function DocumentArchive() {
             className="hover:underline"
           >
             PapaCambridge 0450 Archive ↗
-          </a>
-          <a
-            href="https://qualifiedquest.com/past-papers/igcse-o-level/business-studies-0450/"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="hover:underline"
-          >
-            QualifiedQuest Repository ↗
           </a>
         </div>
       </div>

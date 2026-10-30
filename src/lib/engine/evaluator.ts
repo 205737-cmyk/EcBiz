@@ -4,7 +4,7 @@ import {
   EvaluationResult,
   QuestionRubric,
 } from "../types";
-import { evaluateEssayWithWebLLM } from "./webllm";
+import { evaluateEssayWebLLM, WebLLMEvaluationError } from "./webllm";
 
 interface EvaluatorInput {
   questionTitle: string;
@@ -29,71 +29,98 @@ export async function evaluateStudentEssay(
   // Try WebLLM first if engine is passed and active
   if (webllmEngine) {
     try {
-      const systemPrompt = `You are a strict Cambridge International Examinations (CIE) Business 0264 Senior Examiner.
-Mark the candidate essay strictly against the provided AO1-AO4 mark scheme rubric.
-Return ONLY valid JSON matching this schema:
-{
-  "totalScore": number,
-  "ao1Score": number,
-  "ao1Feedback": "string",
-  "ao2Score": number,
-  "ao2Feedback": "string",
-  "ao3Score": number,
-  "ao3Feedback": "string",
-  "ao4Score": number,
-  "ao4Feedback": "string",
-  "strengths": ["string", "string"],
-  "improvements": ["string", "string"],
-  "examinerNotes": "string",
-  "modelAnswerSnippet": "string"
-}`;
+      const markScheme = [
+        `Total Marks: ${marks}`,
+        `AO1 (Knowledge & Understanding): Max ${rubric.ao1Max} marks. Descriptors: ${rubric.descriptors.ao1.join("; ")}`,
+        `AO2 (Application to Context): Max ${rubric.ao2Max} marks. Descriptors: ${rubric.descriptors.ao2.join("; ")}`,
+        `AO3 (Analytical Reasoning): Max ${rubric.ao3Max} marks. Descriptors: ${rubric.descriptors.ao3.join("; ")}`,
+        rubric.ao4Max > 0
+          ? `AO4 (Evaluation & Justification): Max ${rubric.ao4Max} marks. Descriptors: ${(rubric.descriptors.ao4 || []).join("; ")}`
+          : "",
+        `Indicative Syllabus Content: ${rubric.indicativeContent.join("; ")}`,
+        `Exemplar Reference: ${rubric.sampleStrongPoint}`,
+      ]
+        .filter(Boolean)
+        .join("\n");
 
-      const userPrompt = `Question (${marks} marks): ${input.questionPrompt}
-Context: ${input.caseContext}
-Rubric Total: ${rubric.totalMarks} (AO1: ${rubric.ao1Max}, AO2: ${rubric.ao2Max}, AO3: ${rubric.ao3Max}, AO4: ${rubric.ao4Max})
-Candidate Answer:
-"""
-${answer}
-"""`;
+      const examQuestion = `${input.questionPrompt}${
+        input.caseContext ? `\nContext / Case Scenario: ${input.caseContext}` : ""
+      }`;
 
-      const responseText = await evaluateEssayWithWebLLM(
-        webllmEngine,
-        systemPrompt,
-        userPrompt
-      );
+      const llmResult = await evaluateEssayWebLLM({
+        essayText: answer,
+        examQuestion,
+        markScheme,
+        maxMarks: marks,
+        engine: webllmEngine,
+      });
 
-      if (responseText) {
-        // Attempt to extract JSON from response
-        const jsonMatch = responseText.match(/\{[\s\S]*\}/);
-        if (jsonMatch) {
-          const parsed = JSON.parse(jsonMatch[0]);
-          const ao1 = Math.min(rubric.ao1Max, Math.max(0, parsed.ao1Score || 0));
-          const ao2 = Math.min(rubric.ao2Max, Math.max(0, parsed.ao2Score || 0));
-          const ao3 = Math.min(rubric.ao3Max, Math.max(0, parsed.ao3Score || 0));
-          const ao4 = Math.min(rubric.ao4Max, Math.max(0, parsed.ao4Score || 0));
-          const total = Math.min(marks, Math.max(0, ao1 + ao2 + ao3 + ao4));
+      const total = Math.min(marks, Math.max(0, llmResult.marks_awarded));
+      const percentage = Math.round((total / marks) * 100);
 
-          return {
-            totalScore: total,
-            maxMarks: marks,
-            percentage: Math.round((total / marks) * 100),
-            aoBreakdown: {
-              ao1: { score: ao1, max: rubric.ao1Max, feedback: parsed.ao1Feedback || "Demonstrated syllabus terminology." },
-              ao2: { score: ao2, max: rubric.ao2Max, feedback: parsed.ao2Feedback || "Applied to case context." },
-              ao3: { score: ao3, max: rubric.ao3Max, feedback: parsed.ao3Feedback || "Chain of reasoning developed." },
-              ao4: { score: ao4, max: rubric.ao4Max, feedback: parsed.ao4Feedback || "Evaluative judgment provided." },
-            },
-            strengths: parsed.strengths || ["Engaged directly with question prompt."],
-            improvements: parsed.improvements || ["Deepen chain of analysis."],
-            examinerNotes: parsed.examinerNotes || "Marked using local WebLLM Qwen 2.5 0.5B.",
-            modelAnswerSnippet: parsed.modelAnswerSnippet || rubric.sampleStrongPoint,
-            isAiEvaluated: true,
-            evaluatedAt: new Date().toISOString(),
-          };
-        }
+      // Distribute AO scores reflecting LLM awarded marks and band
+      const ratio = marks > 0 ? total / marks : 0;
+      const ao1Score = Math.min(rubric.ao1Max, Math.round(ratio * rubric.ao1Max));
+      const ao2Score = Math.min(rubric.ao2Max, Math.round(ratio * rubric.ao2Max));
+      const ao3Score = Math.min(rubric.ao3Max, Math.round(ratio * rubric.ao3Max));
+      const ao4Score = rubric.ao4Max > 0 ? Math.min(rubric.ao4Max, Math.max(0, total - (ao1Score + ao2Score + ao3Score))) : 0;
+
+      const strengths: string[] = [];
+      const improvements: string[] = [];
+
+      if (llmResult.ao_feedback.AO1) strengths.push(llmResult.ao_feedback.AO1);
+      if (llmResult.ao_feedback.AO2) strengths.push(llmResult.ao_feedback.AO2);
+      if (llmResult.ao_feedback.AO3) {
+        if (ratio >= 0.6) strengths.push(llmResult.ao_feedback.AO3);
+        else improvements.push(llmResult.ao_feedback.AO3);
       }
+      if (improvements.length === 0) {
+        improvements.push(
+          total >= marks * 0.8
+            ? "Refine concise technical phrasing under timed exam conditions."
+            : "Deepen analytical cause-and-effect chains to earn top-band marks."
+        );
+      }
+
+      return {
+        totalScore: total,
+        maxMarks: marks,
+        percentage,
+        aoBreakdown: {
+          ao1: {
+            score: ao1Score,
+            max: rubric.ao1Max,
+            feedback: llmResult.ao_feedback.AO1,
+          },
+          ao2: {
+            score: ao2Score,
+            max: rubric.ao2Max,
+            feedback: llmResult.ao_feedback.AO2,
+          },
+          ao3: {
+            score: ao3Score,
+            max: rubric.ao3Max,
+            feedback: llmResult.ao_feedback.AO3 || "Analytical reasoning assessed.",
+          },
+          ao4: {
+            score: ao4Score,
+            max: rubric.ao4Max,
+            feedback: `Band ${llmResult.band} evaluation assessed.`,
+          },
+        },
+        strengths,
+        improvements,
+        examinerNotes: `[Band ${llmResult.band}] ${llmResult.examiner_notes}`,
+        modelAnswerSnippet: rubric.sampleStrongPoint,
+        isAiEvaluated: true,
+        evaluatedAt: new Date().toISOString(),
+      };
     } catch (e) {
-      console.warn("WebLLM evaluation error, reverting to CIE Heuristic Examiner:", e);
+      if (e instanceof WebLLMEvaluationError) {
+        console.warn("WebLLM assessment failed, falling back to Pass 2 CIE Heuristic Engine:", e.message);
+      } else {
+        console.warn("Unexpected WebLLM error, falling back to Pass 2 CIE Heuristic Engine:", e);
+      }
     }
   }
 

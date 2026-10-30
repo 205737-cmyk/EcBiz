@@ -117,6 +117,15 @@ export function SubjectSelectionStartPage({
               >
                 0264 Glossary
               </button>
+              <a
+                href={QUIZLET_FOLDER_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="bg-[#EFF6FF] dark:bg-[#1E293B] hover:bg-[#DBEAFE] dark:hover:bg-[#334155] text-[#2563EB] dark:text-[#60A5FA] border border-[#BFDBFE] dark:border-[#334155] font-semibold text-xs py-3 px-4 rounded-xl transition-colors text-center inline-flex items-center justify-center gap-1"
+                title="Open Jayden_TAN53's Quizlet flashcards for Cambridge 0264"
+              >
+                <span>Quizlet 0264 ↗</span>
+              </a>
             </div>
           </div>
 
@@ -161,31 +170,6 @@ export function SubjectSelectionStartPage({
                 Enter Economics →
               </button>
             </div>
-          </div>
-        </div>
-
-
-
-        {/* Resources & Quizlet Strip */}
-        <div className="border-t border-[#E7E5E4] dark:border-[#1E293B] pt-10">
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-4 p-5 bg-white dark:bg-[#162032] border border-[#E7E5E4] dark:border-[#1E293B] rounded-xl shadow-sm">
-            <div>
-              <span className="text-xs font-mono font-bold text-[#2563EB] dark:text-[#60A5FA] uppercase tracking-wider block mb-1">
-                Official Quizlet Integration
-              </span>
-              <p className="text-xs sm:text-sm text-[#1C1917] dark:text-[#E2E8F0]">
-                Access Jayden_TAN53's official digital flashcards for Cambridge Business Studies 0264.
-              </p>
-            </div>
-            <a
-              href={QUIZLET_FOLDER_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="shrink-0 bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-semibold text-xs py-2.5 px-5 rounded-lg transition-colors inline-flex items-center gap-1.5"
-            >
-              <span>Open Quizlet 0264 Folders</span>
-              <span aria-hidden="true">↗</span>
-            </a>
           </div>
         </div>
       </div>

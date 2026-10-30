@@ -105,6 +105,15 @@ export function Header({
             >
               Progress Ledger
             </button>
+            <a
+              href="https://quizlet.com/user/Jayden_TAN53/folders/business-studies-0264"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-[#2563EB] dark:text-[#60A5FA] hover:text-[#1D4ED8] dark:hover:text-[#93C5FD] transition-colors whitespace-nowrap shrink-0 flex items-center gap-1 font-semibold"
+              title="Open Jayden_TAN53's Quizlet flashcards for Cambridge 0264"
+            >
+              <span>Quizlet 0264 ↗</span>
+            </a>
           </>
         ) : (
           <>

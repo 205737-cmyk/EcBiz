@@ -1,6 +1,7 @@
 /**
- * WebLLM Browser AI Engine Integration
- * Runs Qwen 2.5 0.5B Instruct locally via WebGPU at $0 server cost
+ * WebLLM Browser AI Assessment Engine
+ * Runs Qwen 2.5 0.5B Instruct locally in-browser via WebGPU at $0 server cost.
+ * Evaluates candidate essays as a strict CIE Senior Examiner.
  */
 
 export interface WebLLMStatus {
@@ -14,8 +15,63 @@ export interface WebLLMStatus {
 
 export type WebLLMProgressCallback = (status: WebLLMStatus) => void;
 
+export const SELECTED_MODEL = "Qwen2.5-0.5B-Instruct-q4f16_1-MLC";
+
+/**
+ * Custom error thrown when WebGPU is unsupported, initialization fails,
+ * or JSON schema parsing/validation fails.
+ */
+export class WebLLMEvaluationError extends Error {
+  constructor(message: string, public readonly cause?: unknown) {
+    super(message);
+    this.name = "WebLLMEvaluationError";
+    Object.setPrototypeOf(this, WebLLMEvaluationError.prototype);
+  }
+}
+
+/**
+ * Strict JSON Schema enforced by WebLLM's grammar-constrained generation
+ */
+export const CIE_ESSAY_JSON_SCHEMA = {
+  type: "object",
+  properties: {
+    marks_awarded: { type: "integer" },
+    band: { type: "integer" },
+    ao_feedback: {
+      type: "object",
+      properties: {
+        AO1: { type: "string" },
+        AO2: { type: "string" },
+        AO3: { type: "string" },
+      },
+      required: ["AO1", "AO2"],
+    },
+    examiner_notes: { type: "string" },
+  },
+  required: ["marks_awarded", "band", "ao_feedback", "examiner_notes"],
+} as const;
+
+export interface EvaluateEssayWebLLMInput {
+  essayText: string;
+  examQuestion: string;
+  markScheme: string;
+  maxMarks: number;
+  engine?: any;
+  onProgress?: WebLLMProgressCallback;
+}
+
+export interface WebLLMEvaluationOutput {
+  marks_awarded: number;
+  band: number;
+  ao_feedback: {
+    AO1: string;
+    AO2: string;
+    AO3?: string;
+  };
+  examiner_notes: string;
+}
+
 let engineInstance: any = null;
-const SELECTED_MODEL = "Qwen2.5-0.5B-Instruct-q4f16_1-MLC";
 
 export async function checkWebGPUSupport(): Promise<boolean> {
   if (typeof window === "undefined" || typeof navigator === "undefined") {
@@ -27,7 +83,9 @@ export async function checkWebGPUSupport(): Promise<boolean> {
 export async function initializeWebLLM(
   onProgress?: WebLLMProgressCallback
 ): Promise<any> {
-  if (typeof window === "undefined") return null;
+  if (typeof window === "undefined") {
+    throw new WebLLMEvaluationError("WebLLM can only run in a browser environment.");
+  }
 
   if (engineInstance) {
     if (onProgress) {
@@ -46,7 +104,7 @@ export async function initializeWebLLM(
   const supported = await checkWebGPUSupport();
   if (!supported) {
     const errorMsg =
-      "WebGPU is not enabled or supported on this browser/hardware. Falling back to the instant CIE Examiner heuristic engine.";
+      "WebGPU is not supported or enabled on this browser/hardware.";
     if (onProgress) {
       onProgress({
         isSupported: false,
@@ -57,7 +115,7 @@ export async function initializeWebLLM(
         error: errorMsg,
       });
     }
-    return null;
+    throw new WebLLMEvaluationError(errorMsg);
   }
 
   try {
@@ -93,7 +151,7 @@ export async function initializeWebLLM(
     engineInstance = engine;
     return engine;
   } catch (err: any) {
-    console.warn("WebLLM initialization warning:", err);
+    const errorMsg = err?.message || "Failed to initialize WebGPU model";
     if (onProgress) {
       onProgress({
         isSupported: true,
@@ -101,13 +159,147 @@ export async function initializeWebLLM(
         isReady: false,
         progressText: "Could not load WebGPU model weights.",
         progressPercent: 0,
-        error: err?.message || "Failed to initialize WebGPU model",
+        error: errorMsg,
       });
     }
-    return null;
+    throw new WebLLMEvaluationError(errorMsg, err);
   }
 }
 
+/**
+ * Evaluates candidate essay using Qwen2.5-0.5B-Instruct in-browser via WebLLM.
+ * Acts as a strict CIE Senior Examiner grading candidate essays.
+ *
+ * Pre-processes statistical metrics in JavaScript (wordCount, paragraphCount).
+ * Enforces strict JSON output matching CIE_ESSAY_JSON_SCHEMA.
+ * Throws WebLLMEvaluationError upon failure so caller falls back to Pass 2 Heuristic Engine.
+ */
+export async function evaluateEssayWebLLM(
+  input: EvaluateEssayWebLLMInput
+): Promise<WebLLMEvaluationOutput> {
+  const { essayText, examQuestion, markScheme, maxMarks, onProgress } = input;
+
+  try {
+    // 1. Pre-Processing in JavaScript to save LLM context
+    const trimmed = essayText.trim();
+    const wordCount = trimmed ? trimmed.split(/\s+/).length : 0;
+    const paragraphCount = essayText
+      .split(/\n+/)
+      .map((p) => p.trim())
+      .filter(Boolean).length;
+
+    // 2. Ensure WebLLM engine is initialized
+    let engine = input.engine || engineInstance;
+    if (!engine) {
+      engine = await initializeWebLLM(onProgress);
+    }
+    if (!engine) {
+      throw new WebLLMEvaluationError("WebLLM engine instance unavailable.");
+    }
+
+    // 3. System & User Prompt Structure
+    const systemPrompt =
+      "You are a strict CIE Senior Examiner. Grade the candidate essay against the mark scheme. Output JSON only matching the enforced schema.";
+
+    const userPrompt = `### EXAM QUESTION
+${examQuestion}
+
+### CIE MARK SCHEME & RUBRIC (Max Marks: ${maxMarks})
+${markScheme}
+
+### STATISTICAL METRICS
+- Word Count: ${wordCount}
+- Paragraph Count: ${paragraphCount}
+
+### 1-SHOT EXAMPLE
+Input Essay Snippet: "Interest rates increase, reducing aggregate demand due to higher borrowing costs."
+Output: {"marks_awarded": 8, "band": 3, "ao_feedback": {"AO1": "Accurate identification of monetary policy.", "AO2": "Good link between interest rates and AD shift."}, "examiner_notes": "Well argued but lacks evaluation of time lags."}
+
+### CANDIDATE ESSAY TO GRADE
+${essayText}
+
+### TASK
+Evaluate the candidate essay above against the mark scheme.`;
+
+    // 4. Execution with deterministic temperature and token limit
+    const completion = await engine.chat.completions.create({
+      messages: [
+        { role: "system", content: systemPrompt },
+        { role: "user", content: userPrompt },
+      ],
+      temperature: 0.1,
+      max_tokens: 350,
+      response_format: {
+        type: "json_object",
+        schema: JSON.stringify(CIE_ESSAY_JSON_SCHEMA),
+      },
+    });
+
+    const rawContent = completion.choices[0]?.message?.content;
+    if (!rawContent || !rawContent.trim()) {
+      throw new WebLLMEvaluationError("WebLLM returned an empty response.");
+    }
+
+    // 5. JSON Parsing & Schema Validation
+    let parsed: any;
+    try {
+      parsed = JSON.parse(rawContent.trim());
+    } catch {
+      const jsonMatch = rawContent.match(/\{[\s\S]*\}/);
+      if (jsonMatch) {
+        try {
+          parsed = JSON.parse(jsonMatch[0]);
+        } catch (jsonErr) {
+          throw new WebLLMEvaluationError(
+            `Failed to parse JSON response from WebLLM: ${rawContent}`,
+            jsonErr
+          );
+        }
+      } else {
+        throw new WebLLMEvaluationError(
+          `WebLLM response did not contain valid JSON: ${rawContent}`
+        );
+      }
+    }
+
+    if (
+      typeof parsed.marks_awarded !== "number" ||
+      typeof parsed.band !== "number" ||
+      !parsed.ao_feedback ||
+      typeof parsed.ao_feedback !== "object" ||
+      typeof parsed.ao_feedback.AO1 !== "string" ||
+      typeof parsed.ao_feedback.AO2 !== "string" ||
+      typeof parsed.examiner_notes !== "string"
+    ) {
+      throw new WebLLMEvaluationError(
+        `WebLLM response failed required schema verification: ${JSON.stringify(parsed)}`
+      );
+    }
+
+    return {
+      marks_awarded: Math.min(maxMarks, Math.max(0, Math.round(parsed.marks_awarded))),
+      band: parsed.band,
+      ao_feedback: {
+        AO1: parsed.ao_feedback.AO1,
+        AO2: parsed.ao_feedback.AO2,
+        AO3: parsed.ao_feedback.AO3,
+      },
+      examiner_notes: parsed.examiner_notes,
+    };
+  } catch (err: unknown) {
+    if (err instanceof WebLLMEvaluationError) {
+      throw err;
+    }
+    throw new WebLLMEvaluationError(
+      err instanceof Error ? err.message : "Unexpected WebLLM evaluation failure",
+      err
+    );
+  }
+}
+
+/**
+ * Backward compatibility helper for legacy caller invocations
+ */
 export async function evaluateEssayWithWebLLM(
   engine: any,
   systemPrompt: string,
@@ -120,8 +312,11 @@ export async function evaluateEssayWithWebLLM(
         { role: "system", content: systemPrompt },
         { role: "user", content: userPrompt },
       ],
-      temperature: 0.2,
-      max_tokens: 600,
+      temperature: 0.1,
+      max_tokens: 350,
+      response_format: {
+        type: "json_object",
+      },
     });
     return reply.choices[0]?.message?.content || null;
   } catch (e) {

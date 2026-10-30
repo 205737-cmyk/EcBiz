@@ -290,14 +290,16 @@ export default function App() {
             >
               Switch Subject
             </button>
-            <a
-              href="https://quizlet.com/user/Jayden_TAN53/folders/business-studies-0264"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="hover:text-[#0F2042] dark:hover:text-[#38BDF8] transition-colors"
-            >
-              Quizlet Folders ↗
-            </a>
+            {selectedSubject === "business" && (
+              <a
+                href="https://quizlet.com/user/Jayden_TAN53/folders/business-studies-0264"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="hover:text-[#0F2042] dark:hover:text-[#38BDF8] transition-colors"
+              >
+                Quizlet Folders ↗
+              </a>
+            )}
             <button
               onClick={handleToggleTheme}
               className="hover:text-[#0F2042] dark:hover:text-[#38BDF8] transition-colors cursor-pointer"

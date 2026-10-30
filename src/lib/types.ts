@@ -56,6 +56,18 @@ export interface DynamicScenario {
   rubric: QuestionRubric;
 }
 
+export interface RuleEnforcementResult {
+  appWordsRequired: string[];
+  appWordsFound: string[];
+  appWordsPassed: boolean;
+  ao2CappedToZero: boolean;
+  evalWordRequired?: boolean;
+  evalWordsFound?: string[];
+  evalWordPassed?: boolean;
+  ao4CappedToZero?: boolean;
+  ruleNotes: string[];
+}
+
 export interface EvaluationResult {
   totalScore: number;
   maxMarks: number;
@@ -67,6 +79,7 @@ export interface EvaluationResult {
   modelAnswerSnippet: string;
   isAiEvaluated: boolean;
   evaluatedAt: string;
+  ruleEnforcement?: RuleEnforcementResult;
 }
 
 export interface StudentSubmissionRecord {

@@ -37,10 +37,13 @@ export default function Home() {
   const [businessTab, setBusinessTab] = useState<"practice" | "quick-quiz" | "sections" | "glossary" | "archive" | "progress">("practice");
   const [econsTab, setEconsTab] = useState<"econs-practice" | "econs-diagrams" | "econs-glossary" | "econs-branch">("econs-practice");
 
+  // Practice Studio initial mode: "paper1_database" (topical) | "verified_archive" (official past papers) | "paper2_case_study"
+  const [practiceMode, setPracticeMode] = useState<"paper1_database" | "paper2_case_study" | "verified_archive">("paper1_database");
+
   // Finance Exam Pop-up Modal State
   const [showFinanceExamModal, setShowFinanceExamModal] = useState<boolean>(false);
-  const [selectedPracticeSection, setSelectedPracticeSection] = useState<string>("5");
-  const [selectedPracticeTopic, setSelectedPracticeTopic] = useState<string | undefined>("5.1");
+  const [selectedPracticeSection, setSelectedPracticeSection] = useState<string>("1");
+  const [selectedPracticeTopic, setSelectedPracticeTopic] = useState<string | undefined>("1.1");
 
   // Persistent States via permanent cookies
   const [submissions, setSubmissions] = useState<StudentSubmissionRecord[]>([]);
@@ -50,9 +53,7 @@ export default function Home() {
 
   // Load from cookies on mount
   useEffect(() => {
-    const savedSubject = loadSelectedSubject();
     const savedTheme = loadTheme();
-    setSelectedSubject(savedSubject);
     setTheme(savedTheme);
 
     if (savedTheme === "dark") {
@@ -83,6 +84,25 @@ export default function Home() {
     saveSelectedSubject(subj);
     if (subj === "business") setBusinessTab("practice");
     if (subj === "econs") setEconsTab("econs-practice");
+  };
+
+  const handleSelectBusinessSection = (sectionCode: string, topicCode?: string) => {
+    setSelectedSubject("business");
+    saveSelectedSubject("business");
+    setSelectedPracticeSection(sectionCode);
+    if (topicCode) setSelectedPracticeTopic(topicCode);
+    setBusinessTab("practice");
+    if (sectionCode === "1" || sectionCode === "2") {
+      setPracticeMode("paper1_database");
+    } else {
+      setPracticeMode("verified_archive");
+    }
+  };
+
+  const handleSelectEconsSection = (unitCode: string, chapterCode?: string) => {
+    setSelectedSubject("econs");
+    saveSelectedSubject("econs");
+    setEconsTab("econs-practice");
   };
 
   const handleReturnToSubjectSelection = () => {
@@ -123,16 +143,48 @@ export default function Home() {
     saveSubmissions([]);
   };
 
-  // If no subject selected yet, show dedicated Subject Selection Start Page
+  // If no subject selected yet, show dedicated Subject Selection Start Page with SECTIONS FIRST
   if (!selectedSubject) {
     return (
       <div className={theme === "dark" ? "dark" : ""} suppressHydrationWarning>
         <SubjectSelectionStartPage
-          onSelectBusiness={() => handleSelectSubject("business")}
-          onSelectEcons={() => handleSelectSubject("econs")}
+          onSelectBusiness={() => {
+            handleSelectSubject("business");
+            setBusinessTab("practice");
+            setPracticeMode("paper1_database");
+          }}
+          onSelectBusinessSection={handleSelectBusinessSection}
+          onSelectEconsSection={handleSelectEconsSection}
+          onOpenFinanceExam={() => setShowFinanceExamModal(true)}
+          onSelectOfficialPastPapers={() => {
+            handleSelectSubject("business");
+            setBusinessTab("practice");
+            setPracticeMode("verified_archive");
+          }}
+          onSelectPaper2={() => {
+            handleSelectSubject("business");
+            setBusinessTab("practice");
+            setPracticeMode("paper2_case_study");
+          }}
           onOpenBusinessGlossary={() => {
             handleSelectSubject("business");
             setBusinessTab("glossary");
+          }}
+          onSelectEcons={() => {
+            handleSelectSubject("econs");
+            setEconsTab("econs-practice");
+          }}
+          onSelectEconsDiagrams={() => {
+            handleSelectSubject("econs");
+            setEconsTab("econs-diagrams");
+          }}
+          onSelectEconsGlossary={() => {
+            handleSelectSubject("econs");
+            setEconsTab("econs-glossary");
+          }}
+          onSelectEconsBranch={() => {
+            handleSelectSubject("econs");
+            setEconsTab("econs-branch");
           }}
           theme={theme}
           onToggleTheme={handleToggleTheme}
@@ -177,6 +229,7 @@ export default function Home() {
                 onOpenSections={() => setBusinessTab("sections")}
                 initialSectionCode={selectedPracticeSection}
                 initialTopicCode={selectedPracticeTopic}
+                initialPracticeMode={practiceMode}
               />
             )}
 

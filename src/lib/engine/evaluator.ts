@@ -3,10 +3,12 @@ import {
   DynamicScenario,
   EvaluationResult,
   QuestionRubric,
+  RuleEnforcementResult,
 } from "../types";
 import { evaluateEssayWebLLM, WebLLMEvaluationError } from "./webllm";
+import { Paper1DeterministicRules } from "../data/paper1-database";
 
-interface EvaluatorInput {
+export interface EvaluatorInput {
   questionTitle: string;
   questionPrompt: string;
   caseContext: string;
@@ -14,130 +16,323 @@ interface EvaluatorInput {
   rubric: QuestionRubric;
   studentAnswer: string;
   webllmEngine?: any;
+  validAppWords?: string[];
+  deterministicRules?: Paper1DeterministicRules;
+  modelAnswer?: string;
+  indicativeKnowledgePoints?: string[];
+}
+
+/**
+ * Normalizes text for matching keywords, punctuation, and currency amounts
+ */
+function normalizeForMatching(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/[,\/#!$%\^&\*;:{}=\-_`~()]/g, " ")
+    .replace(/\s+/g, " ");
+}
+
+/**
+ * Website Code Rule 1: Application Keyword Scan
+ * Evaluates the valid_app_words list against the candidate answer.
+ * If words are missing, code sets the Application score to 0 automatically.
+ */
+export function scanApplicationKeywords(
+  answer: string,
+  validAppWords?: string[]
+): { passed: boolean; foundWords: string[] } {
+  if (!validAppWords || validAppWords.length === 0) {
+    // No application keywords required (e.g. 2m pure definition question)
+    return { passed: true, foundWords: [] };
+  }
+
+  const rawLower = answer.toLowerCase();
+  const normalizedText = normalizeForMatching(answer);
+  const foundWords: string[] = [];
+
+  for (const rawKw of validAppWords) {
+    const kw = rawKw.trim();
+    if (!kw) continue;
+    const kwLower = kw.toLowerCase();
+    const kwNorm = normalizeForMatching(kw);
+
+    // 1. Direct or normalized substring match
+    if (rawLower.includes(kwLower) || normalizedText.includes(kwNorm)) {
+      foundWords.push(rawKw);
+      continue;
+    }
+
+    // 2. Numbers / monetary amounts (e.g. "$250,000", "250000", "250,000")
+    const digitsOnly = kw.replace(/[^0-9]/g, "");
+    if (digitsOnly.length >= 2) {
+      const answerDigits = answer.replace(/[^0-9]/g, "");
+      if (answerDigits.includes(digitsOnly) || rawLower.includes(digitsOnly)) {
+        foundWords.push(rawKw);
+        continue;
+      }
+    }
+
+    // 3. Singular / plural stem matching for single words (e.g. "loggers" -> "logger")
+    if (!kwLower.includes(" ") && kwLower.length >= 4) {
+      const stem = kwLower.endsWith("s") ? kwLower.slice(0, -1) : kwLower;
+      if (rawLower.includes(stem)) {
+        foundWords.push(rawKw);
+        continue;
+      }
+    }
+  }
+
+  return {
+    passed: foundWords.length > 0,
+    foundWords,
+  };
+}
+
+/**
+ * Website Code Rule 2: Evaluation Judgment Word Scan
+ * When if_no_eval_word rule is present, checks for evaluative reasoning terms.
+ * If missing, code caps AO4 Evaluation score at 0.
+ */
+export function scanEvaluationKeywords(answer: string): { passed: boolean; foundWords: string[] } {
+  const lower = answer.toLowerCase();
+  const EVAL_TERMS = [
+    "overall",
+    "in conclusion",
+    "to conclude",
+    "recommend",
+    "however",
+    "on the other hand",
+    "weighing up",
+    "the deciding factor",
+    "greater than",
+    "outweigh",
+    "on balance",
+    "in the short term",
+    "in the long term",
+    "depends on",
+    "despite",
+    "justify",
+    "advantages are greater",
+    "disadvantages are greater",
+    "more important than",
+    "opportunity cost",
+    "superior",
+    "crucial factor",
+  ];
+
+  const foundWords: string[] = [];
+  for (const term of EVAL_TERMS) {
+    if (lower.includes(term)) {
+      foundWords.push(term);
+    }
+  }
+
+  return {
+    passed: foundWords.length > 0,
+    foundWords,
+  };
 }
 
 /**
  * Two-Pass Evaluation Engine
- * Strictly assesses student response against Cambridge 0264/0450 AO1-AO4 criteria
+ * • Website Code handles the Rules:
+ *   - Evaluates valid_app_words list. If missing, sets Application score to 0 automatically.
+ *   - Evaluates if_no_eval_word rule. If missing, sets Evaluation score to 0 automatically.
+ * • Qwen 0.5B / Instant Examiner handles the Interpretation:
+ *   - Reads student text and confirms if they understood core business concepts (AO1) and causal reasoning (AO3).
+ * • Website Code calculates the Total:
+ *   - Combines results from keyword scan and AI response to save the final score.
  */
 export async function evaluateStudentEssay(
   input: EvaluatorInput
 ): Promise<EvaluationResult> {
-  const { marks, rubric, studentAnswer, webllmEngine } = input;
+  const { marks, rubric, studentAnswer, webllmEngine, validAppWords, deterministicRules } = input;
   const answer = studentAnswer.trim();
 
-  // Try WebLLM first if engine is passed and active
+  // 1. Run Website Code Rule Scans FIRST
+  const appScan = scanApplicationKeywords(answer, validAppWords);
+  const requiresApp = Boolean(validAppWords && validAppWords.length > 0 && rubric.ao2Max > 0);
+  const ao2CappedToZero = requiresApp && !appScan.passed;
+
+  const requiresEval = Boolean(deterministicRules?.if_no_eval_word && rubric.ao4Max > 0);
+  const evalScan = requiresEval ? scanEvaluationKeywords(answer) : { passed: true, foundWords: [] };
+  const ao4CappedToZero = requiresEval && !evalScan.passed;
+
+  const ruleNotes: string[] = [];
+  if (requiresApp) {
+    if (ao2CappedToZero) {
+      ruleNotes.push(
+        `[Application Rule] Capped to 0: None of the required context keywords (${validAppWords!.slice(0, 5).join(", ")}) were detected in your response.`
+      );
+    } else {
+      ruleNotes.push(
+        `[Application Rule] Passed: Matched case keywords [${appScan.foundWords.slice(0, 4).join(", ")}]. AO2 marks eligible.`
+      );
+    }
+  }
+
+  if (requiresEval) {
+    if (ao4CappedToZero) {
+      ruleNotes.push(
+        `[Evaluation Rule] Capped to 0: No justified evaluative judgment term detected (e.g. 'overall', 'on balance', 'in conclusion').`
+      );
+    } else {
+      ruleNotes.push(
+        `[Evaluation Rule] Passed: Evaluative judgment phrasing detected [${evalScan.foundWords.slice(0, 3).join(", ")}]. AO4 marks eligible.`
+      );
+    }
+  }
+
+  const ruleEnforcement: RuleEnforcementResult = {
+    appWordsRequired: validAppWords || [],
+    appWordsFound: appScan.foundWords,
+    appWordsPassed: appScan.passed,
+    ao2CappedToZero,
+    evalWordRequired: requiresEval,
+    evalWordsFound: evalScan.foundWords,
+    evalWordPassed: evalScan.passed,
+    ao4CappedToZero,
+    ruleNotes,
+  };
+
+  // 2. AI Interpretation Pass (Qwen 0.5B via WebLLM if loaded)
   if (webllmEngine) {
     try {
-      const markScheme = [
+      const markSchemeLines = [
         `Total Marks: ${marks}`,
-        `AO1 (Knowledge & Understanding): Max ${rubric.ao1Max} marks. Descriptors: ${rubric.descriptors.ao1.join("; ")}`,
-        `AO2 (Application to Context): Max ${rubric.ao2Max} marks. Descriptors: ${rubric.descriptors.ao2.join("; ")}`,
-        `AO3 (Analytical Reasoning): Max ${rubric.ao3Max} marks. Descriptors: ${rubric.descriptors.ao3.join("; ")}`,
+        `AO1 (Knowledge & Understanding): Max ${rubric.ao1Max} marks. Key concepts: ${(input.indicativeKnowledgePoints || rubric.indicativeContent).join("; ")}`,
+        `AO2 (Application): Max ${rubric.ao2Max} marks. Context: ${validAppWords?.join(", ") || "Case study factors"}`,
+        `AO3 (Analysis): Max ${rubric.ao3Max} marks. Causal chains ('this leads to... as a result...')`,
         rubric.ao4Max > 0
-          ? `AO4 (Evaluation & Justification): Max ${rubric.ao4Max} marks. Descriptors: ${(rubric.descriptors.ao4 || []).join("; ")}`
+          ? `AO4 (Evaluation): Max ${rubric.ao4Max} marks. Balanced weighing of trade-offs & justified recommendation.`
           : "",
-        `Indicative Syllabus Content: ${rubric.indicativeContent.join("; ")}`,
-        `Exemplar Reference: ${rubric.sampleStrongPoint}`,
+        input.modelAnswer ? `Exemplar Cambridge Model Answer: ${input.modelAnswer}` : "",
       ]
         .filter(Boolean)
         .join("\n");
 
       const examQuestion = `${input.questionPrompt}${
-        input.caseContext ? `\nContext / Case Scenario: ${input.caseContext}` : ""
+        input.caseContext ? `\nContext / Case Scenario:\n${input.caseContext}` : ""
       }`;
 
       const llmResult = await evaluateEssayWebLLM({
         essayText: answer,
         examQuestion,
-        markScheme,
+        markScheme: markSchemeLines,
         maxMarks: marks,
         engine: webllmEngine,
       });
 
-      const total = Math.min(marks, Math.max(0, llmResult.marks_awarded));
-      const percentage = Math.round((total / marks) * 100);
+      // Qwen 0.5B Interpretation: extracts raw conceptual understanding
+      const ratio = marks > 0 ? Math.min(1, Math.max(0, llmResult.marks_awarded / marks)) : 0;
+      let rawAo1 = Math.min(rubric.ao1Max, Math.round(ratio * rubric.ao1Max));
+      let rawAo2 = Math.min(rubric.ao2Max, Math.round(ratio * rubric.ao2Max));
+      let rawAo3 = Math.min(rubric.ao3Max, Math.round(ratio * rubric.ao3Max));
+      let rawAo4 = rubric.ao4Max > 0 ? Math.min(rubric.ao4Max, Math.max(0, llmResult.marks_awarded - (rawAo1 + rawAo2 + rawAo3))) : 0;
 
-      // Distribute AO scores reflecting LLM awarded marks and band
-      const ratio = marks > 0 ? total / marks : 0;
-      const ao1Score = Math.min(rubric.ao1Max, Math.round(ratio * rubric.ao1Max));
-      const ao2Score = Math.min(rubric.ao2Max, Math.round(ratio * rubric.ao2Max));
-      const ao3Score = Math.min(rubric.ao3Max, Math.round(ratio * rubric.ao3Max));
-      const ao4Score = rubric.ao4Max > 0 ? Math.min(rubric.ao4Max, Math.max(0, total - (ao1Score + ao2Score + ao3Score))) : 0;
+      // 3. Website Code Enforces the Rules and Calculates the Total
+      const finalAo1 = rawAo1;
+      const finalAo2 = ao2CappedToZero ? 0 : rawAo2;
+      const finalAo3 = rawAo3;
+      const finalAo4 = ao4CappedToZero ? 0 : rawAo4;
+      const totalScore = Math.min(marks, finalAo1 + finalAo2 + finalAo3 + finalAo4);
+      const percentage = Math.round((totalScore / marks) * 100);
 
       const strengths: string[] = [];
       const improvements: string[] = [];
 
-      if (llmResult.ao_feedback.AO1) strengths.push(llmResult.ao_feedback.AO1);
-      if (llmResult.ao_feedback.AO2) strengths.push(llmResult.ao_feedback.AO2);
-      if (llmResult.ao_feedback.AO3) {
-        if (ratio >= 0.6) strengths.push(llmResult.ao_feedback.AO3);
-        else improvements.push(llmResult.ao_feedback.AO3);
+      if (finalAo1 > 0) strengths.push(llmResult.ao_feedback.AO1 || "Demonstrated syllabus business knowledge.");
+      if (finalAo2 > 0) strengths.push(llmResult.ao_feedback.AO2 || "Applied relevant case study details.");
+      if (finalAo3 > 0) strengths.push(llmResult.ao_feedback.AO3 || "Developed cause-and-effect analysis.");
+      if (finalAo4 > 0) strengths.push("Formulated balanced evaluative judgment.");
+
+      if (ao2CappedToZero) {
+        improvements.push(
+          `Application score was capped at 0 by system rule: incorporate case terms such as: ${validAppWords!.slice(0, 4).join(", ")}.`
+        );
+      }
+      if (ao4CappedToZero) {
+        improvements.push(
+          "Evaluation score was capped at 0 by system rule: use decisive judgment phrasing (e.g., 'overall', 'on balance', 'the advantages are greater because...')."
+        );
       }
       if (improvements.length === 0) {
-        improvements.push(
-          total >= marks * 0.8
-            ? "Refine concise technical phrasing under timed exam conditions."
-            : "Deepen analytical cause-and-effect chains to earn top-band marks."
-        );
+        improvements.push("Continue sharpening multi-step economic chains under timed exam conditions.");
+      }
+
+      let examinerNotes = `[Qwen 0.5B Interpretation + Website Code Rule Engine] ${llmResult.examiner_notes}`;
+      if (ao2CappedToZero) {
+        examinerNotes += " (AO2 Application was capped to 0 marks because required case study keywords were missing).";
+      }
+      if (ao4CappedToZero) {
+        examinerNotes += " (AO4 Evaluation was capped to 0 marks because no evaluative judgment word was present).";
       }
 
       return {
-        totalScore: total,
+        totalScore,
         maxMarks: marks,
         percentage,
         aoBreakdown: {
           ao1: {
-            score: ao1Score,
+            score: finalAo1,
             max: rubric.ao1Max,
-            feedback: llmResult.ao_feedback.AO1,
+            feedback: llmResult.ao_feedback.AO1 || "Core business concept understanding interpreted.",
           },
           ao2: {
-            score: ao2Score,
+            score: finalAo2,
             max: rubric.ao2Max,
-            feedback: llmResult.ao_feedback.AO2,
+            feedback: ao2CappedToZero
+              ? "AO2 score: 0/2 (Capped by Website Rule: No required application keywords found in response)."
+              : llmResult.ao_feedback.AO2 || `Context keywords matched: ${appScan.foundWords.join(", ")}`,
           },
           ao3: {
-            score: ao3Score,
+            score: finalAo3,
             max: rubric.ao3Max,
-            feedback: llmResult.ao_feedback.AO3 || "Analytical reasoning assessed.",
+            feedback: llmResult.ao_feedback.AO3 || "Analytical cause-and-effect reasoning interpreted.",
           },
           ao4: {
-            score: ao4Score,
+            score: finalAo4,
             max: rubric.ao4Max,
-            feedback: `Band ${llmResult.band} evaluation assessed.`,
+            feedback: ao4CappedToZero
+              ? "AO4 score: 0/2 (Capped by Website Rule: Missing evaluative judgment term)."
+              : `Evaluative reasoning assessed.`,
           },
         },
         strengths,
         improvements,
-        examinerNotes: `[Band ${llmResult.band}] ${llmResult.examiner_notes}`,
-        modelAnswerSnippet: rubric.sampleStrongPoint,
+        examinerNotes,
+        modelAnswerSnippet: input.modelAnswer || rubric.sampleStrongPoint,
         isAiEvaluated: true,
         evaluatedAt: new Date().toISOString(),
+        ruleEnforcement,
       };
     } catch (e) {
       if (e instanceof WebLLMEvaluationError) {
-        console.warn("WebLLM assessment failed, falling back to Pass 2 CIE Heuristic Engine:", e.message);
+        console.warn("WebLLM assessment failed, falling back to Instant Examiner:", e.message);
       } else {
-        console.warn("Unexpected WebLLM error, falling back to Pass 2 CIE Heuristic Engine:", e);
+        console.warn("Unexpected WebLLM error, falling back to Instant Examiner:", e);
       }
     }
   }
 
-  // Authoritative CIE Cambridge Heuristic Examiner
-  return evaluateWithCieHeuristic(input);
+  // 3. Instant CIE Senior Examiner (with identical Website Code Rule enforcement)
+  return evaluateWithInstantExaminer(input, ruleEnforcement);
 }
 
 /**
- * Deterministic Cambridge Examiner Rubric Evaluator
+ * Instant CIE Senior Examiner
+ * Evaluates core concepts deterministically and applies strict website rules.
  */
-function evaluateWithCieHeuristic(input: EvaluatorInput): EvaluationResult {
-  const { questionPrompt, caseContext, marks, rubric, studentAnswer } = input;
+function evaluateWithInstantExaminer(
+  input: EvaluatorInput,
+  ruleEnforcement: RuleEnforcementResult
+): EvaluationResult {
+  const { questionPrompt, caseContext, marks, rubric, studentAnswer, validAppWords, modelAnswer } = input;
   const rawText = studentAnswer.trim();
   const lowerText = rawText.toLowerCase();
   const wordCount = rawText ? rawText.split(/\s+/).length : 0;
 
-  if (wordCount < 5) {
+  if (wordCount < 4) {
     return {
       totalScore: 0,
       maxMarks: marks,
@@ -150,15 +345,15 @@ function evaluateWithCieHeuristic(input: EvaluatorInput): EvaluationResult {
       },
       strengths: [],
       improvements: ["Provide a complete answer using relevant Cambridge business terminology."],
-      examinerNotes: "Candidate response below minimum examinable threshold (under 5 words).",
-      modelAnswerSnippet: rubric.sampleStrongPoint,
+      examinerNotes: "Candidate response below minimum examinable threshold (under 4 words).",
+      modelAnswerSnippet: modelAnswer || rubric.sampleStrongPoint,
       isAiEvaluated: false,
       evaluatedAt: new Date().toISOString(),
+      ruleEnforcement,
     };
   }
 
-  // 1. AO1 Knowledge Analysis
-  // Check for business technical terms
+  // 1. AO1 Knowledge Interpretation (Concept understanding)
   const businessVocab = [
     "profit", "cost", "revenue", "demand", "price", "market", "customer", "shareholder",
     "employee", "worker", "motivation", "efficiency", "productivity", "liquidity",
@@ -166,21 +361,35 @@ function evaluateWithCieHeuristic(input: EvaluatorInput): EvaluationResult {
     "branding", "quality", "lean", "training", "recruitment", "stakeholder",
     "added value", "fixed cost", "variable cost", "break-even", "margin", "turnover",
     "partnership", "sole trader", "limited liability", "plc", "ltd", "exchange rate",
-    "inflation", "tax", "tariff", "ethics", "sustainable", "export", "import"
+    "inflation", "tax", "tariff", "ethics", "sustainable", "export", "import",
+    "factors of production", "land", "labor", "capital", "enterprise", "division of labor",
+    "primary sector", "secondary sector", "tertiary sector", "joint venture", "franchise"
   ];
   let ao1Matches = 0;
   businessVocab.forEach((term) => {
     if (lowerText.includes(term)) ao1Matches++;
   });
 
+  // Also check if words from model answer / mark scheme match
+  if (input.indicativeKnowledgePoints) {
+    input.indicativeKnowledgePoints.forEach((kp) => {
+      const parts = kp.toLowerCase().split(/[\/,]/);
+      for (const p of parts) {
+        if (p.trim().length > 3 && lowerText.includes(p.trim())) {
+          ao1Matches += 2;
+        }
+      }
+    });
+  }
+
   let ao1Score = 0;
   let ao1Feedback = "";
   if (rubric.ao1Max > 0) {
     if (marks === 2) {
-      if (wordCount >= 12 && ao1Matches >= 1) {
+      if (wordCount >= 10 && ao1Matches >= 1) {
         ao1Score = 2;
-        ao1Feedback = "Full textbook precision demonstrated with accurate business concept understanding.";
-      } else if (wordCount >= 6) {
+        ao1Feedback = "Full formal textbook precision demonstrated with accurate business concept understanding.";
+      } else if (wordCount >= 5) {
         ao1Score = 1;
         ao1Feedback = "Partial definition shown; lacks full formal textbook precision.";
       } else {
@@ -188,57 +397,47 @@ function evaluateWithCieHeuristic(input: EvaluatorInput): EvaluationResult {
         ao1Feedback = "Vague or colloquial definition; fails to identify formal syllabus concept.";
       }
     } else {
-      const ratio = Math.min(1, (ao1Matches * 1.5 + (wordCount > 30 ? 1 : 0)) / (rubric.ao1Max * 2));
-      ao1Score = Math.min(rubric.ao1Max, Math.max(1, Math.round(ratio * rubric.ao1Max)));
-      ao1Feedback =
-        ao1Score === rubric.ao1Max
-          ? "Thorough syllabus knowledge with accurate business terminology throughout."
-          : "Demonstrates relevant knowledge, but could incorporate more precise business terminology.";
+      if (ao1Matches >= 2 && wordCount >= 20) {
+        ao1Score = rubric.ao1Max;
+        ao1Feedback = "Thorough syllabus knowledge with accurate business terminology throughout.";
+      } else if (ao1Matches >= 1 || wordCount >= 10) {
+        ao1Score = Math.max(1, Math.min(rubric.ao1Max, Math.round(rubric.ao1Max * 0.5)));
+        ao1Feedback = "Demonstrates relevant business knowledge, but could incorporate more precise syllabus terminology.";
+      } else {
+        ao1Score = 0;
+        ao1Feedback = "Limited syllabus knowledge evident.";
+      }
     }
   }
 
-  // 2. AO2 Application Analysis
-  // Extract proper nouns or key terms from context
-  let ao2Matches = 0;
-  if (caseContext) {
-    const contextWords = caseContext
-      .replace(/[^a-zA-Z0-9\s]/g, "")
-      .split(/\s+/)
-      .filter((w) => w.length > 3 && !["with", "from", "that", "this", "they", "have"].includes(w.toLowerCase()));
-    
-    contextWords.forEach((cw) => {
-      if (lowerText.includes(cw.toLowerCase())) {
-        ao2Matches++;
-      }
-    });
-  }
-
-  // Also check if prompt terms are used
-  const hasNumbers = /\d+/.test(rawText);
-  if (hasNumbers) ao2Matches += 2;
-
+  // 2. AO2 Application (Website Code Rule Enforcement)
   let ao2Score = 0;
   let ao2Feedback = "";
   if (rubric.ao2Max > 0) {
-    if (ao2Matches >= 4 || (ao2Matches >= 2 && hasNumbers)) {
-      ao2Score = rubric.ao2Max;
-      ao2Feedback = "Explicitly tailored to the specific business context, figures, and operational constraints.";
-    } else if (ao2Matches >= 1) {
-      ao2Score = Math.max(1, Math.min(rubric.ao2Max, Math.round(rubric.ao2Max * 0.5)));
-      ao2Feedback = "General application to the business; could reference more specific case figures or product details.";
-    } else {
+    if (ruleEnforcement.ao2CappedToZero) {
+      // Hard cap to 0 by system rule
       ao2Score = 0;
-      ao2Feedback = "Generic textbook answer with little or no application to the named case study.";
+      ao2Feedback = `Application score capped to 0: None of the valid application keywords (${validAppWords?.slice(0, 4).join(", ")}) were found.`;
+    } else {
+      // Keywords matched! Award AO2 marks according to depth
+      const foundCount = ruleEnforcement.appWordsFound.length;
+      if (foundCount >= 2 || (foundCount >= 1 && wordCount >= 25)) {
+        ao2Score = rubric.ao2Max;
+        ao2Feedback = `Explicitly applied to case study facts (${ruleEnforcement.appWordsFound.slice(0, 3).join(", ")}).`;
+      } else {
+        ao2Score = 1;
+        ao2Feedback = `Basic context application using '${ruleEnforcement.appWordsFound[0]}'; expand with further case data.`;
+      }
     }
   }
 
-  // 3. AO3 Analysis (Cause & Effect Chains)
-  // Check for connective chains
+  // 3. AO3 Analysis (Cause & Effect Reasoning)
   const causalConnectives = [
     "this leads to", "as a result", "consequently", "because of this", "therefore",
     "which means that", "enabling the business to", "this causes", "results in",
     "in turn", "which reduces", "which increases", "leading to", "so that",
-    "impact on profit", "affects cash flow", "loss of customers", "lower costs"
+    "impact on profit", "affects cash flow", "loss of customers", "lower costs",
+    "higher revenue", "reduces financial risk", "delays operations", "lowers unit costs"
   ];
   let causalCount = 0;
   causalConnectives.forEach((conn) => {
@@ -248,78 +447,82 @@ function evaluateWithCieHeuristic(input: EvaluatorInput): EvaluationResult {
   let ao3Score = 0;
   let ao3Feedback = "";
   if (rubric.ao3Max > 0) {
-    const expectedCausal = rubric.ao3Max;
-    if (causalCount >= expectedCausal && wordCount >= rubric.ao3Max * 25) {
+    if (causalCount >= 2 && wordCount >= 35) {
       ao3Score = rubric.ao3Max;
-      ao3Feedback = "Excellent analytical chains with clear explanation of causes, consequences, and business outcomes.";
-    } else if (causalCount >= 1 || wordCount >= rubric.ao3Max * 15) {
-      ao3Score = Math.max(1, Math.min(rubric.ao3Max, Math.round(rubric.ao3Max * 0.6)));
-      ao3Feedback = "Basic analytical point made, but causal chain stops short before reaching final commercial impact.";
+      ao3Feedback = "Clear multi-step cause-and-effect analysis linking business decisions to commercial outcomes.";
+    } else if (causalCount >= 1 || wordCount >= 20) {
+      ao3Score = Math.max(1, Math.min(rubric.ao3Max, Math.round(rubric.ao3Max * 0.5)));
+      ao3Feedback = "Basic analytical point made; deepen the causal explanation of outcomes.";
     } else {
       ao3Score = 0;
-      ao3Feedback = "Descriptive rather than analytical; lacks causal connectives explaining 'this leads to...'.";
+      ao3Feedback = "Descriptive response; lacks causal connectives explaining 'this leads to...'.";
     }
   }
 
-  // 4. AO4 Evaluation & Justification
-  const evaluativePhrases = [
-    "in conclusion", "recommend", "however", "on the other hand", "weighing up",
-    "in the short term", "in the long term", "the deciding factor", "the best option",
-    "despite the risk", "provided that", "depends on", "most important reason",
-    "opportunity cost", "whereas option"
-  ];
-  let evalCount = 0;
-  evaluativePhrases.forEach((ep) => {
-    if (lowerText.includes(ep)) evalCount++;
-  });
-
+  // 4. AO4 Evaluation (Website Code Rule Enforcement)
   let ao4Score = 0;
   let ao4Feedback = "";
   if (rubric.ao4Max > 0) {
-    if (evalCount >= 3 && wordCount >= 150) {
-      ao4Score = rubric.ao4Max;
-      ao4Feedback = "High Level 3 evaluative judgment: balanced weighing of trade-offs followed by a fully justified decision.";
-    } else if (evalCount >= 1 || wordCount >= 80) {
-      ao4Score = Math.max(1, Math.min(rubric.ao4Max, Math.round(rubric.ao4Max * 0.5)));
-      ao4Feedback = "Recommendation attempted, but relies on repetition of previous points rather than genuine weighing of trade-offs.";
-    } else {
+    if (ruleEnforcement.ao4CappedToZero) {
       ao4Score = 0;
-      ao4Feedback = "No supported recommendation or evaluative judgment reached.";
+      ao4Feedback = "Evaluation score capped to 0: Missing evaluative judgment term (e.g. 'overall', 'on balance', 'the advantages are greater because...').";
+    } else {
+      const evalTermsFound = ruleEnforcement.evalWordsFound || [];
+      if (evalTermsFound.length >= 2 && wordCount >= 60) {
+        ao4Score = rubric.ao4Max;
+        ao4Feedback = "High-level evaluative judgment: balanced consideration of trade-offs followed by a fully justified conclusion.";
+      } else if (evalTermsFound.length >= 1 && wordCount >= 35) {
+        ao4Score = 1;
+        ao4Feedback = "Basic judgment attempted with evaluative terms; needs stronger justification of trade-offs.";
+      } else {
+        ao4Score = 0;
+        ao4Feedback = "Judgment lacks sufficient substance to earn evaluation marks.";
+      }
     }
   }
 
+  // 5. Calculate Total
   const totalScore = Math.min(marks, ao1Score + ao2Score + ao3Score + ao4Score);
   const percentage = Math.round((totalScore / marks) * 100);
 
-  // Concrete Strengths & Improvement Points
   const strengths: string[] = [];
   const improvements: string[] = [];
 
-  if (ao1Score > 0) strengths.push("Accurately applied syllabus concepts and terminology.");
-  if (ao2Score > 0) strengths.push("Directly embedded case study context and named factors.");
-  if (ao3Score > 0) strengths.push("Demonstrated clear cause-and-effect reasoning linking actions to outcomes.");
-  if (ao4Score > 0) strengths.push("Attempted balanced judgment with supported justification.");
+  if (ao1Score > 0) strengths.push("Accurately applied syllabus business concepts.");
+  if (ao2Score > 0) strengths.push(`Directly integrated case study keywords (${ruleEnforcement.appWordsFound.slice(0, 3).join(", ")}).`);
+  if (ao3Score > 0) strengths.push("Demonstrated cause-and-effect reasoning linking actions to outcomes.");
+  if (ao4Score > 0) strengths.push("Provided a justified evaluative conclusion.");
 
-  if (strengths.length === 0) strengths.push("Demonstrated willingness to tackle the question under exam conditions.");
+  if (strengths.length === 0) strengths.push("Attempted the question under formal exam conditions.");
 
+  if (ruleEnforcement.ao2CappedToZero) {
+    improvements.push(
+      `Rule Cap: Application score set to 0. You must reference case study keywords (e.g., ${validAppWords?.slice(0, 4).join(", ")}).`
+    );
+  }
+  if (ruleEnforcement.ao4CappedToZero) {
+    improvements.push(
+      "Rule Cap: Evaluation score set to 0. Include explicit judgment terminology ('overall', 'on balance', 'the advantages are greater because...')."
+    );
+  }
   if (rubric.ao1Max > 0 && ao1Score < rubric.ao1Max) {
     improvements.push("Use more formal textbook definitions rather than everyday conversational phrasing.");
   }
-  if (rubric.ao2Max > 0 && ao2Score < rubric.ao2Max) {
-    improvements.push("Quote specific figures, product types, and operational context directly from the case study.");
-  }
   if (rubric.ao3Max > 0 && ao3Score < rubric.ao3Max) {
-    improvements.push("Extend your chain of analysis: explain the step-by-step mechanism (e.g. Action -> Worker motivation -> Productivity -> Average unit cost -> Profit).");
-  }
-  if (rubric.ao4Max > 0 && ao4Score < rubric.ao4Max) {
-    improvements.push("Develop an explicit evaluative conclusion: explain WHY one option is superior to the alternative, taking into account the firm's financial limits.");
+    improvements.push("Extend your chain of analysis using 'this leads to... as a result...'.");
   }
 
-  let examinerNotes = `CIE 0264/0450 Mark Scheme Assessment: Candidate earned ${totalScore}/${marks} marks (${percentage}%). `;
-  if (percentage >= 80) examinerNotes += "Outstanding response demonstrating Grade A* mastery.";
-  else if (percentage >= 65) examinerNotes += "Solid response showing strong Grade B/A examination technique.";
-  else if (percentage >= 50) examinerNotes += "Clear Grade C benchmark; focus on deepening chains of analysis.";
-  else examinerNotes += "Requires greater focus on Cambridge command words and syllabus terms.";
+  let examinerNotes = `CIE 0264/0450 Assessment: Awarded ${totalScore}/${marks} marks (${percentage}%). `;
+  if (ruleEnforcement.ao2CappedToZero) {
+    examinerNotes += "AO2 was capped at 0 because valid application words were missing. ";
+  }
+  if (ruleEnforcement.ao4CappedToZero) {
+    examinerNotes += "AO4 was capped at 0 because evaluative judgment words were missing. ";
+  }
+  if (percentage >= 80) examinerNotes += "Excellent response demonstrating Grade A* examination mastery.";
+  else if (percentage >= 60) examinerNotes += "Strong response demonstrating solid Grade B/A technique.";
+  else if (percentage >= 40) examinerNotes += "Pass benchmark; review feedback points to access higher mark bands.";
+  else examinerNotes += "Requires closer alignment with Cambridge mark scheme descriptors.";
 
   const breakdown: AssessmentObjectivesBreakdown = {
     ao1: { score: ao1Score, max: rubric.ao1Max, feedback: ao1Feedback || "AO1 assessed." },
@@ -336,8 +539,9 @@ function evaluateWithCieHeuristic(input: EvaluatorInput): EvaluationResult {
     strengths,
     improvements,
     examinerNotes,
-    modelAnswerSnippet: rubric.sampleStrongPoint,
+    modelAnswerSnippet: modelAnswer || rubric.sampleStrongPoint,
     isAiEvaluated: false,
     evaluatedAt: new Date().toISOString(),
+    ruleEnforcement,
   };
 }

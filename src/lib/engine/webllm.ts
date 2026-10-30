@@ -199,7 +199,7 @@ export async function evaluateEssayWebLLM(
 
     // 3. System & User Prompt Structure
     const systemPrompt =
-      "You are a strict CIE Senior Examiner. Grade the candidate essay against the mark scheme. Output JSON only matching the enforced schema.";
+      "You are Qwen 2.5 0.5B functioning as a CIE Business Examiner for interpretation. Read the candidate's text and confirm whether they understood the core business concepts (AO1 Knowledge) and developed causal reasoning (AO3 Analysis). The website code automatically evaluates case keywords (AO2) and evaluation rules (AO4). Output valid JSON matching the schema.";
 
     const userPrompt = `### EXAM QUESTION
 ${examQuestion}
@@ -212,14 +212,14 @@ ${markScheme}
 - Paragraph Count: ${paragraphCount}
 
 ### 1-SHOT EXAMPLE
-Input Essay Snippet: "Interest rates increase, reducing aggregate demand due to higher borrowing costs."
-Output: {"marks_awarded": 8, "band": 3, "ao_feedback": {"AO1": "Accurate identification of monetary policy.", "AO2": "Good link between interest rates and AD shift."}, "examiner_notes": "Well argued but lacks evaluation of time lags."}
+Input Essay Snippet: "Factors of production are land, labor, capital, and enterprise which the business combines to produce goods."
+Output: {"marks_awarded": 2, "band": 3, "ao_feedback": {"AO1": "Accurate identification of all 4 factors of production.", "AO2": "Definition question; no case context required."}, "examiner_notes": "Candidate demonstrates clear understanding of foundational business concepts."}
 
-### CANDIDATE ESSAY TO GRADE
+### CANDIDATE TEXT TO INTERPRET
 ${essayText}
 
 ### TASK
-Evaluate the candidate essay above against the mark scheme.`;
+Read the candidate text and confirm if they understood the core business concepts and analytical reasoning against the mark scheme.`;
 
     // 4. Execution with deterministic temperature and token limit
     const completion = await engine.chat.completions.create({

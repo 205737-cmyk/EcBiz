@@ -25,12 +25,20 @@ export function Header({
 
   return (
     <header className="sticky top-0 z-50 bg-[#FAF9F6]/95 dark:bg-[#0C1322]/95 backdrop-blur-md border-b border-[#E7E5E4] dark:border-[#1E293B] px-6 lg:px-12 py-3.5 flex items-center justify-between gap-8 transition-colors">
-      {/* Zone 1: Single text element wordmark tailored solely to active subject */}
+      {/* Zone 1: Wordmark & explicit return to All Sections */}
       <div className="flex items-center gap-3">
         <button
           onClick={onSwitchSubject}
+          title="Return to All Syllabus Sections"
+          className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#D6D3D1] dark:border-[#334155] bg-white dark:bg-[#162032] text-xs font-semibold text-[#0F2042] dark:text-[#38BDF8] hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
+        >
+          <span>← All Sections</span>
+        </button>
+
+        <button
+          onClick={onSwitchSubject}
           title="Return to Subject Selection"
-          className="text-left group flex items-center gap-2.5 focus:outline-none"
+          className="text-left group flex items-center gap-2.5 focus:outline-none cursor-pointer"
         >
           <span className="font-academic-serif text-xl font-bold tracking-tight text-[#0F2042] dark:text-[#F1F5F9] whitespace-nowrap shrink-0">
             {isBusiness ? "EcBiz · Business" : "EcBiz · Economics"}

@@ -70,10 +70,14 @@ export function PracticeStudio({
   // ==========================================
   // PAPER 1 AUTHENTIC DATABASE STATES
   // ==========================================
-  const [selectedUnit, setSelectedUnit] = useState<1 | 2>(initialSectionCode === "2" ? 2 : 1);
-  const scenariosInUnit = useMemo(() => getPaper1ScenariosByUnit(selectedUnit), [selectedUnit]);
-  const [activeScenarioIndex, setActiveScenarioIndex] = useState<number>(0);
-  const activePaper1Scenario: Paper1ScenarioSet = scenariosInUnit[activeScenarioIndex] || scenariosInUnit[0] || PAPER1_DATABASE[0];
+  const [activeScenarioId, setActiveScenarioId] = useState<string>(
+    initialSectionCode === "2" ? "P1_U2_SET_21" : "P1_U1_SET_01"
+  );
+  const activePaper1Scenario: Paper1ScenarioSet = useMemo(() => {
+    return PAPER1_DATABASE.find((s) => s.scenario_id === activeScenarioId) || PAPER1_DATABASE[0];
+  }, [activeScenarioId]);
+
+  const selectedUnit: 1 | 2 = activePaper1Scenario.unit.includes("Unit 2") ? 2 : 1;
 
   // Active Part: "a" (2m) | "b" (4m) | "c" (6m) | "d" (8m)
   const [activePart, setActivePart] = useState<"a" | "b" | "c" | "d">("b");
@@ -83,10 +87,10 @@ export function PracticeStudio({
 
   // Sync initial section code from parent if provided
   useEffect(() => {
-    if (initialSectionCode === "1" || initialSectionCode === "2") {
-      const u = parseInt(initialSectionCode) as 1 | 2;
-      setSelectedUnit(u);
-      setActiveScenarioIndex(0);
+    if (initialSectionCode === "2") {
+      setActiveScenarioId("P1_U2_SET_21");
+    } else if (initialSectionCode === "1") {
+      setActiveScenarioId("P1_U1_SET_01");
     }
   }, [initialSectionCode]);
 
@@ -167,9 +171,17 @@ export function PracticeStudio({
   };
 
   // Switch Unit
+  const handleSelectScenarioId = (id: string) => {
+    setActiveScenarioId(id);
+    setStudentAnswer("");
+    setEvaluationResult(null);
+    setTimerSeconds(0);
+    setTimerRunning(false);
+  };
+
   const handleSelectUnit = (unitNum: 1 | 2) => {
-    setSelectedUnit(unitNum);
-    setActiveScenarioIndex(0);
+    const target = PAPER1_DATABASE.find((s) => s.unit.includes(`Unit ${unitNum}`)) || PAPER1_DATABASE[0];
+    setActiveScenarioId(target.scenario_id);
     setStudentAnswer("");
     setEvaluationResult(null);
     setTimerSeconds(0);
@@ -178,21 +190,42 @@ export function PracticeStudio({
 
   // Regenerate Scenario (Changes the case study AND the 2, 4, 6, 8 questions for this set)
   const handleRegenerateScenario = () => {
-    const nextIdx = (activeScenarioIndex + 1) % scenariosInUnit.length;
-    setActiveScenarioIndex(nextIdx);
+    const currentIndex = PAPER1_DATABASE.findIndex((s) => s.scenario_id === activeScenarioId);
+    const nextIdx = (currentIndex + 1) % PAPER1_DATABASE.length;
+    setActiveScenarioId(PAPER1_DATABASE[nextIdx].scenario_id);
     setStudentAnswer("");
     setEvaluationResult(null);
     setTimerSeconds(0);
     setTimerRunning(false);
   };
 
-  // Random Scenario
   const handleRandomScenario = () => {
-    let randomIdx = Math.floor(Math.random() * scenariosInUnit.length);
-    if (randomIdx === activeScenarioIndex && scenariosInUnit.length > 1) {
-      randomIdx = (randomIdx + 1) % scenariosInUnit.length;
+    const currentIndex = PAPER1_DATABASE.findIndex((s) => s.scenario_id === activeScenarioId);
+    let randomIdx = Math.floor(Math.random() * PAPER1_DATABASE.length);
+    if (randomIdx === currentIndex && PAPER1_DATABASE.length > 1) {
+      randomIdx = (randomIdx + 1) % PAPER1_DATABASE.length;
     }
-    setActiveScenarioIndex(randomIdx);
+    setActiveScenarioId(PAPER1_DATABASE[randomIdx].scenario_id);
+    setStudentAnswer("");
+    setEvaluationResult(null);
+    setTimerSeconds(0);
+    setTimerRunning(false);
+  };
+
+  const handlePrevScenario = () => {
+    const currentIndex = PAPER1_DATABASE.findIndex((s) => s.scenario_id === activeScenarioId);
+    const prevIdx = (currentIndex - 1 + PAPER1_DATABASE.length) % PAPER1_DATABASE.length;
+    setActiveScenarioId(PAPER1_DATABASE[prevIdx].scenario_id);
+    setStudentAnswer("");
+    setEvaluationResult(null);
+    setTimerSeconds(0);
+    setTimerRunning(false);
+  };
+
+  const handleNextScenario = () => {
+    const currentIndex = PAPER1_DATABASE.findIndex((s) => s.scenario_id === activeScenarioId);
+    const nextIdx = (currentIndex + 1) % PAPER1_DATABASE.length;
+    setActiveScenarioId(PAPER1_DATABASE[nextIdx].scenario_id);
     setStudentAnswer("");
     setEvaluationResult(null);
     setTimerSeconds(0);
@@ -526,155 +559,180 @@ export function PracticeStudio({
       {practiceMode === "paper1_database" && (
         <div className="space-y-6">
           {/* Unit & Section Switcher with Database Notice */}
-          <div className="bg-white dark:bg-[#162032] border border-[#E7E5E4] dark:border-[#1E293B] rounded-2xl p-5 shadow-xs space-y-4">
-            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-3 border-b border-[#E7E5E4] dark:border-[#1E293B]">
-              <div>
-                <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
-                  Paper 1 Database Active
+          {/* Interactive Navigation & Dropdown Controls */}
+          <div className="bg-white dark:bg-[#162032] border-2 border-slate-300 dark:border-slate-700 rounded-2xl p-5 shadow-sm space-y-4">
+            {/* Row 1: Unit Badges & Database Status */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#E7E5E4] dark:border-[#1E293B]">
+              <div className="flex items-center gap-2">
+                <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
+                <span className="text-xs font-mono font-bold uppercase tracking-wider text-emerald-800 dark:text-emerald-400">
+                  Paper 1 Authentic Database Active (40 Verified CIE Case Scenarios)
                 </span>
-                <h3 className="font-academic-serif text-lg font-bold text-[#0F2042] dark:text-[#F1F5F9]">
-                  Select Syllabus Unit / Section:
-                </h3>
               </div>
 
-              {/* Unit Tabs */}
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={() => handleSelectUnit(1)}
-                  className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 ${
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                     selectedUnit === 1
-                      ? "bg-[#0F2042] dark:bg-[#38BDF8] text-white dark:text-[#0C1322] shadow-xs ring-1 ring-[#0F2042] dark:ring-[#38BDF8]"
+                      ? "bg-[#0F2042] dark:bg-[#38BDF8] text-white dark:text-[#0C1322] shadow-xs"
                       : "bg-[#FAF9F6] dark:bg-[#0C1322] text-[#57534E] dark:text-[#94A3B8] border border-[#E7E5E4] dark:border-[#334155] hover:bg-[#F5F5F4]"
                   }`}
                 >
-                  <span>Unit 1: Understanding Business Activity</span>
-                  <span className="px-1.5 py-0.5 rounded text-[10px] bg-white/20 dark:bg-black/20">20 Sets</span>
+                  Unit 1: Business Activity (Sets 1–20)
                 </button>
-
                 <button
                   type="button"
                   onClick={() => handleSelectUnit(2)}
-                  className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 ${
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                     selectedUnit === 2
-                      ? "bg-[#0F2042] dark:bg-[#38BDF8] text-white dark:text-[#0C1322] shadow-xs ring-1 ring-[#0F2042] dark:ring-[#38BDF8]"
+                      ? "bg-[#0F2042] dark:bg-[#38BDF8] text-white dark:text-[#0C1322] shadow-xs"
                       : "bg-[#FAF9F6] dark:bg-[#0C1322] text-[#57534E] dark:text-[#94A3B8] border border-[#E7E5E4] dark:border-[#334155] hover:bg-[#F5F5F4]"
                   }`}
                 >
-                  <span>Unit 2: People in Business</span>
-                  <span className="px-1.5 py-0.5 rounded text-[10px] bg-white/20 dark:bg-black/20">20 Sets</span>
+                  Unit 2: People in Business (Sets 21–40)
                 </button>
-
-                {/* Coming Soon Badges for Sections 3-6 */}
-                <span className="px-2.5 py-1 text-[11px] font-mono text-[#78716C] dark:text-[#94A3B8] bg-[#FAF9F6] dark:bg-[#0C1322] border border-dashed border-[#D6D3D1] dark:border-[#334155] rounded-lg">
-                  Units 3, 4, 5, 6 (Database arriving soon)
-                </span>
               </div>
             </div>
 
-            {/* Chapters quick-reference bar for the active unit */}
-            <div className="pt-1 pb-2 border-b border-[#E7E5E4] dark:border-[#1E293B]">
-              <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-[#78716C] dark:text-[#94A3B8] block mb-1.5">
-                Chapters in Unit {selectedUnit} (Hover or tap to inspect key concepts):
-              </span>
-              <div className="flex flex-wrap gap-1.5">
-                {(selectedUnit === 1
-                  ? [
-                      { code: "1.1", title: "1.1 Business activity", concepts: "Scarcity, Opportunity Cost, Factors of Production, Added Value" },
-                      { code: "1.2", title: "1.2 Classification of businesses", concepts: "Primary, Secondary, Tertiary sectors, De-industrialisation" },
-                      { code: "1.3", title: "1.3 Enterprise, growth & size", concepts: "Entrepreneurs, Business plans, Measuring size, Mergers" },
-                      { code: "1.4", title: "1.4 Types of business organisation", concepts: "Sole trader, Partnership, Ltd, Plc, Franchises, Joint ventures" },
-                      { code: "1.5", title: "1.5 Objectives & stakeholders", concepts: "SMART goals, Profit, Survival, Stakeholder conflicts" },
-                    ]
-                  : [
-                      { code: "2.1", title: "2.1 Motivating employees", concepts: "Taylor, Maslow, Herzberg, Financial & Non-financial rewards" },
-                      { code: "2.2", title: "2.2 Organisation & management", concepts: "Hierarchy, Span of control, Chain of command, Delegation" },
-                      { code: "2.3", title: "2.3 Recruitment, selection & training", concepts: "Job spec, Internal vs External, On/Off job training, Redundancy" },
-                      { code: "2.4", title: "2.4 Communication", concepts: "Channels, One-way vs Two-way, Barriers & remedies" },
-                    ]
-                ).map((ch) => (
-                  <div
-                    key={ch.code}
-                    title={ch.concepts}
-                    className="px-2.5 py-1 rounded-lg text-xs font-mono bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:border-[#0F2042] dark:hover:border-[#38BDF8] transition-colors cursor-help"
-                  >
-                    <span className="font-bold text-[#0F2042] dark:text-[#38BDF8] mr-1.5">{ch.code}</span>
-                    <span>{ch.title.split(" ").slice(1).join(" ")}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {/* Scenario Navigation & Regeneration Deck */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-mono font-bold text-[#78716C] dark:text-[#94A3B8]">
-                  Scenario {activeScenarioIndex + 1} of {scenariosInUnit.length}:
+            {/* Row 2: DROPDOWN 1 - Select Case Study Scenario */}
+            <div className="space-y-1.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="text-xs font-mono font-bold uppercase tracking-wider text-[#0F2042] dark:text-[#38BDF8] flex items-center gap-1.5">
+                  <span>📖</span>
+                  <span>Case Study Scenario Dropdown ({PAPER1_DATABASE.length} Authentic Sets):</span>
+                </label>
+                <span className="text-xs font-mono text-[#78716C] dark:text-[#94A3B8]">
+                  Set {PAPER1_DATABASE.findIndex((s) => s.scenario_id === activeScenarioId) + 1} of {PAPER1_DATABASE.length}
                 </span>
+              </div>
+
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
                 <select
-                  value={activeScenarioIndex}
-                  onChange={(e) => {
-                    setActiveScenarioIndex(parseInt(e.target.value));
-                    setStudentAnswer("");
-                    setEvaluationResult(null);
-                  }}
-                  className="px-3 py-1.5 text-xs rounded-lg border border-[#E7E5E4] dark:border-[#334155] bg-[#FAF9F6] dark:bg-[#0C1322] text-[#1C1917] dark:text-[#E2E8F0] font-medium max-w-[280px] sm:max-w-[440px] truncate"
+                  value={activeScenarioId}
+                  onChange={(e) => handleSelectScenarioId(e.target.value)}
+                  className="flex-1 px-3.5 py-2.5 text-xs sm:text-sm font-semibold rounded-xl border-2 border-slate-300 dark:border-slate-700 bg-[#FAF9F6] dark:bg-[#0C1322] text-[#0F2042] dark:text-[#F1F5F9] focus:border-[#0F2042] dark:focus:border-[#38BDF8] shadow-xs cursor-pointer"
                 >
-                  {scenariosInUnit.map((s, idx) => {
-                    const firstSentence = s.scenario_stem.split(/[.\n]/)[0].slice(0, 48);
-                    const words = s.scenario_stem.split(/\s+/).length;
-                    return (
-                      <option key={s.scenario_id} value={idx}>
-                        {s.scenario_id}: {firstSentence}... ({words} words)
-                      </option>
-                    );
-                  })}
+                  <optgroup label="Unit 1: Understanding Business Activity (Sets 1–20)">
+                    {PAPER1_DATABASE.filter((s) => s.unit.includes("Unit 1")).map((s, idx) => {
+                      const firstSentence = s.scenario_stem.split(/[.\n]/)[0].slice(0, 52);
+                      return (
+                        <option key={s.scenario_id} value={s.scenario_id}>
+                          {s.scenario_id} [Set {idx + 1}]: {firstSentence}... ({s.scenario_stem.split(/\s+/).length} words)
+                        </option>
+                      );
+                    })}
+                  </optgroup>
+                  <optgroup label="Unit 2: People in Business (Sets 21–40)">
+                    {PAPER1_DATABASE.filter((s) => s.unit.includes("Unit 2")).map((s, idx) => {
+                      const firstSentence = s.scenario_stem.split(/[.\n]/)[0].slice(0, 52);
+                      return (
+                        <option key={s.scenario_id} value={s.scenario_id}>
+                          {s.scenario_id} [Set {idx + 21}]: {firstSentence}... ({s.scenario_stem.split(/\s+/).length} words)
+                        </option>
+                      );
+                    })}
+                  </optgroup>
                 </select>
+
+                {/* Nav & Regenerate Controls */}
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={handlePrevScenario}
+                    className="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-semibold hover:bg-[#F5F5F4] dark:hover:bg-[#1E293B] cursor-pointer"
+                    title="Previous scenario in database"
+                  >
+                    ← Prev
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleNextScenario}
+                    className="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-semibold hover:bg-[#F5F5F4] dark:hover:bg-[#1E293B] cursor-pointer"
+                    title="Next scenario in database"
+                  >
+                    Next →
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleRegenerateScenario}
+                    className="px-4 py-2 bg-[#0F2042] dark:bg-[#38BDF8] text-white dark:text-[#0C1322] rounded-xl text-xs font-bold hover:opacity-90 transition-opacity flex items-center gap-1.5 shadow-sm cursor-pointer whitespace-nowrap"
+                    title="Changes the case study too for that set of 2, 4, 6, and 8 marks following the database"
+                  >
+                    <span>Regenerate Scenario ⟳</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* Row 3: DROPDOWN 2 - Select 2, 4, 6, 8 Mark Prompt */}
+            <div className="space-y-1.5 pt-2 border-t border-[#E7E5E4] dark:border-[#1E293B]">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="text-xs font-mono font-bold uppercase tracking-wider text-[#0F2042] dark:text-[#38BDF8] flex items-center gap-1.5">
+                  <span>🎯</span>
+                  <span>Question Prompt Dropdown (Choose 2, 4, 6, or 8 Marks):</span>
+                </label>
+                <span className="text-xs font-mono font-bold text-amber-700 dark:text-amber-400">
+                  Active: Part ({activePaper1Question.part.toUpperCase()}) — {activePaper1Question.mark_value} Marks Total
+                </span>
               </div>
 
-              {/* Regeneration & Navigation Buttons */}
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  disabled={activeScenarioIndex === 0}
-                  onClick={() => {
-                    setActiveScenarioIndex((i) => Math.max(0, i - 1));
-                    setStudentAnswer("");
-                    setEvaluationResult(null);
-                  }}
-                  className="px-2.5 py-1.5 rounded-lg border border-[#E7E5E4] dark:border-[#334155] text-xs font-semibold hover:bg-[#F5F5F4] dark:hover:bg-[#1E293B] disabled:opacity-40"
-                >
-                  ← Prev
-                </button>
-                <button
-                  type="button"
-                  disabled={activeScenarioIndex >= scenariosInUnit.length - 1}
-                  onClick={() => {
-                    setActiveScenarioIndex((i) => Math.min(scenariosInUnit.length - 1, i + 1));
-                    setStudentAnswer("");
-                    setEvaluationResult(null);
-                  }}
-                  className="px-2.5 py-1.5 rounded-lg border border-[#E7E5E4] dark:border-[#334155] text-xs font-semibold hover:bg-[#F5F5F4] dark:hover:bg-[#1E293B] disabled:opacity-40"
-                >
-                  Next →
-                </button>
-                <button
-                  type="button"
-                  onClick={handleRegenerateScenario}
-                  className="px-4 py-1.5 bg-[#0F2042] dark:bg-[#38BDF8] text-white dark:text-[#0C1322] rounded-lg text-xs font-bold hover:opacity-90 transition-opacity flex items-center gap-1.5 shadow-xs whitespace-nowrap cursor-pointer"
-                  title="Changes the case study too for this set of 2, 4, 6, and 8 marks following the database"
-                >
-                  <span>Regenerate Scenario ⟳</span>
-                </button>
+              {/* The Dropdown */}
+              <select
+                value={activePart}
+                onChange={(e) => handleSelectPart(e.target.value as "a" | "b" | "c" | "d")}
+                className="w-full px-3.5 py-2.5 text-xs sm:text-sm font-semibold rounded-xl border-2 border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0F172A] text-[#0F2042] dark:text-[#F1F5F9] focus:border-[#0F2042] dark:focus:border-[#38BDF8] shadow-xs cursor-pointer"
+              >
+                {activePaper1Scenario.questions.map((q) => (
+                  <option key={q.part} value={q.part}>
+                    Part ({q.part.toUpperCase()}) [{q.mark_value} Marks]: {q.question_text}
+                  </option>
+                ))}
+              </select>
+
+              {/* Fast Selection Buttons (2, 4, 6, 8 marks) */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
+                {activePaper1Scenario.questions.map((q) => {
+                  const isSelected = activePart === q.part;
+                  return (
+                    <button
+                      key={q.part}
+                      type="button"
+                      onClick={() => handleSelectPart(q.part)}
+                      className={`p-2.5 rounded-xl text-left transition-all border cursor-pointer ${
+                        isSelected
+                          ? "bg-[#0F2042] text-white dark:bg-[#38BDF8] dark:text-[#0C1322] border-[#0F2042] dark:border-[#38BDF8] shadow-xs ring-2 ring-[#0F2042] dark:ring-[#38BDF8]"
+                          : "bg-white dark:bg-[#162032] text-[#1C1917] dark:text-[#E2E8F0] border-[#E7E5E4] dark:border-[#334155] hover:border-[#0F2042]"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-1 mb-0.5">
+                        <span className="font-mono font-bold text-xs">Part ({q.part.toUpperCase()})</span>
+                        <span
+                          className={`px-1.5 py-0.5 rounded text-[10px] font-mono font-bold ${
+                            isSelected
+                              ? "bg-white/20 text-white dark:bg-black/20 dark:text-[#0C1322]"
+                              : "bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300"
+                          }`}
+                        >
+                          {q.mark_value} Marks
+                        </span>
+                      </div>
+                      <div className="text-[11px] font-medium opacity-90 truncate">
+                        {q.question_text}
+                      </div>
+                    </button>
+                  );
+                })}
               </div>
             </div>
           </div>
 
           {/* ======================================================== */}
-          {/* TWO-COLUMN LAYOUT: CASE STUDY ON LEFT, QUESTIONS ON RIGHT*/}
+          {/* TWO-COLUMN LAYOUT: VISIBLE CASE STUDY ON LEFT, QUESTION ON RIGHT */}
           {/* ======================================================== */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-            {/* LEFT COLUMN: FULL CASE STUDY CONTEXT (STICKY ON DESKTOP) */}
+            {/* LEFT COLUMN: FULL VISIBLE CASE STUDY CONTEXT */}
             <div className="lg:col-span-5 lg:sticky lg:top-20 self-start space-y-4">
               <div className="bg-white dark:bg-[#162032] border-2 border-slate-300 dark:border-slate-700 rounded-2xl p-5 sm:p-6 shadow-xs space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#E7E5E4] dark:border-[#1E293B]">
@@ -682,7 +740,7 @@ export function PracticeStudio({
                     <span className="px-2.5 py-1 rounded bg-[#0F2042] text-white dark:bg-[#38BDF8] dark:text-[#0C1322] font-mono font-bold text-xs">
                       {activePaper1Scenario.scenario_id}
                     </span>
-                    <span className="text-xs font-mono font-semibold text-[#57534E] dark:text-[#94A3B8]">
+                    <span className="text-xs font-mono font-bold text-[#57534E] dark:text-[#94A3B8]">
                       {activePaper1Scenario.unit.split(":")[0]}
                     </span>
                   </div>
@@ -692,161 +750,124 @@ export function PracticeStudio({
                 </div>
 
                 <div>
-                  <span className="text-[10px] font-mono uppercase tracking-wider text-slate-500 dark:text-slate-400 block mb-1">
-                    Authentic Cambridge Scenario Stem:
+                  <span className="text-[10px] font-mono uppercase tracking-wider text-slate-500 dark:text-slate-400 block mb-2 font-bold">
+                    Authentic Cambridge Scenario Narrative:
                   </span>
                   {/* Full Case Study Stem Paragraphs */}
-                  <div className="text-xs sm:text-sm leading-relaxed text-[#1C1917] dark:text-[#E2E8F0] font-academic-serif whitespace-pre-line bg-[#FAF9F6] dark:bg-[#0C1322] p-4.5 rounded-xl border border-slate-200 dark:border-slate-800/80">
+                  <div className="text-sm sm:text-base leading-relaxed text-[#1C1917] dark:text-[#E2E8F0] font-academic-serif whitespace-pre-line bg-[#FAF9F6] dark:bg-[#0C1322] p-5 rounded-xl border border-slate-200 dark:border-slate-800/80 shadow-inner">
                     {activePaper1Scenario.scenario_stem}
                   </div>
                 </div>
 
                 {/* Application keyword preview from database */}
                 <div className="pt-2 border-t border-slate-100 dark:border-slate-800 text-xs">
-                  <span className="font-mono font-bold text-[#0F2042] dark:text-[#38BDF8] text-[11px] block mb-1.5">
-                    Case Study Context Keywords (AO2):
-                  </span>
+                  <div className="flex items-center justify-between gap-2 mb-1.5">
+                    <span className="font-mono font-bold text-[#0F2042] dark:text-[#38BDF8] text-[11px]">
+                      Rule Engine Application Keywords (AO2):
+                    </span>
+                    <span className="text-[10px] font-mono text-slate-500">
+                      Part ({activePaper1Question.part.toUpperCase()}) — {activePaper1Question.mark_value}m
+                    </span>
+                  </div>
                   <div className="flex flex-wrap gap-1.5">
                     {activePaper1Question.qwen_marking_keys?.valid_app_words &&
                     activePaper1Question.qwen_marking_keys.valid_app_words.length > 0 ? (
                       activePaper1Question.qwen_marking_keys.valid_app_words.map((kw, i) => (
                         <span
                           key={i}
-                          className="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-mono text-[10px]"
+                          className={`px-2 py-0.5 rounded font-mono text-[10px] ${
+                            liveAppScan.foundWords.includes(kw)
+                              ? "bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 font-bold border border-emerald-300 dark:border-emerald-700"
+                              : "bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300"
+                          }`}
                         >
-                          {kw}
+                          {kw} {liveAppScan.foundWords.includes(kw) && "✓"}
                         </span>
                       ))
                     ) : (
                       <span className="text-slate-500 italic text-[11px]">
-                        None required for 2m definition question
+                        No specific case keywords required for 2m definition
                       </span>
                     )}
                   </div>
-                  <span className="text-[10px] text-amber-700 dark:text-amber-400 mt-2 block font-medium">
-                    * The website code scans your answer for these case words automatically.
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            {/* RIGHT COLUMN: PROMPT CHOOSER + QUESTION CARD + ANSWER */}
-            <div className="lg:col-span-7 space-y-6">
-              {/* Prompt Chooser Bar (2m, 4m, 6m, 8m) */}
-              <div className="space-y-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-mono font-bold uppercase tracking-wider text-[#0F2042] dark:text-[#38BDF8]">
-                    Choose Prompt Mark Tier (2 · 4 · 6 · 8 Marks):
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setShowAllQuestions(!showAllQuestions)}
-                    className="text-xs font-semibold text-[#0F2042] dark:text-[#38BDF8] hover:underline"
-                  >
-                    {showAllQuestions ? "Hide All 4 Questions" : "View All 4 Questions (a-d)"}
-                  </button>
-                </div>
-
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                  {activePaper1Scenario.questions.map((q) => {
-                    const isSelected = activePart === q.part;
-                    return (
-                      <button
-                        key={q.part}
-                        type="button"
-                        onClick={() => handleSelectPart(q.part)}
-                        className={`p-2.5 rounded-xl text-left transition-all border cursor-pointer ${
-                          isSelected
-                            ? "bg-[#0F2042] text-white dark:bg-[#38BDF8] dark:text-[#0C1322] border-[#0F2042] dark:border-[#38BDF8] shadow-xs ring-2 ring-[#0F2042] dark:ring-[#38BDF8]"
-                            : "bg-white dark:bg-[#162032] text-[#1C1917] dark:text-[#E2E8F0] border-[#E7E5E4] dark:border-[#334155] hover:border-[#0F2042]"
-                        }`}
-                      >
-                        <div className="flex items-center justify-between gap-1 mb-1">
-                          <span className="font-mono font-bold text-xs">Part ({q.part})</span>
-                          <span
-                            className={`px-1.5 py-0.5 rounded text-[10px] font-mono font-bold ${
-                              isSelected
-                                ? "bg-white/20 text-white dark:bg-black/20 dark:text-[#0C1322]"
-                                : "bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300"
-                            }`}
-                          >
-                            {q.mark_value}m
-                          </span>
-                        </div>
-                        <div className="text-[11px] font-medium opacity-90 truncate">
-                          {q.question_text}
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* All 4 Questions Overview Card (if toggled open) */}
-              {showAllQuestions && (
-                <div className="p-3.5 bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 rounded-xl space-y-2 text-xs">
-                  <strong className="text-slate-800 dark:text-slate-200 block text-[11px] font-mono uppercase tracking-wider">
-                    Full Paper 1 Question Set for {activePaper1Scenario.scenario_id}:
-                  </strong>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    {activePaper1Scenario.questions.map((q) => (
-                      <div
-                        key={q.part}
-                        onClick={() => handleSelectPart(q.part)}
-                        className={`p-2.5 rounded-lg border cursor-pointer transition-all ${
-                          activePart === q.part
-                            ? "bg-white dark:bg-[#162032] border-[#0F2042] dark:border-[#38BDF8] shadow-xs"
-                            : "bg-white/60 dark:bg-[#162032]/40 border-slate-200 dark:border-slate-800 hover:bg-white"
-                        }`}
-                      >
-                        <div className="flex items-center justify-between gap-1 mb-1">
-                          <span className="font-bold text-[#0F2042] dark:text-[#38BDF8]">
-                            Part ({q.part}) — {q.mark_value}m
-                          </span>
-                          {activePart === q.part && (
-                            <span className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400">
-                              ● Selected
-                            </span>
-                          )}
-                        </div>
-                        <p className="text-slate-700 dark:text-slate-300 font-academic-serif leading-snug">
-                          {q.question_text}
-                        </p>
-                      </div>
-                    ))}
+                  <div className="mt-2 text-[10px] space-y-0.5 text-slate-600 dark:text-slate-400">
+                    <div>• <strong>Website Rule:</strong> If application words are missing, AO2 Application score is automatically capped at 0.</div>
+                    {activePaper1Question.mark_value === 8 && (
+                      <div className="text-amber-700 dark:text-amber-400">• <strong>8m Question Rule:</strong> If evaluative judgment words are missing, AO4 Evaluation is capped at 0.</div>
+                    )}
                   </div>
                 </div>
-              )}
 
-          {/* ======================================================== */}
-          {/* ACTIVE QUESTION ANSWERING CARD                           */}
-          {/* ======================================================== */}
-          <div className="bg-white dark:bg-[#162032] border border-[#E7E5E4] dark:border-[#1E293B] rounded-2xl p-6 lg:p-8 shadow-xs space-y-5">
-            {/* Header info */}
-            <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[#E7E5E4] dark:border-[#1E293B]">
-              <div className="flex items-center gap-2">
-                <span className="px-2.5 py-1 rounded bg-[#0F2042]/10 dark:bg-[#38BDF8]/10 text-[#0F2042] dark:text-[#38BDF8] text-xs font-bold font-mono">
-                  Part ({activePaper1Question.part.toUpperCase()})
-                </span>
-                <span className="px-3 py-1 rounded bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-900 text-xs font-bold font-mono">
-                  {activePaper1Question.mark_value} Marks Total
-                </span>
-              </div>
-
-              <div className="flex items-center gap-3">
-                <button
-                  type="button"
-                  onClick={() => onToggleBookmark(currentActiveId)}
-                  className={`text-xs px-2.5 py-1 rounded border transition-colors ${
-                    isBookmarked
-                      ? "bg-amber-50 dark:bg-amber-950 text-amber-600 border-amber-300"
-                      : "border-[#E7E5E4] dark:border-[#334155] text-[#78716C]"
-                  }`}
-                >
-                  {isBookmarked ? "★ Bookmarked" : "☆ Bookmark"}
-                </button>
+                {/* All 4 Questions visibly listed in the Case Study card so students can see all questions */}
+                <div className="pt-3 border-t border-slate-200 dark:border-slate-800">
+                  <div className="flex items-center justify-between gap-2 mb-2">
+                    <span className="text-xs font-mono font-bold uppercase tracking-wider text-[#0F2042] dark:text-[#38BDF8]">
+                      All 4 Questions for this Case Study:
+                    </span>
+                    <span className="text-[10px] text-slate-500 font-medium">Click to answer</span>
+                  </div>
+                  <div className="space-y-2">
+                    {activePaper1Scenario.questions.map((q) => {
+                      const isCurrent = activePart === q.part;
+                      return (
+                        <div
+                          key={q.part}
+                          onClick={() => handleSelectPart(q.part)}
+                          className={`p-2.5 rounded-xl border text-xs cursor-pointer transition-all ${
+                            isCurrent
+                              ? "bg-[#0F2042]/5 dark:bg-[#38BDF8]/10 border-[#0F2042] dark:border-[#38BDF8] ring-1 ring-[#0F2042] dark:ring-[#38BDF8]"
+                              : "bg-[#FAF9F6] dark:bg-[#0C1322] border-slate-200 dark:border-slate-800 hover:border-slate-400"
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-1 mb-1">
+                            <span className="font-mono font-bold text-[#0F2042] dark:text-[#38BDF8]">
+                              Part ({q.part.toUpperCase()}) — {q.mark_value} Marks
+                            </span>
+                            {isCurrent && (
+                              <span className="px-1.5 py-0.5 rounded text-[9px] font-mono font-bold bg-emerald-600 text-white">
+                                CURRENT QUESTION
+                              </span>
+                            )}
+                          </div>
+                          <p className="font-academic-serif text-[#1C1917] dark:text-[#E2E8F0] leading-snug">
+                            {q.question_text}
+                          </p>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
               </div>
             </div>
+
+            {/* RIGHT COLUMN: ACTIVE QUESTION ANSWERING CARD */}
+            <div className="lg:col-span-7 space-y-6">
+              <div className="bg-white dark:bg-[#162032] border border-[#E7E5E4] dark:border-[#1E293B] rounded-2xl p-6 lg:p-8 shadow-xs space-y-5">
+                {/* Header info */}
+                <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[#E7E5E4] dark:border-[#1E293B]">
+                  <div className="flex items-center gap-2">
+                    <span className="px-2.5 py-1 rounded bg-[#0F2042]/10 dark:bg-[#38BDF8]/10 text-[#0F2042] dark:text-[#38BDF8] text-xs font-bold font-mono">
+                      Part ({activePaper1Question.part.toUpperCase()})
+                    </span>
+                    <span className="px-3 py-1 rounded bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-900 text-xs font-bold font-mono">
+                      {activePaper1Question.mark_value} Marks Total
+                    </span>
+                  </div>
+
+                  <div className="flex items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => onToggleBookmark(currentActiveId)}
+                      className={`text-xs px-2.5 py-1 rounded border transition-colors ${
+                        isBookmarked
+                          ? "bg-amber-50 dark:bg-amber-950 text-amber-600 border-amber-300"
+                          : "border-[#E7E5E4] dark:border-[#334155] text-[#78716C]"
+                      }`}
+                    >
+                      {isBookmarked ? "★ Bookmarked" : "☆ Bookmark"}
+                    </button>
+                  </div>
+                </div>
 
             {/* Question Text */}
             <h2 className="font-academic-serif text-lg sm:text-xl font-bold text-[#1C1917] dark:text-[#F1F5F9] leading-relaxed">

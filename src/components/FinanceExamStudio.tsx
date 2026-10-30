@@ -569,7 +569,7 @@ export function FinanceExamStudio({
               <button
                 disabled={currentIdx === 0}
                 onClick={() => setCurrentIdx((i) => i - 1)}
-                className="px-4 py-2 text-xs font-semibold rounded-lg border border-[#E7E5E4] dark:border-neutral-700 text-[#57534E] dark:text-neutral-400 hover:bg-[#FAF9F6] disabled:opacity-40 transition-colors"
+                className="px-4 py-2 text-xs font-semibold rounded-lg border border-[#E7E5E4] dark:border-neutral-700 text-[#57534E] dark:text-neutral-400 hover:bg-[#FAF9F6] dark:hover:bg-neutral-800 disabled:opacity-40 transition-colors"
               >
                 ← Previous Part
               </button>

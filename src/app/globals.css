@@ -1,6 +1,17 @@
 @import "tailwindcss";
 
-@variant dark (&:where(.dark, .dark *));
+@custom-variant dark (&:where(.dark, .dark *));
+
+html.dark,
+.dark {
+  color-scheme: dark;
+}
+
+html.dark body,
+body.dark {
+  background-color: #000000 !important;
+  color: #ffffff !important;
+}
 
 @layer base {
   :root {
@@ -15,11 +26,6 @@
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
-  }
-
-  .dark body {
-    background-color: #000000;
-    color: #ffffff;
   }
 
   /* Academic paper styling */

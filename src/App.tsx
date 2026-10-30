@@ -27,7 +27,12 @@ import { StudentSubmissionRecord } from "./lib/types";
 
 export default function App() {
   const [selectedSubject, setSelectedSubject] = useState<"business" | "econs" | null>(null);
-  const [theme, setTheme] = useState<"light" | "dark">("light");
+  const [theme, setTheme] = useState<"light" | "dark">(() => {
+    if (typeof window !== "undefined") {
+      return loadTheme();
+    }
+    return "light";
+  });
 
   // Tab state within active subject
   // Business tabs: "practice" | "quick-quiz" | "sections" | "glossary" | "archive" | "progress"
@@ -48,17 +53,22 @@ export default function App() {
   const [masteredTerms, setMasteredTerms] = useState<string[]>([]);
   const [bookmarkedIds, setBookmarkedIds] = useState<string[]>([]);
 
-  // Load from cookies/storage on mount (keep theme and user records, but show Start Page with Sections First)
+  // Synchronize documentElement, body, and storage with theme
   useEffect(() => {
-    const savedTheme = loadTheme();
-    setTheme(savedTheme);
-
-    if (savedTheme === "dark") {
+    if (theme === "dark") {
       document.documentElement.classList.add("dark");
+      document.body.classList.add("dark");
+      document.documentElement.style.colorScheme = "dark";
     } else {
       document.documentElement.classList.remove("dark");
+      document.body.classList.remove("dark");
+      document.documentElement.style.colorScheme = "light";
     }
+    saveTheme(theme);
+  }, [theme]);
 
+  // Load records from cookies/storage on mount
+  useEffect(() => {
     setSubmissions(loadSubmissions());
     setMasteredTerms(loadMasteredTerms());
     setBookmarkedIds(loadBookmarkedQuestionIds());
@@ -76,14 +86,7 @@ export default function App() {
   }, [showFinanceExamModal]);
 
   const handleToggleTheme = () => {
-    const newTheme = theme === "light" ? "dark" : "light";
-    setTheme(newTheme);
-    saveTheme(newTheme);
-    if (newTheme === "dark") {
-      document.documentElement.classList.add("dark");
-    } else {
-      document.documentElement.classList.remove("dark");
-    }
+    setTheme((prev) => (prev === "light" ? "dark" : "light"));
   };
 
   const handleSelectSubject = (subj: "business" | "econs") => {
@@ -153,7 +156,7 @@ export default function App() {
   // If no subject selected yet, show dedicated Subject Selection Start Page with SECTIONS FIRST
   if (!selectedSubject) {
     return (
-      <div className={theme === "dark" ? "dark" : ""}>
+      <div className={`min-h-screen ${theme === "dark" ? "dark bg-black text-white" : "bg-[#FAF9F6] text-[#1C1917]"}`}>
         <SubjectSelectionStartPage
           onSelectBusiness={() => {
             handleSelectSubject("business");

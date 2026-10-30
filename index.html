@@ -21,8 +21,30 @@
       href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:ital,wght@0,400;0,500;0,600;1,400&family=Plus+Jakarta+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400;1,600&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;0,8..60,700;1,8..60,400;1,600&display=swap"
       rel="stylesheet"
     />
+    <script>
+      (function () {
+        try {
+          var cookies = document.cookie.split(";");
+          var theme = null;
+          for (var i = 0; i < cookies.length; i++) {
+            var c = cookies[i].trim();
+            if (c.indexOf("ecbiz_theme=") === 0) {
+              theme = decodeURIComponent(c.substring("ecbiz_theme=".length));
+              break;
+            }
+          }
+          if (!theme) {
+            theme = localStorage.getItem("ecbiz_theme");
+          }
+          if (theme === "dark") {
+            document.documentElement.classList.add("dark");
+            document.documentElement.style.colorScheme = "dark";
+          }
+        } catch (e) {}
+      })();
+    </script>
   </head>
-  <body class="min-h-full flex flex-col bg-[#FAF9F6] text-[#1C1917] selection:bg-[#E2E8F0] selection:text-[#0F172A]">
+  <body class="min-h-full flex flex-col bg-[#FAF9F6] dark:bg-black text-[#1C1917] dark:text-white selection:bg-[#E2E8F0] selection:text-[#0F172A] transition-colors">
     <div id="root" class="min-h-full flex flex-col"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

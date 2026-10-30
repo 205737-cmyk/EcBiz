@@ -37,6 +37,19 @@ export function SubjectSelectionStartPage({
         </div>
 
         <div className="flex items-center gap-2">
+          <a
+            href="https://forms.gle/6X2CAR1LkSQGRBx68"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#D6D3D1] dark:border-neutral-700 bg-white dark:bg-neutral-900 text-xs font-semibold text-[#0F2042] dark:text-neutral-200 hover:bg-[#F5F5F4] dark:hover:bg-neutral-800 transition-colors"
+            title="Report a bug or suggest an improvement"
+          >
+            <span className="text-amber-600 dark:text-amber-400">💡</span>
+            <span className="hidden sm:inline">Report Bug / Suggestion</span>
+            <span className="sm:hidden">Feedback</span>
+            <span className="text-[10px] opacity-70">↗</span>
+          </a>
+
           <button
             onClick={onToggleTheme}
             aria-label="Toggle Dark Mode"
@@ -191,9 +204,20 @@ export function SubjectSelectionStartPage({
           </div>
         </div>
 
-        {/* Footer attribution */}
-        <div className="mt-6 text-center text-xs text-[#78716C] dark:text-neutral-500">
-          EcBiz Study · CIE Cambridge 0264 / 0450 Business Studies & 0455 Economics Practice Platform
+        {/* Footer attribution & Feedback Link */}
+        <div className="mt-8 pt-4 border-t border-[#E7E5E4] dark:border-neutral-800 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[#78716C] dark:text-neutral-500">
+          <div>
+            EcBiz Study · CIE Cambridge 0264 / 0450 Business Studies & 0455 Economics Practice Platform
+          </div>
+          <a
+            href="https://forms.gle/6X2CAR1LkSQGRBx68"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-[#0F2042] dark:text-[#38BDF8] hover:underline font-semibold inline-flex items-center gap-1.5 transition-colors"
+          >
+            <span>💡 Report Bug or Suggest Improvement</span>
+            <span>↗</span>
+          </a>
         </div>
       </main>
     </div>

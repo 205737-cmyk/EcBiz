@@ -330,7 +330,16 @@ export default function Home() {
             </span>
           </div>
 
-          <div className="flex items-center gap-6 text-[#57534E] dark:text-neutral-400">
+          <div className="flex flex-wrap items-center gap-4 sm:gap-6 text-[#57534E] dark:text-neutral-400">
+            <a
+              href="https://forms.gle/6X2CAR1LkSQGRBx68"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-[#0F2042] dark:text-[#38BDF8] hover:underline transition-colors inline-flex items-center gap-1 font-semibold"
+            >
+              <span>💡 Report Bug / Improvement</span>
+              <span className="text-[10px] opacity-75">↗</span>
+            </a>
             <button
               onClick={handleReturnToSubjectSelection}
               className="hover:text-[#0F2042] dark:hover:text-[#38BDF8] transition-colors"

@@ -152,8 +152,21 @@ export function Header({
         )}
       </nav>
 
-      {/* Zone 3: Actions (Theme Toggle + Switch Subject) */}
+      {/* Zone 3: Actions (Feedback + Theme Toggle + Switch Subject) */}
       <div className="flex items-center gap-2 shrink-0">
+        <a
+          href="https://forms.gle/6X2CAR1LkSQGRBx68"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-xs font-semibold rounded-lg border border-[#D6D3D1] dark:border-neutral-700 bg-white dark:bg-neutral-900 text-[#0F2042] dark:text-neutral-200 hover:bg-[#F5F5F4] dark:hover:bg-neutral-800 transition-colors whitespace-nowrap shrink-0"
+          title="Report a bug or suggest an improvement"
+        >
+          <span className="text-amber-600 dark:text-amber-400">💡</span>
+          <span className="hidden sm:inline">Report Bug / Suggestion</span>
+          <span className="sm:hidden">Feedback</span>
+          <span className="text-[10px] opacity-70">↗</span>
+        </a>
+
         <button
           onClick={onToggleTheme}
           aria-label="Toggle Dark Mode"

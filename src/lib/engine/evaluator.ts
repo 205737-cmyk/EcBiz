@@ -134,6 +134,77 @@ export function scanEvaluationKeywords(answer: string): { passed: boolean; found
 }
 
 /**
+ * Checks how closely the student's answer demonstrates the knowledge points
+ * from the official Cambridge mark scheme and exemplar model answer.
+ */
+export function checkKnowledgePointMatches(
+  studentAnswer: string,
+  knowledgePoints?: string[],
+  modelAnswer?: string
+): { matchedCount: number; isFullMatch: boolean; feedback: string } {
+  const text = studentAnswer.toLowerCase();
+  let matchedCount = 0;
+
+  if (knowledgePoints && knowledgePoints.length > 0) {
+    for (const kp of knowledgePoints) {
+      const rawTerms = kp
+        .toLowerCase()
+        .split(/[\/,\-\(\)]+/)
+        .map((t) => t.trim())
+        .filter((t) => t.length >= 3);
+
+      const isMatched = rawTerms.some((term) => {
+        if (text.includes(term)) return true;
+        const words = term
+          .split(/\s+/)
+          .filter((w) => !["and", "the", "for", "with", "from", "that", "in", "of", "to", "or"].includes(w));
+        return words.length > 0 && words.every((w) => text.includes(w));
+      });
+
+      if (isMatched) {
+        matchedCount++;
+      }
+    }
+  }
+
+  // Also check overlap with the model answer
+  let modelAnswerOverlap = false;
+  if (modelAnswer) {
+    const stopWords = new Set(["this", "that", "these", "those", "with", "from", "have", "been", "which", "timbercraft", "benefit", "reason", "because", "their"]);
+    const modelWords = modelAnswer
+      .toLowerCase()
+      .replace(/[^a-z0-9\s]/g, " ")
+      .split(/\s+/)
+      .filter((w) => w.length >= 4 && !stopWords.has(w));
+
+    const studentWords = new Set(
+      text
+        .replace(/[^a-z0-9\s]/g, " ")
+        .split(/\s+/)
+        .filter((w) => w.length >= 4 && !stopWords.has(w))
+    );
+
+    const overlap = modelWords.filter((w) => studentWords.has(w)).length;
+    if (overlap >= 3 || (modelWords.length > 0 && overlap / modelWords.length >= 0.28)) {
+      modelAnswerOverlap = true;
+    }
+  }
+
+  const isFullMatch =
+    matchedCount >= (knowledgePoints ? Math.min(2, knowledgePoints.length) : 1) || modelAnswerOverlap;
+
+  return {
+    matchedCount,
+    isFullMatch,
+    feedback: isFullMatch
+      ? "Directly matches Cambridge mark scheme knowledge points."
+      : matchedCount > 0
+      ? "Partial knowledge alignment with mark scheme."
+      : "Limited syllabus knowledge evident.",
+  };
+}
+
+/**
  * Two-Pass Evaluation Engine
  * • Website Code handles the Rules:
  *   - Evaluates valid_app_words list. If missing, sets Application score to 0 automatically.
@@ -225,8 +296,28 @@ export async function evaluateStudentEssay(
 
       // Qwen 0.5B Interpretation: extracts raw conceptual understanding
       const ratio = marks > 0 ? Math.min(1, Math.max(0, llmResult.marks_awarded / marks)) : 0;
-      let rawAo1 = Math.min(rubric.ao1Max, Math.round(ratio * rubric.ao1Max));
-      let rawAo2 = Math.min(rubric.ao2Max, Math.round(ratio * rubric.ao2Max));
+      
+      // 1. Knowledge (AO1): check mark scheme alignment + LLM feedback
+      const knowledgeEval = checkKnowledgePointMatches(answer, input.indicativeKnowledgePoints, input.modelAnswer);
+      let rawAo1 = knowledgeEval.isFullMatch
+        ? rubric.ao1Max
+        : knowledgeEval.matchedCount > 0
+        ? Math.max(1, Math.round(rubric.ao1Max * 0.5))
+        : Math.min(rubric.ao1Max, Math.round(ratio * rubric.ao1Max));
+
+      // 2. Application (AO2): rule check
+      let rawAo2 = 0;
+      if (rubric.ao2Max > 0) {
+        if (ao2CappedToZero) {
+          rawAo2 = 0;
+        } else if (appScan.passed) {
+          // If valid application keywords were found, award full AO2 marks
+          rawAo2 = rubric.ao2Max;
+        } else {
+          rawAo2 = Math.min(rubric.ao2Max, Math.round(ratio * rubric.ao2Max));
+        }
+      }
+
       let rawAo3 = Math.min(rubric.ao3Max, Math.round(ratio * rubric.ao3Max));
       let rawAo4 = rubric.ao4Max > 0 ? Math.min(rubric.ao4Max, Math.max(0, llmResult.marks_awarded - (rawAo1 + rawAo2 + rawAo3))) : 0;
 
@@ -370,43 +461,20 @@ function evaluateWithInstantExaminer(
     if (lowerText.includes(term)) ao1Matches++;
   });
 
-  // Also check if words from model answer / mark scheme match
-  if (input.indicativeKnowledgePoints) {
-    input.indicativeKnowledgePoints.forEach((kp) => {
-      const parts = kp.toLowerCase().split(/[\/,]/);
-      for (const p of parts) {
-        if (p.trim().length > 3 && lowerText.includes(p.trim())) {
-          ao1Matches += 2;
-        }
-      }
-    });
-  }
+  const knowledgeEval = checkKnowledgePointMatches(rawText, input.indicativeKnowledgePoints, modelAnswer);
 
   let ao1Score = 0;
   let ao1Feedback = "";
   if (rubric.ao1Max > 0) {
-    if (marks === 2) {
-      if (wordCount >= 10 && ao1Matches >= 1) {
-        ao1Score = 2;
-        ao1Feedback = "Full formal textbook precision demonstrated with accurate business concept understanding.";
-      } else if (wordCount >= 5) {
-        ao1Score = 1;
-        ao1Feedback = "Partial definition shown; lacks full formal textbook precision.";
-      } else {
-        ao1Score = 0;
-        ao1Feedback = "Vague or colloquial definition; fails to identify formal syllabus concept.";
-      }
+    if (knowledgeEval.isFullMatch || (ao1Matches >= 2 && wordCount >= 10)) {
+      ao1Score = rubric.ao1Max;
+      ao1Feedback = "Full formal textbook precision demonstrated with accurate business concept understanding matching the mark scheme.";
+    } else if (knowledgeEval.matchedCount > 0 || ao1Matches >= 1 || wordCount >= 6) {
+      ao1Score = Math.max(1, Math.min(rubric.ao1Max, Math.round(rubric.ao1Max * 0.5)));
+      ao1Feedback = "Demonstrates relevant business knowledge, but could incorporate more precise syllabus terminology.";
     } else {
-      if (ao1Matches >= 2 && wordCount >= 20) {
-        ao1Score = rubric.ao1Max;
-        ao1Feedback = "Thorough syllabus knowledge with accurate business terminology throughout.";
-      } else if (ao1Matches >= 1 || wordCount >= 10) {
-        ao1Score = Math.max(1, Math.min(rubric.ao1Max, Math.round(rubric.ao1Max * 0.5)));
-        ao1Feedback = "Demonstrates relevant business knowledge, but could incorporate more precise syllabus terminology.";
-      } else {
-        ao1Score = 0;
-        ao1Feedback = "Limited syllabus knowledge evident.";
-      }
+      ao1Score = 0;
+      ao1Feedback = "Limited syllabus knowledge evident.";
     }
   }
 
@@ -417,17 +485,14 @@ function evaluateWithInstantExaminer(
     if (ruleEnforcement.ao2CappedToZero) {
       // Hard cap to 0 by system rule
       ao2Score = 0;
-      ao2Feedback = `Application score capped to 0: None of the valid application keywords (${validAppWords?.slice(0, 4).join(", ")}) were found.`;
+      ao2Feedback = `Application score capped to 0: None of the required context keywords were included in your answer.`;
+    } else if (ruleEnforcement.appWordsPassed) {
+      // Valid application keywords matched in context! Award full AO2 marks
+      ao2Score = rubric.ao2Max;
+      ao2Feedback = `Explicitly applied to case study facts (${ruleEnforcement.appWordsFound.slice(0, 3).join(", ")}).`;
     } else {
-      // Keywords matched! Award AO2 marks according to depth
-      const foundCount = ruleEnforcement.appWordsFound.length;
-      if (foundCount >= 2 || (foundCount >= 1 && wordCount >= 25)) {
-        ao2Score = rubric.ao2Max;
-        ao2Feedback = `Explicitly applied to case study facts (${ruleEnforcement.appWordsFound.slice(0, 3).join(", ")}).`;
-      } else {
-        ao2Score = 1;
-        ao2Feedback = `Basic context application using '${ruleEnforcement.appWordsFound[0]}'; expand with further case data.`;
-      }
+      ao2Score = 0;
+      ao2Feedback = "No case study application demonstrated.";
     }
   }
 

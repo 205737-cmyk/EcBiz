@@ -665,67 +665,6 @@ export function PracticeStudio({
                 </div>
               </div>
             </div>
-
-            {/* Row 3: DROPDOWN 2 - Select 2, 4, 6, 8 Mark Prompt */}
-            <div className="space-y-1.5 pt-2 border-t border-[#E7E5E4] dark:border-[#1E293B]">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <label className="text-xs font-mono font-bold uppercase tracking-wider text-[#0F2042] dark:text-[#38BDF8] flex items-center gap-1.5">
-                  <span>🎯</span>
-                  <span>Question Prompt Dropdown (Choose 2, 4, 6, or 8 Marks):</span>
-                </label>
-                <span className="text-xs font-mono font-bold text-amber-700 dark:text-amber-400">
-                  Active: Part ({activePaper1Question.part.toUpperCase()}) — {activePaper1Question.mark_value} Marks Total
-                </span>
-              </div>
-
-              {/* The Dropdown */}
-              <select
-                value={activePart}
-                onChange={(e) => handleSelectPart(e.target.value as "a" | "b" | "c" | "d")}
-                className="w-full px-3.5 py-2.5 text-xs sm:text-sm font-semibold rounded-xl border-2 border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0F172A] text-[#0F2042] dark:text-[#F1F5F9] focus:border-[#0F2042] dark:focus:border-[#38BDF8] shadow-xs cursor-pointer"
-              >
-                {activePaper1Scenario.questions.map((q) => (
-                  <option key={q.part} value={q.part}>
-                    Part ({q.part.toUpperCase()}) [{q.mark_value} Marks]: {q.question_text}
-                  </option>
-                ))}
-              </select>
-
-              {/* Fast Selection Buttons (2, 4, 6, 8 marks) */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
-                {activePaper1Scenario.questions.map((q) => {
-                  const isSelected = activePart === q.part;
-                  return (
-                    <button
-                      key={q.part}
-                      type="button"
-                      onClick={() => handleSelectPart(q.part)}
-                      className={`p-2.5 rounded-xl text-left transition-all border cursor-pointer ${
-                        isSelected
-                          ? "bg-[#0F2042] text-white dark:bg-[#38BDF8] dark:text-[#0C1322] border-[#0F2042] dark:border-[#38BDF8] shadow-xs ring-2 ring-[#0F2042] dark:ring-[#38BDF8]"
-                          : "bg-white dark:bg-[#162032] text-[#1C1917] dark:text-[#E2E8F0] border-[#E7E5E4] dark:border-[#334155] hover:border-[#0F2042]"
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-1 mb-0.5">
-                        <span className="font-mono font-bold text-xs">Part ({q.part.toUpperCase()})</span>
-                        <span
-                          className={`px-1.5 py-0.5 rounded text-[10px] font-mono font-bold ${
-                            isSelected
-                              ? "bg-white/20 text-white dark:bg-black/20 dark:text-[#0C1322]"
-                              : "bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300"
-                          }`}
-                        >
-                          {q.mark_value} Marks
-                        </span>
-                      </div>
-                      <div className="text-[11px] font-medium opacity-90 truncate">
-                        {q.question_text}
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
           </div>
 
           {/* ======================================================== */}
@@ -756,45 +695,6 @@ export function PracticeStudio({
                   {/* Full Case Study Stem Paragraphs */}
                   <div className="text-sm sm:text-base leading-relaxed text-[#1C1917] dark:text-[#E2E8F0] font-academic-serif whitespace-pre-line bg-[#FAF9F6] dark:bg-[#0C1322] p-5 rounded-xl border border-slate-200 dark:border-slate-800/80 shadow-inner">
                     {activePaper1Scenario.scenario_stem}
-                  </div>
-                </div>
-
-                {/* Application keyword preview from database */}
-                <div className="pt-2 border-t border-slate-100 dark:border-slate-800 text-xs">
-                  <div className="flex items-center justify-between gap-2 mb-1.5">
-                    <span className="font-mono font-bold text-[#0F2042] dark:text-[#38BDF8] text-[11px]">
-                      Rule Engine Application Keywords (AO2):
-                    </span>
-                    <span className="text-[10px] font-mono text-slate-500">
-                      Part ({activePaper1Question.part.toUpperCase()}) — {activePaper1Question.mark_value}m
-                    </span>
-                  </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {activePaper1Question.qwen_marking_keys?.valid_app_words &&
-                    activePaper1Question.qwen_marking_keys.valid_app_words.length > 0 ? (
-                      activePaper1Question.qwen_marking_keys.valid_app_words.map((kw, i) => (
-                        <span
-                          key={i}
-                          className={`px-2 py-0.5 rounded font-mono text-[10px] ${
-                            liveAppScan.foundWords.includes(kw)
-                              ? "bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 font-bold border border-emerald-300 dark:border-emerald-700"
-                              : "bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300"
-                          }`}
-                        >
-                          {kw} {liveAppScan.foundWords.includes(kw) && "✓"}
-                        </span>
-                      ))
-                    ) : (
-                      <span className="text-slate-500 italic text-[11px]">
-                        No specific case keywords required for 2m definition
-                      </span>
-                    )}
-                  </div>
-                  <div className="mt-2 text-[10px] space-y-0.5 text-slate-600 dark:text-slate-400">
-                    <div>• <strong>Website Rule:</strong> If application words are missing, AO2 Application score is automatically capped at 0.</div>
-                    {activePaper1Question.mark_value === 8 && (
-                      <div className="text-amber-700 dark:text-amber-400">• <strong>8m Question Rule:</strong> If evaluative judgment words are missing, AO4 Evaluation is capped at 0.</div>
-                    )}
                   </div>
                 </div>
 
@@ -873,97 +773,6 @@ export function PracticeStudio({
             <h2 className="font-academic-serif text-lg sm:text-xl font-bold text-[#1C1917] dark:text-[#F1F5F9] leading-relaxed">
               {activePaper1Question.question_text}
             </h2>
-
-            {/* System Rule & Qwen Interpretation Highlights */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-              {/* Application rule */}
-              <div
-                className={`p-3 rounded-xl border flex items-start gap-2.5 ${
-                  activePaper1Question.qwen_marking_keys?.valid_app_words &&
-                  activePaper1Question.qwen_marking_keys.valid_app_words.length > 0
-                    ? liveAppScan.passed
-                      ? "bg-emerald-50 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200"
-                      : "bg-amber-50 dark:bg-amber-950/30 border-amber-300 dark:border-amber-800 text-amber-900 dark:text-amber-200"
-                    : "bg-slate-50 dark:bg-slate-900/40 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400"
-                }`}
-              >
-                <span className="text-base shrink-0">
-                  {activePaper1Question.qwen_marking_keys?.valid_app_words?.length
-                    ? liveAppScan.passed
-                      ? "✓"
-                      : "⚡"
-                    : "ℹ"}
-                </span>
-                <div>
-                  <strong className="block text-[11px] font-bold uppercase tracking-wider font-mono">
-                    Website Rule: AO2 Application Keywords
-                  </strong>
-                  {activePaper1Question.qwen_marking_keys?.valid_app_words?.length ? (
-                    <div>
-                      <span>Requires case words: </span>
-                      <span className="font-mono font-bold">
-                        {activePaper1Question.qwen_marking_keys.valid_app_words.slice(0, 4).join(", ")}
-                      </span>
-                      <div className="mt-1 text-[10px] font-mono">
-                        {liveAppScan.passed ? (
-                          <span className="text-emerald-700 dark:text-emerald-400 font-bold">
-                            ✓ Detected: [{liveAppScan.foundWords.join(", ")}]
-                          </span>
-                        ) : (
-                          <span className="text-rose-600 dark:text-rose-400 font-bold">
-                            ✕ Missing: Website code will cap AO2 to 0 if words are absent.
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                  ) : (
-                    <span>Pure definition question. No application keywords required.</span>
-                  )}
-                </div>
-              </div>
-
-              {/* Evaluation or Interpretation rule */}
-              {activePaper1Question.mark_value === 8 ? (
-                <div
-                  className={`p-3 rounded-xl border flex items-start gap-2.5 ${
-                    liveEvalScan.passed
-                      ? "bg-emerald-50 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200"
-                      : "bg-amber-50 dark:bg-amber-950/30 border-amber-300 dark:border-amber-800 text-amber-900 dark:text-amber-200"
-                  }`}
-                >
-                  <span className="text-base shrink-0">{liveEvalScan.passed ? "✓" : "⚖"}</span>
-                  <div>
-                    <strong className="block text-[11px] font-bold uppercase tracking-wider font-mono">
-                      Website Rule: AO4 Evaluative Judgment
-                    </strong>
-                    <span>Must provide supported judgment ('overall', 'on balance', 'in conclusion').</span>
-                    <div className="mt-1 text-[10px] font-mono">
-                      {liveEvalScan.passed ? (
-                        <span className="text-emerald-700 dark:text-emerald-400 font-bold">
-                          ✓ Detected: [{liveEvalScan.foundWords.join(", ")}]
-                        </span>
-                      ) : (
-                        <span className="text-rose-600 dark:text-rose-400 font-bold">
-                          ✕ Missing: Website code will cap AO4 to 0 if no evaluative term is found.
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              ) : (
-                <div className="p-3 bg-slate-50 dark:bg-slate-900/40 border border-slate-200 dark:border-slate-800 rounded-xl flex items-start gap-2.5 text-slate-700 dark:text-slate-300">
-                  <span className="text-base shrink-0">🤖</span>
-                  <div>
-                    <strong className="block text-[11px] font-bold uppercase tracking-wider font-mono">
-                      Qwen 0.5B Interpretation Role
-                    </strong>
-                    <span>
-                      Reads your answer and confirms core business concept understanding (AO1) and causal reasoning (AO3).
-                    </span>
-                  </div>
-                </div>
-              )}
-            </div>
 
             {/* Answer Editor Area */}
             <div className="space-y-2">
@@ -1308,7 +1117,7 @@ export function PracticeStudio({
                       "No application words required for this mark tier."
                     ) : evaluationResult.ruleEnforcement.appWordsPassed ? (
                       <span>
-                        Found keywords: <strong className="font-mono">[{evaluationResult.ruleEnforcement.appWordsFound.join(", ")}]</strong>. Full AO2 marks allowed.
+                        Found case keywords: <strong className="font-mono">[{evaluationResult.ruleEnforcement.appWordsFound.join(", ")}]</strong>. Awarded AO2 application marks ({evaluationResult.aoBreakdown.ao2.score}/{evaluationResult.aoBreakdown.ao2.max}).
                       </span>
                     ) : (
                       <span>
@@ -1336,7 +1145,7 @@ export function PracticeStudio({
                     <div className="mt-1 text-[11px]">
                       {evaluationResult.ruleEnforcement.evalWordPassed ? (
                         <span>
-                          Found judgment phrasing: <strong className="font-mono">[{evaluationResult.ruleEnforcement.evalWordsFound?.join(", ")}]</strong>. Full AO4 marks allowed.
+                          Found judgment phrasing: <strong className="font-mono">[{evaluationResult.ruleEnforcement.evalWordsFound?.join(", ")}]</strong>. Awarded AO4 evaluation marks ({evaluationResult.aoBreakdown.ao4.score}/{evaluationResult.aoBreakdown.ao4.max}).
                         </span>
                       ) : (
                         <span>

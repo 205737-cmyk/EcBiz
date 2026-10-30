@@ -95,7 +95,7 @@ export default function Home() {
     setSelectedPracticeSection(sectionCode);
     if (topicCode) setSelectedPracticeTopic(topicCode);
     setBusinessTab("practice");
-    if (sectionCode === "1" || sectionCode === "2") {
+    if (["1", "2", "3", "4"].includes(sectionCode)) {
       setPracticeMode("paper1_database");
     } else {
       setPracticeMode("verified_archive");

@@ -98,7 +98,7 @@ export function SubjectSelectionStartPage({
                 Business Studies
               </h2>
               <p className="text-xs text-[#57534E] dark:text-neutral-400 leading-relaxed mb-4">
-                Cambridge IGCSE / O Level Business Studies suite with 40 authentic case scenarios, 160 verified prompts, and instant Senior Examiner evaluation.
+                Cambridge IGCSE / O Level Business Studies suite with 80 authentic case scenarios, 320 verified prompts, and instant Senior Examiner evaluation.
               </p>
 
               {/* Business Features List */}
@@ -109,11 +109,11 @@ export function SubjectSelectionStartPage({
                 <ul className="space-y-1.5 text-xs text-[#334155] dark:text-neutral-300">
                   <li className="flex items-start gap-2">
                     <span className="text-emerald-600 dark:text-emerald-400 font-bold shrink-0">✓</span>
-                    <span><strong>40 Authentic Paper 1 Case Scenarios:</strong> Full case study stems across Sections 1 & 2.</span>
+                    <span><strong>80 Authentic Paper 1 Case Scenarios:</strong> Full case study stems across Sections 1, 2, 3 & 4.</span>
                   </li>
                   <li className="flex items-start gap-2">
                     <span className="text-emerald-600 dark:text-emerald-400 font-bold shrink-0">✓</span>
-                    <span><strong>160 Verified Exam Prompts:</strong> 2m, 4m, 6m, and 8m questions with full mark schemes.</span>
+                    <span><strong>320 Verified Exam Prompts:</strong> 2m, 4m, 6m, and 8m questions with full mark schemes.</span>
                   </li>
                   <li className="flex items-start gap-2">
                     <span className="text-emerald-600 dark:text-emerald-400 font-bold shrink-0">✓</span>

@@ -70,14 +70,34 @@ export function PracticeStudio({
   // ==========================================
   // PAPER 1 AUTHENTIC DATABASE STATES
   // ==========================================
-  const [activeScenarioId, setActiveScenarioId] = useState<string>(
-    initialSectionCode === "2" ? "P1_U2_SET_21" : "P1_U1_SET_01"
-  );
+  const [activeScenarioId, setActiveScenarioId] = useState<string>(() => {
+    if (initialSectionCode === "4") return "P1_U4_SET_01";
+    if (initialSectionCode === "3") return "P1_U3_SET_01";
+    if (initialSectionCode === "2") return "P1_U2_SET_21";
+    return "P1_U1_SET_01";
+  });
+
   const activePaper1Scenario: Paper1ScenarioSet = useMemo(() => {
     return PAPER1_DATABASE.find((s) => s.scenario_id === activeScenarioId) || PAPER1_DATABASE[0];
   }, [activeScenarioId]);
 
-  const selectedUnit: 1 | 2 = activePaper1Scenario.unit.includes("Unit 2") ? 2 : 1;
+  const selectedUnit: 1 | 2 | 3 | 4 = useMemo(() => {
+    if (activePaper1Scenario.unit.includes("Unit 4")) return 4;
+    if (activePaper1Scenario.unit.includes("Unit 3")) return 3;
+    if (activePaper1Scenario.unit.includes("Unit 2")) return 2;
+    return 1;
+  }, [activePaper1Scenario]);
+
+  // Scenarios belonging to current unit (strictly isolated 20 scenarios per section)
+  const currentUnitScenarios = useMemo(() => {
+    return PAPER1_DATABASE.filter((s) => s.unit.includes(`Unit ${selectedUnit}`));
+  }, [selectedUnit]);
+
+  // Current index in current unit (0 to 19)
+  const currentIndexInUnit = useMemo(() => {
+    const idx = currentUnitScenarios.findIndex((s) => s.scenario_id === activeScenarioId);
+    return idx >= 0 ? idx : 0;
+  }, [currentUnitScenarios, activeScenarioId]);
 
   // Active Part: "a" (2m) | "b" (4m) | "c" (6m) | "d" (8m)
   const [activePart, setActivePart] = useState<"a" | "b" | "c" | "d">("b");
@@ -87,7 +107,11 @@ export function PracticeStudio({
 
   // Sync initial section code from parent if provided
   useEffect(() => {
-    if (initialSectionCode === "2") {
+    if (initialSectionCode === "4") {
+      setActiveScenarioId("P1_U4_SET_01");
+    } else if (initialSectionCode === "3") {
+      setActiveScenarioId("P1_U3_SET_01");
+    } else if (initialSectionCode === "2") {
       setActiveScenarioId("P1_U2_SET_21");
     } else if (initialSectionCode === "1") {
       setActiveScenarioId("P1_U1_SET_01");
@@ -179,8 +203,16 @@ export function PracticeStudio({
     setTimerRunning(false);
   };
 
-  const handleSelectUnit = (unitNum: 1 | 2) => {
-    const target = PAPER1_DATABASE.find((s) => s.unit.includes(`Unit ${unitNum}`)) || PAPER1_DATABASE[0];
+  const handleSelectUnit = (unitNum: 1 | 2 | 3 | 4) => {
+    let targetScenarioId = "P1_U1_SET_01";
+    if (unitNum === 2) targetScenarioId = "P1_U2_SET_21";
+    if (unitNum === 3) targetScenarioId = "P1_U3_SET_01";
+    if (unitNum === 4) targetScenarioId = "P1_U4_SET_01";
+
+    const target = PAPER1_DATABASE.find((s) => s.scenario_id === targetScenarioId) ||
+      PAPER1_DATABASE.find((s) => s.unit.includes(`Unit ${unitNum}`)) ||
+      PAPER1_DATABASE[0];
+
     setActiveScenarioId(target.scenario_id);
     setStudentAnswer("");
     setEvaluationResult(null);
@@ -188,44 +220,35 @@ export function PracticeStudio({
     setTimerRunning(false);
   };
 
-  // Regenerate Scenario (Changes the case study AND the 2, 4, 6, 8 questions for this set)
-  const handleRegenerateScenario = () => {
-    const currentIndex = PAPER1_DATABASE.findIndex((s) => s.scenario_id === activeScenarioId);
-    const nextIdx = (currentIndex + 1) % PAPER1_DATABASE.length;
-    setActiveScenarioId(PAPER1_DATABASE[nextIdx].scenario_id);
-    setStudentAnswer("");
-    setEvaluationResult(null);
-    setTimerSeconds(0);
-    setTimerRunning(false);
-  };
-
   const handleRandomScenario = () => {
-    const currentIndex = PAPER1_DATABASE.findIndex((s) => s.scenario_id === activeScenarioId);
-    let randomIdx = Math.floor(Math.random() * PAPER1_DATABASE.length);
-    if (randomIdx === currentIndex && PAPER1_DATABASE.length > 1) {
-      randomIdx = (randomIdx + 1) % PAPER1_DATABASE.length;
+    if (currentUnitScenarios.length === 0) return;
+    let randomIdx = Math.floor(Math.random() * currentUnitScenarios.length);
+    if (randomIdx === currentIndexInUnit && currentUnitScenarios.length > 1) {
+      randomIdx = (randomIdx + 1) % currentUnitScenarios.length;
     }
-    setActiveScenarioId(PAPER1_DATABASE[randomIdx].scenario_id);
+    setActiveScenarioId(currentUnitScenarios[randomIdx].scenario_id);
     setStudentAnswer("");
     setEvaluationResult(null);
     setTimerSeconds(0);
     setTimerRunning(false);
   };
 
+  // Prev Question: Loops backwards within the active section (wraps from 1 back to 20, never exits section)
   const handlePrevScenario = () => {
-    const currentIndex = PAPER1_DATABASE.findIndex((s) => s.scenario_id === activeScenarioId);
-    const prevIdx = (currentIndex - 1 + PAPER1_DATABASE.length) % PAPER1_DATABASE.length;
-    setActiveScenarioId(PAPER1_DATABASE[prevIdx].scenario_id);
+    if (currentUnitScenarios.length === 0) return;
+    const prevIdx = (currentIndexInUnit - 1 + currentUnitScenarios.length) % currentUnitScenarios.length;
+    setActiveScenarioId(currentUnitScenarios[prevIdx].scenario_id);
     setStudentAnswer("");
     setEvaluationResult(null);
     setTimerSeconds(0);
     setTimerRunning(false);
   };
 
+  // Next Question: Loops forwards within the active section (wraps after 20 back to 1, never exits section)
   const handleNextScenario = () => {
-    const currentIndex = PAPER1_DATABASE.findIndex((s) => s.scenario_id === activeScenarioId);
-    const nextIdx = (currentIndex + 1) % PAPER1_DATABASE.length;
-    setActiveScenarioId(PAPER1_DATABASE[nextIdx].scenario_id);
+    if (currentUnitScenarios.length === 0) return;
+    const nextIdx = (currentIndexInUnit + 1) % currentUnitScenarios.length;
+    setActiveScenarioId(currentUnitScenarios[nextIdx].scenario_id);
     setStudentAnswer("");
     setEvaluationResult(null);
     setTimerSeconds(0);
@@ -427,7 +450,7 @@ export function PracticeStudio({
             Paper 1 Examination Studio
           </h1>
           <p className="text-xs sm:text-sm text-[#57534E] dark:text-neutral-400">
-            Full Section 1 & 2 Database · Visible Case Studies · 2, 4, 6, 8 Mark Prompts · Rule-Based Application & Qwen 0.5B Interpretation
+            Full Sections 1, 2, 3 & 4 Database (80 Scenarios) · Visible Case Studies · 2, 4, 6, 8 Mark Prompts · Rule-Based Application & Qwen 0.5B Interpretation
           </p>
         </div>
 
@@ -554,15 +577,15 @@ export function PracticeStudio({
       </div>
 
       {/* ======================================================== */}
-      {/* MODE 1: PAPER 1 AUTHENTIC DATABASE (SECTIONS 1 & 2)       */}
+      {/* MODE 1: PAPER 1 AUTHENTIC DATABASE (SECTIONS 1, 2, 3 & 4) */}
       {/* ======================================================== */}
       {practiceMode === "paper1_database" && (
         <div className="space-y-6">
           {/* Scenario Navigator: Concise Question X of 20 with Section Toggles */}
           <div className="bg-white dark:bg-neutral-900 border border-[#E7E5E4] dark:border-neutral-800 rounded-xl p-4 sm:p-5 shadow-xs">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              {/* Unit Toggles */}
-              <div className="flex items-center gap-2">
+              {/* Unit Toggles for Sections 1, 2, 3, and 4 */}
+              <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                 <button
                   type="button"
                   onClick={() => handleSelectUnit(1)}
@@ -583,24 +606,37 @@ export function PracticeStudio({
                       : "bg-[#FAF9F6] dark:bg-black text-[#57534E] dark:text-neutral-400 border border-[#E7E5E4] dark:border-neutral-800 hover:bg-[#F5F5F4] dark:hover:bg-neutral-800"
                   }`}
                 >
-                  Section 2: People in Business (21–40)
+                  Section 2: People in Business (1–20)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleSelectUnit(3)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                    selectedUnit === 3
+                      ? "bg-[#0F2042] dark:bg-white text-white dark:text-black shadow-xs"
+                      : "bg-[#FAF9F6] dark:bg-black text-[#57534E] dark:text-neutral-400 border border-[#E7E5E4] dark:border-neutral-800 hover:bg-[#F5F5F4] dark:hover:bg-neutral-800"
+                  }`}
+                >
+                  Section 3: Marketing (1–20)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleSelectUnit(4)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                    selectedUnit === 4
+                      ? "bg-[#0F2042] dark:bg-white text-white dark:text-black shadow-xs"
+                      : "bg-[#FAF9F6] dark:bg-black text-[#57534E] dark:text-neutral-400 border border-[#E7E5E4] dark:border-neutral-800 hover:bg-[#F5F5F4] dark:hover:bg-neutral-800"
+                  }`}
+                >
+                  Section 4: Operations (1–20)
                 </button>
               </div>
 
-              {/* Question Count & Prev / Next / Regenerate */}
+              {/* Question Count & Prev / Next */}
               <div className="flex flex-wrap items-center gap-3">
                 <div className="text-xs font-mono font-bold text-[#0F2042] dark:text-white">
                   <span>
-                    Question{" "}
-                    {selectedUnit === 1
-                      ? (PAPER1_DATABASE.findIndex((s) => s.scenario_id === activeScenarioId) % 20) + 1
-                      : ((PAPER1_DATABASE.findIndex((s) => s.scenario_id === activeScenarioId) >= 20
-                          ? PAPER1_DATABASE.findIndex((s) => s.scenario_id === activeScenarioId) - 20
-                          : PAPER1_DATABASE.findIndex((s) => s.scenario_id === activeScenarioId)) % 20) + 1}{" "}
-                    of 20
-                  </span>
-                  <span className="text-[11px] font-normal text-[#78716C] dark:text-neutral-400 ml-1.5">
-                    ({activePaper1Scenario.scenario_id})
+                    Question {currentIndexInUnit + 1} of {currentUnitScenarios.length}
                   </span>
                 </div>
 
@@ -609,7 +645,7 @@ export function PracticeStudio({
                     type="button"
                     onClick={handlePrevScenario}
                     className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-neutral-700 bg-white dark:bg-black text-xs font-semibold hover:bg-[#F5F5F4] dark:hover:bg-neutral-800 text-[#1C1917] dark:text-white cursor-pointer"
-                    title="Previous question"
+                    title="Previous question (wraps from 1 back to 20 within this section)"
                   >
                     ← Prev
                   </button>
@@ -617,17 +653,9 @@ export function PracticeStudio({
                     type="button"
                     onClick={handleNextScenario}
                     className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-neutral-700 bg-white dark:bg-black text-xs font-semibold hover:bg-[#F5F5F4] dark:hover:bg-neutral-800 text-[#1C1917] dark:text-white cursor-pointer"
-                    title="Next question"
+                    title="Next question (wraps after 20 back to 1 within this section)"
                   >
                     Next →
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleRegenerateScenario}
-                    className="px-3 py-1.5 bg-[#0F2042] dark:bg-white text-white dark:text-black rounded-lg text-xs font-bold hover:opacity-90 transition-opacity flex items-center gap-1 shadow-xs cursor-pointer whitespace-nowrap"
-                    title="Changes the case study too for that set of 2, 4, 6, and 8 marks"
-                  >
-                    <span>Regenerate ⟳</span>
                   </button>
                 </div>
               </div>
@@ -644,7 +672,7 @@ export function PracticeStudio({
                 <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-[#E7E5E4] dark:border-neutral-800">
                   <div className="flex items-center gap-2">
                     <span className="px-2.5 py-0.5 rounded bg-[#0F2042] text-white dark:bg-white dark:text-black font-mono font-bold text-xs">
-                      {activePaper1Scenario.scenario_id}
+                      Question {currentIndexInUnit + 1}
                     </span>
                     <span className="text-xs font-mono font-bold text-[#57534E] dark:text-neutral-400">
                       {activePaper1Scenario.unit.split(":")[0]}

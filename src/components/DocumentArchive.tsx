@@ -47,10 +47,10 @@ export function DocumentArchive() {
   return (
     <div className="max-w-6xl mx-auto px-6 py-10">
       <div className="max-w-3xl mb-10">
-        <h1 className="font-academic-serif text-3xl font-bold text-[#0F2042] dark:text-[#F1F5F9] mb-3">
+        <h1 className="font-academic-serif text-3xl font-bold text-[#0F2042] dark:text-white mb-3">
           Cambridge Examination Document Archive
         </h1>
-        <p className="text-sm text-[#57534E] dark:text-[#94A3B8] leading-relaxed">
+        <p className="text-sm text-[#57534E] dark:text-neutral-400 leading-relaxed">
           Zero-cost access to official Cambridge International Education (CIE) 0264 specimen papers, mark schemes, case inserts, syllabus specifications, and textbook references.
         </p>
       </div>
@@ -59,30 +59,30 @@ export function DocumentArchive() {
         {documents.map((doc, idx) => (
           <div
             key={idx}
-            className="bg-white dark:bg-[#162032] border border-[#E7E5E4] dark:border-[#1E293B] rounded-xl p-6 shadow-sm flex flex-col justify-between hover:border-[#0F2042] dark:hover:border-[#38BDF8] transition-colors"
+            className="bg-white dark:bg-neutral-900 border border-[#E7E5E4] dark:border-neutral-800 rounded-xl p-6 shadow-sm flex flex-col justify-between hover:border-[#0F2042] dark:hover:border-[#38BDF8] transition-colors"
           >
             <div>
-              <div className="flex items-center justify-between text-xs font-mono text-[#78716C] dark:text-[#94A3B8] mb-2">
+              <div className="flex items-center justify-between text-xs font-mono text-[#78716C] dark:text-neutral-400 mb-2">
                 <span className="uppercase font-semibold text-[#8B1E1E] dark:text-[#F87171]">
                   {doc.category}
                 </span>
                 {doc.isSpecimen && (
-                  <span className="bg-[#FAF9F6] dark:bg-[#0F172A] border border-[#E7E5E4] dark:border-[#1E293B] px-2 py-0.5 rounded text-[10px] text-[#0F2042] dark:text-[#38BDF8]">
+                  <span className="bg-[#FAF9F6] dark:bg-black border border-[#E7E5E4] dark:border-neutral-800 px-2 py-0.5 rounded text-[10px] text-[#0F2042] dark:text-[#38BDF8]">
                     First Exam 2027
                   </span>
                 )}
               </div>
 
-              <h2 className="font-academic-serif text-xl font-bold text-[#0F2042] dark:text-[#F1F5F9] mb-3">
+              <h2 className="font-academic-serif text-xl font-bold text-[#0F2042] dark:text-white mb-3">
                 {doc.title}
               </h2>
 
-              <p className="text-xs text-[#57534E] dark:text-[#94A3B8] leading-relaxed mb-6">
+              <p className="text-xs text-[#57534E] dark:text-neutral-400 leading-relaxed mb-6">
                 {doc.description}
               </p>
             </div>
 
-            <div className="pt-4 border-t border-[#E7E5E4] dark:border-[#1E293B] flex flex-wrap gap-2 text-xs">
+            <div className="pt-4 border-t border-[#E7E5E4] dark:border-neutral-800 flex flex-wrap gap-2 text-xs">
               <a
                 href={doc.url}
                 target="_blank"
@@ -97,7 +97,7 @@ export function DocumentArchive() {
                   href={doc.markSchemeUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="bg-[#FAF9F6] dark:bg-[#0F172A] border border-[#D6D3D1] dark:border-[#334155] hover:bg-[#F5F5F4] dark:hover:bg-[#1E293B] text-[#1C1917] dark:text-[#E2E8F0] px-4 py-2 rounded-lg font-semibold transition-colors"
+                  className="bg-[#FAF9F6] dark:bg-black border border-[#D6D3D1] dark:border-neutral-700 hover:bg-[#F5F5F4] dark:hover:bg-neutral-800 text-[#1C1917] dark:text-neutral-200 px-4 py-2 rounded-lg font-semibold transition-colors"
                 >
                   Mark Scheme PDF ↗
                 </a>
@@ -108,7 +108,7 @@ export function DocumentArchive() {
                   href={doc.insertUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="bg-[#FAF9F6] dark:bg-[#0F172A] border border-[#D6D3D1] dark:border-[#334155] hover:bg-[#F5F5F4] dark:hover:bg-[#1E293B] text-[#1C1917] dark:text-[#E2E8F0] px-4 py-2 rounded-lg font-semibold transition-colors"
+                  className="bg-[#FAF9F6] dark:bg-black border border-[#D6D3D1] dark:border-neutral-700 hover:bg-[#F5F5F4] dark:hover:bg-neutral-800 text-[#1C1917] dark:text-neutral-200 px-4 py-2 rounded-lg font-semibold transition-colors"
                 >
                   Case Study Insert ↗
                 </a>
@@ -119,8 +119,8 @@ export function DocumentArchive() {
       </div>
 
       {/* External Repositories Strip */}
-      <div className="p-6 bg-[#FAF9F6] dark:bg-[#162032] border border-[#E7E5E4] dark:border-[#1E293B] rounded-xl text-xs text-[#57534E] dark:text-[#94A3B8] space-y-3">
-        <h3 className="font-academic-serif text-base font-bold text-[#0F2042] dark:text-[#F1F5F9]">
+      <div className="p-6 bg-[#FAF9F6] dark:bg-neutral-900 border border-[#E7E5E4] dark:border-neutral-800 rounded-xl text-xs text-[#57534E] dark:text-neutral-400 space-y-3">
+        <h3 className="font-academic-serif text-base font-bold text-[#0F2042] dark:text-white">
           Authoritative Cambridge Portals & Cloud Handlers
         </h3>
         <p className="leading-relaxed">

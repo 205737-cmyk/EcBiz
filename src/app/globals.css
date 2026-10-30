@@ -18,8 +18,8 @@
   }
 
   .dark body {
-    background-color: #0c1322;
-    color: #e2e8f0;
+    background-color: #000000;
+    color: #ffffff;
   }
 
   /* Academic paper styling */
@@ -41,11 +41,11 @@
   border-radius: 3px;
 }
 .dark ::-webkit-scrollbar-thumb {
-  background: #334155;
+  background: #262626;
 }
 ::-webkit-scrollbar-thumb:hover {
   background: #a8a29e;
 }
 .dark ::-webkit-scrollbar-thumb:hover {
-  background: #475569;
+  background: #404040;
 }

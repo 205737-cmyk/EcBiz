@@ -190,10 +190,10 @@ export function FocusTimer({
 
   return (
     <div
-      className={`bg-white dark:bg-[#162032] border border-[#E7E5E4] dark:border-[#1E293B] rounded-2xl shadow-sm transition-all overflow-hidden ${className}`}
+      className={`bg-white dark:bg-neutral-900 border border-[#E7E5E4] dark:border-neutral-800 rounded-2xl shadow-sm transition-all overflow-hidden ${className}`}
     >
       {/* Top Bar / Header */}
-      <div className="px-5 py-3.5 border-b border-[#E7E5E4] dark:border-[#1E293B] flex items-center justify-between gap-3 bg-[#FAF9F6]/50 dark:bg-[#0F172A]/40">
+      <div className="px-5 py-3.5 border-b border-[#E7E5E4] dark:border-neutral-800 flex items-center justify-between gap-3 bg-[#FAF9F6]/50 dark:bg-black/40">
         <div className="flex items-center gap-2">
           <span
             className={`w-2.5 h-2.5 rounded-full transition-colors ${
@@ -207,7 +207,7 @@ export function FocusTimer({
           <span className="text-xs font-mono font-bold uppercase tracking-wider text-[#0F2042] dark:text-[#38BDF8]">
             Exam Focus Timer
           </span>
-          <span className="text-xs text-[#78716C] dark:text-[#94A3B8] hidden sm:inline">
+          <span className="text-xs text-[#78716C] dark:text-neutral-400 hidden sm:inline">
             · {selectedMinutes}m Study Session
           </span>
         </div>
@@ -217,7 +217,7 @@ export function FocusTimer({
           <button
             onClick={() => setSoundEnabled(!soundEnabled)}
             title={soundEnabled ? "Mute notification chime" : "Enable chime on completion"}
-            className="p-1.5 rounded-md hover:bg-[#F5F5F4] dark:hover:bg-[#1E293B] text-xs text-[#78716C] dark:text-[#94A3B8] transition-colors"
+            className="p-1.5 rounded-md hover:bg-[#F5F5F4] dark:hover:bg-neutral-800 text-xs text-[#78716C] dark:text-neutral-400 transition-colors"
           >
             {soundEnabled ? "🔔" : "🔕"}
           </button>
@@ -225,7 +225,7 @@ export function FocusTimer({
           {/* Quick Collapse / Expand Toggle */}
           <button
             onClick={() => setIsCollapsed(!isCollapsed)}
-            className="text-xs font-semibold px-2.5 py-1 rounded border border-[#E7E5E4] dark:border-[#334155] bg-white dark:bg-[#162032] hover:bg-[#F5F5F4] dark:hover:bg-[#1E293B] text-[#57534E] dark:text-[#CBD5E1] transition-colors"
+            className="text-xs font-semibold px-2.5 py-1 rounded border border-[#E7E5E4] dark:border-neutral-700 bg-white dark:bg-neutral-900 hover:bg-[#F5F5F4] dark:hover:bg-neutral-800 text-[#57534E] dark:text-neutral-300 transition-colors"
           >
             {isCollapsed ? "Expand ⏱" : "Compact"}
           </button>
@@ -273,7 +273,7 @@ export function FocusTimer({
                   >
                     {formatCountdown(secondsLeft)}
                   </span>
-                  <span className="text-[11px] font-mono text-[#78716C] dark:text-[#94A3B8] uppercase mt-0.5">
+                  <span className="text-[11px] font-mono text-[#78716C] dark:text-neutral-400 uppercase mt-0.5">
                     {isCompleted
                       ? "Complete! 🎉"
                       : isRunning
@@ -290,14 +290,14 @@ export function FocusTimer({
                 <button
                   onClick={() => handleAddMinutes(1)}
                   title="Add 1 minute to current timer"
-                  className="px-2 py-0.5 rounded text-[11px] font-mono border border-[#E7E5E4] dark:border-[#334155] bg-[#FAF9F6] dark:bg-[#0F172A] hover:bg-[#F5F5F4] dark:hover:bg-[#1E293B] text-[#57534E] dark:text-[#94A3B8] transition-colors"
+                  className="px-2 py-0.5 rounded text-[11px] font-mono border border-[#E7E5E4] dark:border-neutral-700 bg-[#FAF9F6] dark:bg-black hover:bg-[#F5F5F4] dark:hover:bg-neutral-800 text-[#57534E] dark:text-neutral-400 transition-colors"
                 >
                   +1m
                 </button>
                 <button
                   onClick={() => handleAddMinutes(5)}
                   title="Add 5 minutes to current timer"
-                  className="px-2 py-0.5 rounded text-[11px] font-mono border border-[#E7E5E4] dark:border-[#334155] bg-[#FAF9F6] dark:bg-[#0F172A] hover:bg-[#F5F5F4] dark:hover:bg-[#1E293B] text-[#57534E] dark:text-[#94A3B8] transition-colors"
+                  className="px-2 py-0.5 rounded text-[11px] font-mono border border-[#E7E5E4] dark:border-neutral-700 bg-[#FAF9F6] dark:bg-black hover:bg-[#F5F5F4] dark:hover:bg-neutral-800 text-[#57534E] dark:text-neutral-400 transition-colors"
                 >
                   +5m
                 </button>
@@ -312,7 +312,7 @@ export function FocusTimer({
             {/* Interval Configuration & Presets */}
             <div className="flex-1 w-full space-y-4">
               <div>
-                <span className="text-xs font-mono font-semibold text-[#78716C] dark:text-[#94A3B8] uppercase tracking-wider block mb-2">
+                <span className="text-xs font-mono font-semibold text-[#78716C] dark:text-neutral-400 uppercase tracking-wider block mb-2">
                   Choose Practice Interval:
                 </span>
                 <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
@@ -325,7 +325,7 @@ export function FocusTimer({
                         className={`p-2.5 rounded-xl border text-left transition-all ${
                           isSelected
                             ? "bg-[#0F2042] dark:bg-[#38BDF8] text-white dark:text-[#0F172A] border-[#0F2042] dark:border-[#38BDF8] shadow-sm font-semibold"
-                            : "bg-[#FAF9F6] dark:bg-[#0F172A] border-[#E7E5E4] dark:border-[#334155] hover:border-[#0F2042] dark:hover:border-[#38BDF8] text-[#1C1917] dark:text-[#E2E8F0]"
+                            : "bg-[#FAF9F6] dark:bg-black border-[#E7E5E4] dark:border-neutral-700 hover:border-[#0F2042] dark:hover:border-[#38BDF8] text-[#1C1917] dark:text-neutral-200"
                         }`}
                       >
                         <span className="block text-xs font-bold leading-tight">{p.label}</span>
@@ -333,7 +333,7 @@ export function FocusTimer({
                           className={`block text-[10px] leading-tight mt-1 truncate ${
                             isSelected
                               ? "text-white/80 dark:text-[#0F172A]/80"
-                              : "text-[#78716C] dark:text-[#94A3B8]"
+                              : "text-[#78716C] dark:text-neutral-400"
                           }`}
                         >
                           {p.description}
@@ -345,10 +345,10 @@ export function FocusTimer({
               </div>
 
               {/* Custom Minutes Input & Primary Controls */}
-              <div className="pt-2 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-t border-[#E7E5E4] dark:border-[#1E293B]">
+              <div className="pt-2 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-t border-[#E7E5E4] dark:border-neutral-800">
                 {/* Custom Minutes */}
                 <div className="flex items-center gap-2">
-                  <span className="text-xs text-[#78716C] dark:text-[#94A3B8] whitespace-nowrap">
+                  <span className="text-xs text-[#78716C] dark:text-neutral-400 whitespace-nowrap">
                     Custom minutes:
                   </span>
                   <input
@@ -358,11 +358,11 @@ export function FocusTimer({
                     value={customInput}
                     onChange={(e) => setCustomInput(e.target.value)}
                     onKeyDown={(e) => e.key === "Enter" && handleApplyCustomMinutes()}
-                    className="w-16 px-2.5 py-1 text-xs font-mono font-bold bg-[#FAF9F6] dark:bg-[#0F172A] border border-[#D6D3D1] dark:border-[#334155] rounded-md text-[#1C1917] dark:text-[#E2E8F0] focus:outline-none focus:ring-1 focus:ring-[#0F2042] dark:focus:ring-[#38BDF8]"
+                    className="w-16 px-2.5 py-1 text-xs font-mono font-bold bg-[#FAF9F6] dark:bg-black border border-[#D6D3D1] dark:border-neutral-700 rounded-md text-[#1C1917] dark:text-neutral-200 focus:outline-none focus:ring-1 focus:ring-[#0F2042] dark:focus:ring-[#38BDF8]"
                   />
                   <button
                     onClick={handleApplyCustomMinutes}
-                    className="px-2.5 py-1 text-xs font-semibold rounded-md bg-[#F5F5F4] dark:bg-[#1E293B] hover:bg-[#E7E5E4] dark:hover:bg-[#334155] text-[#1C1917] dark:text-[#E2E8F0] border border-[#D6D3D1] dark:border-[#334155] transition-colors"
+                    className="px-2.5 py-1 text-xs font-semibold rounded-md bg-[#F5F5F4] dark:bg-neutral-900 hover:bg-[#E7E5E4] dark:hover:bg-[#334155] text-[#1C1917] dark:text-neutral-200 border border-[#D6D3D1] dark:border-neutral-700 transition-colors"
                   >
                     Set
                   </button>
@@ -372,7 +372,7 @@ export function FocusTimer({
                 <div className="flex items-center gap-2 self-end sm:self-auto">
                   <button
                     onClick={handleReset}
-                    className="px-4 py-2 text-xs font-semibold rounded-lg border border-[#D6D3D1] dark:border-[#334155] bg-white dark:bg-[#162032] hover:bg-[#F5F5F4] dark:hover:bg-[#1E293B] text-[#57534E] dark:text-[#CBD5E1] transition-colors"
+                    className="px-4 py-2 text-xs font-semibold rounded-lg border border-[#D6D3D1] dark:border-neutral-700 bg-white dark:bg-neutral-900 hover:bg-[#F5F5F4] dark:hover:bg-neutral-800 text-[#57534E] dark:text-neutral-300 transition-colors"
                   >
                     Reset ↺
                   </button>
@@ -401,7 +401,7 @@ export function FocusTimer({
             >
               {formatCountdown(secondsLeft)}
             </span>
-            <span className="text-xs text-[#78716C] dark:text-[#94A3B8]">
+            <span className="text-xs text-[#78716C] dark:text-neutral-400">
               {selectedMinutes}m Focus Session
             </span>
           </div>
@@ -419,7 +419,7 @@ export function FocusTimer({
             </button>
             <button
               onClick={handleReset}
-              className="px-2.5 py-1.5 text-xs font-medium rounded-md border border-[#D6D3D1] dark:border-[#334155] bg-white dark:bg-[#162032] text-[#57534E] dark:text-[#CBD5E1]"
+              className="px-2.5 py-1.5 text-xs font-medium rounded-md border border-[#D6D3D1] dark:border-neutral-700 bg-white dark:bg-neutral-900 text-[#57534E] dark:text-neutral-300"
             >
               Reset
             </button>

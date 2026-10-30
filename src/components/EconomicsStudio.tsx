@@ -58,22 +58,22 @@ export function EconomicsStudio() {
             <span className="text-xs font-mono font-semibold uppercase tracking-wider text-[#8B1E1E] dark:text-[#F87171]">
               CIE Cambridge 0455 & 2281
             </span>
-            <span className="text-xs text-[#78716C] dark:text-[#94A3B8]">·</span>
-            <span className="text-xs text-[#57534E] dark:text-[#94A3B8]">Economics Module</span>
+            <span className="text-xs text-[#78716C] dark:text-neutral-400">·</span>
+            <span className="text-xs text-[#57534E] dark:text-neutral-400">Economics Module</span>
           </div>
-          <h1 className="font-academic-serif text-3xl font-bold text-[#0F2042] dark:text-[#F1F5F9]">
+          <h1 className="font-academic-serif text-3xl font-bold text-[#0F2042] dark:text-white">
             Economics Examination Hub
           </h1>
         </div>
 
         {/* Sub Navigation */}
-        <div className="flex items-center gap-1 bg-[#F5F5F4] dark:bg-[#1E293B] p-1.5 rounded-lg border border-[#E7E5E4] dark:border-[#334155] text-xs">
+        <div className="flex items-center gap-1 bg-[#F5F5F4] dark:bg-neutral-900 p-1.5 rounded-lg border border-[#E7E5E4] dark:border-neutral-700 text-xs">
           <button
             onClick={() => setActiveSubTab("practice")}
             className={`px-3 py-1.5 font-medium rounded-md transition-colors ${
               activeSubTab === "practice"
-                ? "bg-white dark:bg-[#0F172A] text-[#0F2042] dark:text-[#38BDF8] shadow-sm font-semibold"
-                : "text-[#57534E] dark:text-[#94A3B8] hover:text-[#1C1917] dark:hover:text-white"
+                ? "bg-white dark:bg-black text-[#0F2042] dark:text-[#38BDF8] shadow-sm font-semibold"
+                : "text-[#57534E] dark:text-neutral-400 hover:text-[#1C1917] dark:hover:text-white"
             }`}
           >
             Question Blueprints
@@ -82,8 +82,8 @@ export function EconomicsStudio() {
             onClick={() => setActiveSubTab("diagrams")}
             className={`px-3 py-1.5 font-medium rounded-md transition-colors ${
               activeSubTab === "diagrams"
-                ? "bg-white dark:bg-[#0F172A] text-[#0F2042] dark:text-[#38BDF8] shadow-sm font-semibold"
-                : "text-[#57534E] dark:text-[#94A3B8] hover:text-[#1C1917] dark:hover:text-white"
+                ? "bg-white dark:bg-black text-[#0F2042] dark:text-[#38BDF8] shadow-sm font-semibold"
+                : "text-[#57534E] dark:text-neutral-400 hover:text-[#1C1917] dark:hover:text-white"
             }`}
           >
             Interactive Diagrams
@@ -92,8 +92,8 @@ export function EconomicsStudio() {
             onClick={() => setActiveSubTab("glossary")}
             className={`px-3 py-1.5 font-medium rounded-md transition-colors ${
               activeSubTab === "glossary"
-                ? "bg-white dark:bg-[#0F172A] text-[#0F2042] dark:text-[#38BDF8] shadow-sm font-semibold"
-                : "text-[#57534E] dark:text-[#94A3B8] hover:text-[#1C1917] dark:hover:text-white"
+                ? "bg-white dark:bg-black text-[#0F2042] dark:text-[#38BDF8] shadow-sm font-semibold"
+                : "text-[#57534E] dark:text-neutral-400 hover:text-[#1C1917] dark:hover:text-white"
             }`}
           >
             0455 Glossary
@@ -106,8 +106,8 @@ export function EconomicsStudio() {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
           <div className="lg:col-span-7 space-y-6">
             {/* Blueprint Selector */}
-            <div className="bg-white dark:bg-[#162032] border border-[#D6D3D1] dark:border-[#1E293B] rounded-xl p-6 shadow-sm">
-              <label className="block text-xs font-semibold uppercase tracking-wider text-[#78716C] dark:text-[#94A3B8] mb-2">
+            <div className="bg-white dark:bg-neutral-900 border border-[#D6D3D1] dark:border-neutral-800 rounded-xl p-6 shadow-sm">
+              <label className="block text-xs font-semibold uppercase tracking-wider text-[#78716C] dark:text-neutral-400 mb-2">
                 Select Economics Question Tier
               </label>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-6">
@@ -122,7 +122,7 @@ export function EconomicsStudio() {
                     className={`p-2.5 rounded-lg border text-left transition-colors ${
                       selectedBlueprint.id === bp.id
                         ? "bg-[#0F2042] text-white border-[#0F2042] dark:bg-[#38BDF8] dark:text-[#0F172A] dark:border-[#38BDF8]"
-                        : "bg-[#FAF9F6] dark:bg-[#0F172A] border-[#E7E5E4] dark:border-[#1E293B] text-[#1C1917] dark:text-[#E2E8F0] hover:border-[#A8A29E]"
+                        : "bg-[#FAF9F6] dark:bg-black border-[#E7E5E4] dark:border-neutral-800 text-[#1C1917] dark:text-neutral-200 hover:border-[#A8A29E]"
                     }`}
                   >
                     <span className="font-mono text-xs font-bold block">
@@ -136,33 +136,33 @@ export function EconomicsStudio() {
               </div>
 
               {/* Question Context & Prompt */}
-              <div className="mb-4 p-4 bg-[#F8FAFC] dark:bg-[#0F172A] border-l-2 border-[#0F2042] dark:border-[#38BDF8] rounded-r-md text-xs">
+              <div className="mb-4 p-4 bg-[#F8FAFC] dark:bg-black border-l-2 border-[#0F2042] dark:border-[#38BDF8] rounded-r-md text-xs">
                 <span className="font-mono text-[#0F2042] dark:text-[#38BDF8] font-bold block mb-1">
                   {selectedBlueprint.unit}
                 </span>
-                <p className="text-[#334155] dark:text-[#94A3B8] leading-relaxed">
+                <p className="text-[#334155] dark:text-neutral-400 leading-relaxed">
                   {selectedBlueprint.context}
                 </p>
               </div>
 
               <div className="mb-6">
-                <h3 className="font-academic-serif text-lg sm:text-xl font-bold text-[#1C1917] dark:text-[#F1F5F9] leading-snug">
+                <h3 className="font-academic-serif text-lg sm:text-xl font-bold text-[#1C1917] dark:text-white leading-snug">
                   {selectedBlueprint.prompt}
                 </h3>
               </div>
 
               {/* Student Essay Input */}
-              <div className="border-t border-[#E7E5E4] dark:border-[#1E293B] pt-4">
+              <div className="border-t border-[#E7E5E4] dark:border-neutral-800 pt-4">
                 <textarea
                   rows={8}
                   value={studentAnswer}
                   onChange={(e) => setStudentAnswer(e.target.value)}
                   placeholder="Write your economics answer here... Use key terminology (e.g., aggregate demand, PED, opportunity cost, PPC shift) to develop your causal chain."
-                  className="w-full bg-[#FAF9F6] dark:bg-[#0F172A] border border-[#D6D3D1] dark:border-[#334155] rounded-lg p-3.5 text-xs sm:text-sm text-[#1C1917] dark:text-[#E2E8F0] focus:outline-none focus:ring-1 focus:ring-[#0F2042] dark:focus:ring-[#38BDF8]"
+                  className="w-full bg-[#FAF9F6] dark:bg-black border border-[#D6D3D1] dark:border-neutral-700 rounded-lg p-3.5 text-xs sm:text-sm text-[#1C1917] dark:text-neutral-200 focus:outline-none focus:ring-1 focus:ring-[#0F2042] dark:focus:ring-[#38BDF8]"
                 ></textarea>
 
                 <div className="flex items-center justify-between mt-3">
-                  <span className="text-xs font-mono text-[#78716C] dark:text-[#94A3B8]">
+                  <span className="text-xs font-mono text-[#78716C] dark:text-neutral-400">
                     Words: {studentAnswer.trim() ? studentAnswer.trim().split(/\s+/).length : 0}
                   </span>
                   <button
@@ -180,27 +180,27 @@ export function EconomicsStudio() {
           {/* Right Column: Indicative Rubric & Evaluation */}
           <div className="lg:col-span-5 space-y-6">
             {evaluatedScore !== null ? (
-              <div className="bg-white dark:bg-[#162032] border border-[#D6D3D1] dark:border-[#1E293B] rounded-xl p-6 shadow-sm">
-                <span className="text-xs font-mono uppercase text-[#78716C] dark:text-[#94A3B8]">
+              <div className="bg-white dark:bg-neutral-900 border border-[#D6D3D1] dark:border-neutral-800 rounded-xl p-6 shadow-sm">
+                <span className="text-xs font-mono uppercase text-[#78716C] dark:text-neutral-400">
                   Assessment Result
                 </span>
                 <div className="flex items-baseline gap-2 my-2">
                   <span className="font-academic-serif text-4xl font-bold text-[#0F2042] dark:text-[#38BDF8]">
                     {evaluatedScore}
                   </span>
-                  <span className="text-sm font-mono text-[#78716C] dark:text-[#94A3B8]">
+                  <span className="text-sm font-mono text-[#78716C] dark:text-neutral-400">
                     / {selectedBlueprint.marks} marks
                   </span>
                 </div>
-                <p className="text-xs text-[#57534E] dark:text-[#94A3B8] leading-relaxed mb-4">
+                <p className="text-xs text-[#57534E] dark:text-neutral-400 leading-relaxed mb-4">
                   {evaluationFeedback}
                 </p>
 
-                <div className="p-3 bg-[#FAF9F6] dark:bg-[#0F172A] border border-[#E7E5E4] dark:border-[#1E293B] rounded-lg text-xs">
+                <div className="p-3 bg-[#FAF9F6] dark:bg-black border border-[#E7E5E4] dark:border-neutral-800 rounded-lg text-xs">
                   <span className="font-semibold text-[#0F2042] dark:text-[#38BDF8] block mb-1">
                     CIE Marking Scheme Expectations:
                   </span>
-                  <ul className="list-disc pl-4 space-y-1 text-[#57534E] dark:text-[#94A3B8] text-[11px]">
+                  <ul className="list-disc pl-4 space-y-1 text-[#57534E] dark:text-neutral-400 text-[11px]">
                     {selectedBlueprint.indicativeRubric.map((r, i) => (
                       <li key={i}>{r}</li>
                     ))}
@@ -208,18 +208,18 @@ export function EconomicsStudio() {
                 </div>
               </div>
             ) : (
-              <div className="bg-white dark:bg-[#162032] border border-[#D6D3D1] dark:border-[#1E293B] rounded-xl p-6 shadow-sm text-xs space-y-3">
-                <h3 className="font-academic-serif text-base font-bold text-[#0F2042] dark:text-[#F1F5F9]">
+              <div className="bg-white dark:bg-neutral-900 border border-[#D6D3D1] dark:border-neutral-800 rounded-xl p-6 shadow-sm text-xs space-y-3">
+                <h3 className="font-academic-serif text-base font-bold text-[#0F2042] dark:text-white">
                   Cambridge 0455 Marking Criteria
                 </h3>
-                <p className="text-[#57534E] dark:text-[#94A3B8] leading-relaxed">
+                <p className="text-[#57534E] dark:text-neutral-400 leading-relaxed">
                   Cambridge Economics requires candidates to explain both the micro and macroeconomic transmission mechanism.
                 </p>
-                <div className="p-3 bg-[#FAF9F6] dark:bg-[#0F172A] border border-[#E7E5E4] dark:border-[#1E293B] rounded-lg">
+                <div className="p-3 bg-[#FAF9F6] dark:bg-black border border-[#E7E5E4] dark:border-neutral-800 rounded-lg">
                   <strong className="text-[#0F2042] dark:text-[#38BDF8] block mb-1">
                     Indicative Rubric Criteria:
                   </strong>
-                  <ul className="list-disc pl-4 space-y-1 text-[#57534E] dark:text-[#94A3B8] text-[11px]">
+                  <ul className="list-disc pl-4 space-y-1 text-[#57534E] dark:text-neutral-400 text-[11px]">
                     {selectedBlueprint.indicativeRubric.map((r, i) => (
                       <li key={i}>{r}</li>
                     ))}
@@ -233,17 +233,17 @@ export function EconomicsStudio() {
 
       {/* View 2: Interactive Diagrams Simulator */}
       {activeSubTab === "diagrams" && (
-        <div className="bg-white dark:bg-[#162032] border border-[#D6D3D1] dark:border-[#1E293B] rounded-xl p-6 sm:p-8 shadow-sm">
-          <h2 className="font-academic-serif text-2xl font-bold text-[#0F2042] dark:text-[#F1F5F9] mb-2">
+        <div className="bg-white dark:bg-neutral-900 border border-[#D6D3D1] dark:border-neutral-800 rounded-xl p-6 sm:p-8 shadow-sm">
+          <h2 className="font-academic-serif text-2xl font-bold text-[#0F2042] dark:text-white mb-2">
             Market Equilibrium Shift Simulator
           </h2>
-          <p className="text-xs sm:text-sm text-[#57534E] dark:text-[#94A3B8] mb-6">
+          <p className="text-xs sm:text-sm text-[#57534E] dark:text-neutral-400 mb-6">
             Drag the demand and supply determinants below to observe the graphical and numerical changes to equilibrium price and quantity.
           </p>
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
             {/* SVG Diagram Canvas (7 cols) */}
-            <div className="lg:col-span-7 bg-[#FAF9F6] dark:bg-[#0F172A] p-6 rounded-xl border border-[#E7E5E4] dark:border-[#1E293B] flex flex-col items-center justify-center">
+            <div className="lg:col-span-7 bg-[#FAF9F6] dark:bg-black p-6 rounded-xl border border-[#E7E5E4] dark:border-neutral-800 flex flex-col items-center justify-center">
               <svg viewBox="0 0 400 300" className="w-full max-w-md h-auto">
                 {/* Axes */}
                 <line x1="50" y1="20" x2="50" y2="250" stroke="currentColor" strokeWidth="2" className="text-[#78716C] dark:text-[#64748B]" />
@@ -310,8 +310,8 @@ export function EconomicsStudio() {
             {/* Sliders and Metrics Control (5 cols) */}
             <div className="lg:col-span-5 space-y-6">
               {/* Equilibrium Results Box */}
-              <div className="p-4 bg-[#F8FAFC] dark:bg-[#0F172A] rounded-xl border border-[#CBD5E1] dark:border-[#1E293B]">
-                <span className="text-xs font-mono uppercase text-[#78716C] dark:text-[#94A3B8] block mb-1">
+              <div className="p-4 bg-[#F8FAFC] dark:bg-black rounded-xl border border-[#CBD5E1] dark:border-neutral-800">
+                <span className="text-xs font-mono uppercase text-[#78716C] dark:text-neutral-400 block mb-1">
                   Equilibrium Outcomes
                 </span>
                 <div className="grid grid-cols-2 gap-3 mt-2">
@@ -333,7 +333,7 @@ export function EconomicsStudio() {
               {/* Demand Slider */}
               <div className="space-y-2">
                 <div className="flex items-center justify-between text-xs">
-                  <span className="font-semibold text-[#1C1917] dark:text-[#F1F5F9]">
+                  <span className="font-semibold text-[#1C1917] dark:text-white">
                     Demand Shift (Consumer Income / Tastes)
                   </span>
                   <span className="font-mono text-blue-600 font-bold">
@@ -353,7 +353,7 @@ export function EconomicsStudio() {
               {/* Supply Slider */}
               <div className="space-y-2">
                 <div className="flex items-center justify-between text-xs">
-                  <span className="font-semibold text-[#1C1917] dark:text-[#F1F5F9]">
+                  <span className="font-semibold text-[#1C1917] dark:text-white">
                     Supply Shift (Production Costs / Technology)
                   </span>
                   <span className="font-mono text-red-600 font-bold">
@@ -375,7 +375,7 @@ export function EconomicsStudio() {
                   setDemandShift(0);
                   setSupplyShift(0);
                 }}
-                className="text-xs font-semibold text-[#78716C] dark:text-[#94A3B8] hover:text-[#0F2042] dark:hover:text-[#38BDF8] underline"
+                className="text-xs font-semibold text-[#78716C] dark:text-neutral-400 hover:text-[#0F2042] dark:hover:text-[#38BDF8] underline"
               >
                 Reset to Original Equilibrium (E0)
               </button>
@@ -390,26 +390,26 @@ export function EconomicsStudio() {
           {ECONS_GLOSSARY.map((item) => (
             <div
               key={item.id}
-              className="bg-white dark:bg-[#162032] border border-[#E7E5E4] dark:border-[#1E293B] rounded-xl p-6 shadow-sm flex flex-col justify-between"
+              className="bg-white dark:bg-neutral-900 border border-[#E7E5E4] dark:border-neutral-800 rounded-xl p-6 shadow-sm flex flex-col justify-between"
             >
               <div>
                 <span className="text-[11px] font-mono text-[#8B1E1E] dark:text-[#F87171] uppercase font-semibold">
                   {item.unit}
                 </span>
-                <h3 className="font-academic-serif text-xl font-bold text-[#0F2042] dark:text-[#F1F5F9] my-2">
+                <h3 className="font-academic-serif text-xl font-bold text-[#0F2042] dark:text-white my-2">
                   {item.term}
                 </h3>
-                <p className="text-xs sm:text-sm text-[#1C1917] dark:text-[#E2E8F0] leading-relaxed mb-4">
+                <p className="text-xs sm:text-sm text-[#1C1917] dark:text-neutral-200 leading-relaxed mb-4">
                   {item.definition}
                 </p>
 
                 {item.formula && (
-                  <div className="mb-3 p-2 bg-[#F8FAFC] dark:bg-[#0F172A] border border-[#CBD5E1] dark:border-[#334155] rounded text-xs font-mono text-[#0F172A] dark:text-[#38BDF8]">
+                  <div className="mb-3 p-2 bg-[#F8FAFC] dark:bg-black border border-[#CBD5E1] dark:border-neutral-700 rounded text-xs font-mono text-[#0F172A] dark:text-[#38BDF8]">
                     <strong>Formula:</strong> {item.formula}
                   </div>
                 )}
 
-                <div className="p-3 bg-[#FAF9F6] dark:bg-[#0F172A] border border-[#E7E5E4] dark:border-[#1E293B] rounded-lg text-xs text-[#57534E] dark:text-[#94A3B8]">
+                <div className="p-3 bg-[#FAF9F6] dark:bg-black border border-[#E7E5E4] dark:border-neutral-800 rounded-lg text-xs text-[#57534E] dark:text-neutral-400">
                   <strong className="text-[#0F2042] dark:text-[#38BDF8] block mb-0.5">
                     Examiner Tip:
                   </strong>

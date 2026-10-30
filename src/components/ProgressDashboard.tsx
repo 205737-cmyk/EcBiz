@@ -52,10 +52,10 @@ export function ProgressDashboard({
     <div className="max-w-6xl mx-auto px-6 py-10 transition-colors">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
         <div>
-          <h1 className="font-academic-serif text-3xl font-bold text-[#0F2042] dark:text-[#F1F5F9]">
+          <h1 className="font-academic-serif text-3xl font-bold text-[#0F2042] dark:text-white">
             Candidate Progress Ledger
           </h1>
-          <p className="text-sm text-[#57534E] dark:text-[#94A3B8]">
+          <p className="text-sm text-[#57534E] dark:text-neutral-400">
             Permanently stored locally via client cookies · No login or password required
           </p>
         </div>
@@ -76,122 +76,122 @@ export function ProgressDashboard({
 
       {/* KPI Cards Strip */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 mb-10">
-        <div className="bg-white dark:bg-[#162032] border border-[#E7E5E4] dark:border-[#1E293B] rounded-xl p-5 shadow-sm">
-          <span className="text-xs font-mono uppercase text-[#78716C] dark:text-[#94A3B8]">
+        <div className="bg-white dark:bg-neutral-900 border border-[#E7E5E4] dark:border-neutral-800 rounded-xl p-5 shadow-sm">
+          <span className="text-xs font-mono uppercase text-[#78716C] dark:text-neutral-400">
             Questions Practiced
           </span>
-          <div className="font-academic-serif text-3xl font-bold text-[#0F2042] dark:text-[#F1F5F9] mt-1 tabular-nums">
+          <div className="font-academic-serif text-3xl font-bold text-[#0F2042] dark:text-white mt-1 tabular-nums">
             {totalAttempts}
           </div>
-          <span className="text-[11px] text-[#57534E] dark:text-[#94A3B8] mt-1 block">
+          <span className="text-[11px] text-[#57534E] dark:text-neutral-400 mt-1 block">
             Across 2, 4, 6, 8, and 12-mark tiers
           </span>
         </div>
 
-        <div className="bg-white dark:bg-[#162032] border border-[#E7E5E4] dark:border-[#1E293B] rounded-xl p-5 shadow-sm">
-          <span className="text-xs font-mono uppercase text-[#78716C] dark:text-[#94A3B8]">
+        <div className="bg-white dark:bg-neutral-900 border border-[#E7E5E4] dark:border-neutral-800 rounded-xl p-5 shadow-sm">
+          <span className="text-xs font-mono uppercase text-[#78716C] dark:text-neutral-400">
             Average Mark Score
           </span>
           <div className="font-academic-serif text-3xl font-bold text-[#0F2042] dark:text-[#38BDF8] mt-1 tabular-nums">
             {averagePercentage}%
           </div>
-          <span className="text-[11px] text-[#57534E] dark:text-[#94A3B8] mt-1 block">
+          <span className="text-[11px] text-[#57534E] dark:text-neutral-400 mt-1 block">
             {totalEarned} / {totalMax} total marks earned
           </span>
         </div>
 
-        <div className="bg-white dark:bg-[#162032] border border-[#E7E5E4] dark:border-[#1E293B] rounded-xl p-5 shadow-sm">
-          <span className="text-xs font-mono uppercase text-[#78716C] dark:text-[#94A3B8]">
+        <div className="bg-white dark:bg-neutral-900 border border-[#E7E5E4] dark:border-neutral-800 rounded-xl p-5 shadow-sm">
+          <span className="text-xs font-mono uppercase text-[#78716C] dark:text-neutral-400">
             Projected Grade
           </span>
-          <div className="font-academic-serif text-3xl font-bold text-[#0F2042] dark:text-[#F1F5F9] mt-1">
+          <div className="font-academic-serif text-3xl font-bold text-[#0F2042] dark:text-white mt-1">
             {totalAttempts > 0 ? getGradeFromPercentage(averagePercentage).grade : "—"}
           </div>
-          <span className="text-[11px] text-[#57534E] dark:text-[#94A3B8] mt-1 block">
+          <span className="text-[11px] text-[#57534E] dark:text-neutral-400 mt-1 block">
             {totalAttempts > 0 ? getGradeFromPercentage(averagePercentage).label : "Complete 1 practice"}
           </span>
         </div>
 
-        <div className="bg-white dark:bg-[#162032] border border-[#E7E5E4] dark:border-[#1E293B] rounded-xl p-5 shadow-sm">
-          <span className="text-xs font-mono uppercase text-[#78716C] dark:text-[#94A3B8]">
+        <div className="bg-white dark:bg-neutral-900 border border-[#E7E5E4] dark:border-neutral-800 rounded-xl p-5 shadow-sm">
+          <span className="text-xs font-mono uppercase text-[#78716C] dark:text-neutral-400">
             0264 Glossary Mastery
           </span>
-          <div className="font-academic-serif text-3xl font-bold text-[#0F2042] dark:text-[#F1F5F9] mt-1 tabular-nums">
+          <div className="font-academic-serif text-3xl font-bold text-[#0F2042] dark:text-white mt-1 tabular-nums">
             {masteredTermsCount} / {totalTermsCount}
           </div>
-          <span className="text-[11px] text-[#57534E] dark:text-[#94A3B8] mt-1 block">
+          <span className="text-[11px] text-[#57534E] dark:text-neutral-400 mt-1 block">
             {Math.round((masteredTermsCount / (totalTermsCount || 1)) * 100)}% syllabus vocabulary mastered
           </span>
         </div>
       </div>
 
       {/* AO Performance Matrix */}
-      <div className="bg-white dark:bg-[#162032] border border-[#E7E5E4] dark:border-[#1E293B] rounded-xl p-6 shadow-sm mb-10">
-        <h2 className="font-academic-serif text-xl font-bold text-[#0F2042] dark:text-[#F1F5F9] mb-4">
+      <div className="bg-white dark:bg-neutral-900 border border-[#E7E5E4] dark:border-neutral-800 rounded-xl p-6 shadow-sm mb-10">
+        <h2 className="font-academic-serif text-xl font-bold text-[#0F2042] dark:text-white mb-4">
           Assessment Objectives (AO) Competency Mastery
         </h2>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-xs">
-          <div className="p-4 bg-[#FAF9F6] dark:bg-[#0F172A] rounded-lg border border-[#E7E5E4] dark:border-[#1E293B]">
+          <div className="p-4 bg-[#FAF9F6] dark:bg-black rounded-lg border border-[#E7E5E4] dark:border-neutral-800">
             <div className="flex items-center justify-between mb-2">
               <span className="font-semibold text-[#0F2042] dark:text-[#38BDF8]">AO1 Knowledge</span>
               <span className="font-mono font-bold text-[#0F2042] dark:text-[#38BDF8]">{getPercent(ao1Earned, ao1Max)}%</span>
             </div>
-            <div className="w-full bg-[#E7E5E4] dark:bg-[#1E293B] h-1.5 rounded-full overflow-hidden">
+            <div className="w-full bg-[#E7E5E4] dark:bg-neutral-900 h-1.5 rounded-full overflow-hidden">
               <div
                 className="bg-[#0F2042] dark:bg-[#38BDF8] h-full"
                 style={{ width: `${getPercent(ao1Earned, ao1Max)}%` }}
               ></div>
             </div>
-            <span className="text-[10px] text-[#78716C] dark:text-[#94A3B8] mt-2 block">
+            <span className="text-[10px] text-[#78716C] dark:text-neutral-400 mt-2 block">
               {ao1Earned} / {ao1Max} marks (Vocabulary & Definitions)
             </span>
           </div>
 
-          <div className="p-4 bg-[#FAF9F6] dark:bg-[#0F172A] rounded-lg border border-[#E7E5E4] dark:border-[#1E293B]">
+          <div className="p-4 bg-[#FAF9F6] dark:bg-black rounded-lg border border-[#E7E5E4] dark:border-neutral-800">
             <div className="flex items-center justify-between mb-2">
               <span className="font-semibold text-[#0F2042] dark:text-[#38BDF8]">AO2 Application</span>
               <span className="font-mono font-bold text-[#0F2042] dark:text-[#38BDF8]">{getPercent(ao2Earned, ao2Max)}%</span>
             </div>
-            <div className="w-full bg-[#E7E5E4] dark:bg-[#1E293B] h-1.5 rounded-full overflow-hidden">
+            <div className="w-full bg-[#E7E5E4] dark:bg-neutral-900 h-1.5 rounded-full overflow-hidden">
               <div
                 className="bg-[#0F2042] dark:bg-[#38BDF8] h-full"
                 style={{ width: `${getPercent(ao2Earned, ao2Max)}%` }}
               ></div>
             </div>
-            <span className="text-[10px] text-[#78716C] dark:text-[#94A3B8] mt-2 block">
+            <span className="text-[10px] text-[#78716C] dark:text-neutral-400 mt-2 block">
               {ao2Earned} / {ao2Max} marks (Case Study Integration)
             </span>
           </div>
 
-          <div className="p-4 bg-[#FAF9F6] dark:bg-[#0F172A] rounded-lg border border-[#E7E5E4] dark:border-[#1E293B]">
+          <div className="p-4 bg-[#FAF9F6] dark:bg-black rounded-lg border border-[#E7E5E4] dark:border-neutral-800">
             <div className="flex items-center justify-between mb-2">
               <span className="font-semibold text-[#0F2042] dark:text-[#38BDF8]">AO3 Analysis</span>
               <span className="font-mono font-bold text-[#0F2042] dark:text-[#38BDF8]">{getPercent(ao3Earned, ao3Max)}%</span>
             </div>
-            <div className="w-full bg-[#E7E5E4] dark:bg-[#1E293B] h-1.5 rounded-full overflow-hidden">
+            <div className="w-full bg-[#E7E5E4] dark:bg-neutral-900 h-1.5 rounded-full overflow-hidden">
               <div
                 className="bg-[#0F2042] dark:bg-[#38BDF8] h-full"
                 style={{ width: `${getPercent(ao3Earned, ao3Max)}%` }}
               ></div>
             </div>
-            <span className="text-[10px] text-[#78716C] dark:text-[#94A3B8] mt-2 block">
+            <span className="text-[10px] text-[#78716C] dark:text-neutral-400 mt-2 block">
               {ao3Earned} / {ao3Max} marks (Causal Chains of Reasoning)
             </span>
           </div>
 
-          <div className="p-4 bg-[#FAF9F6] dark:bg-[#0F172A] rounded-lg border border-[#E7E5E4] dark:border-[#1E293B]">
+          <div className="p-4 bg-[#FAF9F6] dark:bg-black rounded-lg border border-[#E7E5E4] dark:border-neutral-800">
             <div className="flex items-center justify-between mb-2">
               <span className="font-semibold text-[#0F2042] dark:text-[#38BDF8]">AO4 Evaluation</span>
               <span className="font-mono font-bold text-[#0F2042] dark:text-[#38BDF8]">{getPercent(ao4Earned, ao4Max)}%</span>
             </div>
-            <div className="w-full bg-[#E7E5E4] dark:bg-[#1E293B] h-1.5 rounded-full overflow-hidden">
+            <div className="w-full bg-[#E7E5E4] dark:bg-neutral-900 h-1.5 rounded-full overflow-hidden">
               <div
                 className="bg-[#0F2042] dark:bg-[#38BDF8] h-full"
                 style={{ width: `${getPercent(ao4Earned, ao4Max)}%` }}
               ></div>
             </div>
-            <span className="text-[10px] text-[#78716C] dark:text-[#94A3B8] mt-2 block">
+            <span className="text-[10px] text-[#78716C] dark:text-neutral-400 mt-2 block">
               {ao4Earned} / {ao4Max} marks (Justified Recommendations)
             </span>
           </div>
@@ -199,14 +199,14 @@ export function ProgressDashboard({
       </div>
 
       {/* Submission Log Table */}
-      <div className="bg-white dark:bg-[#162032] border border-[#E7E5E4] dark:border-[#1E293B] rounded-xl p-6 shadow-sm">
-        <h2 className="font-academic-serif text-xl font-bold text-[#0F2042] dark:text-[#F1F5F9] mb-4">
+      <div className="bg-white dark:bg-neutral-900 border border-[#E7E5E4] dark:border-neutral-800 rounded-xl p-6 shadow-sm">
+        <h2 className="font-academic-serif text-xl font-bold text-[#0F2042] dark:text-white mb-4">
           Submission History & Examiner Feedback
         </h2>
 
         {submissions.length === 0 ? (
           <div className="text-center py-12">
-            <p className="text-sm text-[#78716C] dark:text-[#94A3B8] mb-4">
+            <p className="text-sm text-[#78716C] dark:text-neutral-400 mb-4">
               No essays or questions completed yet.
             </p>
             <button
@@ -225,14 +225,14 @@ export function ProgressDashboard({
               return (
                 <div
                   key={sub.id}
-                  className="border border-[#E7E5E4] dark:border-[#1E293B] rounded-lg p-4 bg-[#FAF9F6] dark:bg-[#0F172A] text-xs transition-colors"
+                  className="border border-[#E7E5E4] dark:border-neutral-800 rounded-lg p-4 bg-[#FAF9F6] dark:bg-black text-xs transition-colors"
                 >
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-[#E7E5E4] dark:border-[#1E293B]">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-[#E7E5E4] dark:border-neutral-800">
                     <div>
-                      <span className="font-semibold text-[#0F2042] dark:text-[#F1F5F9] text-sm block">
+                      <span className="font-semibold text-[#0F2042] dark:text-white text-sm block">
                         {sub.questionTitle}
                       </span>
-                      <span className="text-[#78716C] dark:text-[#94A3B8] text-[11px]">
+                      <span className="text-[#78716C] dark:text-neutral-400 text-[11px]">
                         {formatDate(sub.timestamp)} · {sub.wordCount} words · Time: {formatTime(sub.timeSpentSeconds)}
                       </span>
                     </div>
@@ -256,45 +256,45 @@ export function ProgressDashboard({
                   {isExpanded && (
                     <div className="mt-4 pt-2 space-y-4">
                       {/* Candidate Essay */}
-                      <div className="p-3 bg-white dark:bg-[#162032] rounded border border-[#E7E5E4] dark:border-[#1E293B]">
-                        <span className="font-semibold text-[#44403C] dark:text-[#94A3B8] block mb-1">
+                      <div className="p-3 bg-white dark:bg-neutral-900 rounded border border-[#E7E5E4] dark:border-neutral-800">
+                        <span className="font-semibold text-[#44403C] dark:text-neutral-400 block mb-1">
                           Candidate Submission:
                         </span>
-                        <p className="whitespace-pre-wrap text-[#1C1917] dark:text-[#E2E8F0] leading-relaxed">
+                        <p className="whitespace-pre-wrap text-[#1C1917] dark:text-neutral-200 leading-relaxed">
                           {sub.studentAnswer}
                         </p>
                       </div>
 
                       {/* Examiner Notes */}
-                      <div className="p-3 bg-white dark:bg-[#162032] rounded border border-[#E7E5E4] dark:border-[#1E293B]">
+                      <div className="p-3 bg-white dark:bg-neutral-900 rounded border border-[#E7E5E4] dark:border-neutral-800">
                         <span className="font-semibold text-[#0F2042] dark:text-[#38BDF8] block mb-1">
                           Examiner Assessment:
                         </span>
-                        <p className="text-[#57534E] dark:text-[#94A3B8] leading-relaxed mb-2">
+                        <p className="text-[#57534E] dark:text-neutral-400 leading-relaxed mb-2">
                           {sub.result.examinerNotes}
                         </p>
 
-                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t border-[#E7E5E4] dark:border-[#1E293B]">
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t border-[#E7E5E4] dark:border-neutral-800">
                           <div>
-                            <span className="text-[10px] text-[#78716C] dark:text-[#94A3B8] block">AO1:</span>
+                            <span className="text-[10px] text-[#78716C] dark:text-neutral-400 block">AO1:</span>
                             <span className="font-mono font-bold text-[#0F2042] dark:text-[#38BDF8]">
                               {sub.result.aoBreakdown.ao1.score} / {sub.result.aoBreakdown.ao1.max}
                             </span>
                           </div>
                           <div>
-                            <span className="text-[10px] text-[#78716C] dark:text-[#94A3B8] block">AO2:</span>
+                            <span className="text-[10px] text-[#78716C] dark:text-neutral-400 block">AO2:</span>
                             <span className="font-mono font-bold text-[#0F2042] dark:text-[#38BDF8]">
                               {sub.result.aoBreakdown.ao2.score} / {sub.result.aoBreakdown.ao2.max}
                             </span>
                           </div>
                           <div>
-                            <span className="text-[10px] text-[#78716C] dark:text-[#94A3B8] block">AO3:</span>
+                            <span className="text-[10px] text-[#78716C] dark:text-neutral-400 block">AO3:</span>
                             <span className="font-mono font-bold text-[#0F2042] dark:text-[#38BDF8]">
                               {sub.result.aoBreakdown.ao3.score} / {sub.result.aoBreakdown.ao3.max}
                             </span>
                           </div>
                           <div>
-                            <span className="text-[10px] text-[#78716C] dark:text-[#94A3B8] block">AO4:</span>
+                            <span className="text-[10px] text-[#78716C] dark:text-neutral-400 block">AO4:</span>
                             <span className="font-mono font-bold text-[#0F2042] dark:text-[#38BDF8]">
                               {sub.result.aoBreakdown.ao4.score} / {sub.result.aoBreakdown.ao4.max}
                             </span>

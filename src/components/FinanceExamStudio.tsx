@@ -195,7 +195,7 @@ export function FinanceExamStudio({
   return (
     <div className="w-full max-w-5xl mx-auto px-4 sm:px-6 py-6 transition-colors">
       {/* Top Banner: Examination Meta Header */}
-      <div className="bg-white dark:bg-[#162032] border border-[#E7E5E4] dark:border-[#1E293B] rounded-xl px-5 py-3.5 mb-5 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="bg-white dark:bg-neutral-900 border border-[#E7E5E4] dark:border-neutral-800 rounded-xl px-5 py-3.5 mb-5 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-lg bg-[#0F2042] text-white flex items-center justify-center font-bold text-sm shrink-0">
             P2
@@ -205,11 +205,11 @@ export function FinanceExamStudio({
               <span className="px-2 py-0.5 rounded bg-blue-100 dark:bg-blue-950 text-blue-800 dark:text-blue-300 font-mono text-[11px] font-bold uppercase">
                 Cambridge Paper 2 Case Exam
               </span>
-              <span className="text-xs text-[#78716C] dark:text-[#94A3B8] font-mono">
+              <span className="text-xs text-[#78716C] dark:text-neutral-400 font-mono">
                 Topics 5.1 & 5.2 · 40 Marks
               </span>
             </div>
-            <h1 className="font-academic-serif font-bold text-lg text-[#0F2042] dark:text-[#F1F5F9] leading-tight mt-0.5">
+            <h1 className="font-academic-serif font-bold text-lg text-[#0F2042] dark:text-white leading-tight mt-0.5">
               {caseData.businessName} — Financial Strategy & Cash-Flow Examination
             </h1>
           </div>
@@ -222,17 +222,17 @@ export function FinanceExamStudio({
             className={`flex items-center gap-2 px-3 py-1.5 rounded-lg font-mono text-xs border ${
               timeLeftSeconds < 300
                 ? "bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-400 border-red-200 dark:border-red-900 animate-pulse font-bold"
-                : "bg-[#FAF9F6] dark:bg-[#0C1322] text-[#1C1917] dark:text-[#E2E8F0] border-[#E7E5E4] dark:border-[#334155]"
+                : "bg-[#FAF9F6] dark:bg-black text-[#1C1917] dark:text-neutral-200 border-[#E7E5E4] dark:border-neutral-700"
             }`}
           >
-            <span className="text-[10px] uppercase font-sans font-semibold text-[#78716C] dark:text-[#94A3B8]">
+            <span className="text-[10px] uppercase font-sans font-semibold text-[#78716C] dark:text-neutral-400">
               Clock:
             </span>
             <span className="text-sm font-bold">{formatTime(timeLeftSeconds)}</span>
             {!isFinished && (
               <button
                 onClick={() => setTimerRunning(!timerRunning)}
-                className="text-[10px] underline text-[#57534E] dark:text-[#94A3B8] ml-1"
+                className="text-[10px] underline text-[#57534E] dark:text-neutral-400 ml-1"
               >
                 {timerRunning ? "Pause" : "Play"}
               </button>
@@ -242,7 +242,7 @@ export function FinanceExamStudio({
           {onReturnToPractice && (
             <button
               onClick={onReturnToPractice}
-              className="text-xs text-[#57534E] dark:text-[#94A3B8] hover:text-[#0F2042] dark:hover:text-white px-3 py-1.5 border border-[#E7E5E4] dark:border-[#334155] rounded-lg transition-colors"
+              className="text-xs text-[#57534E] dark:text-neutral-400 hover:text-[#0F2042] dark:hover:text-white px-3 py-1.5 border border-[#E7E5E4] dark:border-neutral-700 rounded-lg transition-colors"
             >
               Exit
             </button>
@@ -253,17 +253,17 @@ export function FinanceExamStudio({
       {!isFinished ? (
         <div className="space-y-5">
           {/* CASE STUDY INSERT CARD: PLACED DIRECTLY RIGHT ABOVE THE QUESTION */}
-          <div className="bg-white dark:bg-[#162032] border-2 border-[#0F2042]/20 dark:border-[#38BDF8]/30 rounded-2xl p-5 shadow-sm transition-all">
+          <div className="bg-white dark:bg-neutral-900 border-2 border-[#0F2042]/20 dark:border-[#38BDF8]/30 rounded-2xl p-5 shadow-sm transition-all">
             {/* Case Insert Header Bar */}
-            <div className="pb-3 border-b border-[#E7E5E4] dark:border-[#1E293B] flex items-center justify-between gap-3">
+            <div className="pb-3 border-b border-[#E7E5E4] dark:border-neutral-800 flex items-center justify-between gap-3">
               <div className="flex items-center gap-2.5">
                 <span className="px-2 py-0.5 rounded bg-[#0F2042] text-white text-[10px] font-mono font-bold uppercase tracking-wider">
                   Paper 2 Case Study Insert
                 </span>
-                <h2 className="font-academic-serif font-bold text-base text-[#0F2042] dark:text-[#F1F5F9]">
+                <h2 className="font-academic-serif font-bold text-base text-[#0F2042] dark:text-white">
                   {caseData.businessName} ({caseData.businessType})
                 </h2>
-                <span className="text-xs text-[#78716C] dark:text-[#94A3B8] hidden sm:inline">
+                <span className="text-xs text-[#78716C] dark:text-neutral-400 hidden sm:inline">
                   · {caseData.industry}
                 </span>
               </div>
@@ -271,7 +271,7 @@ export function FinanceExamStudio({
               <div className="flex items-center gap-2">
                 <button
                   onClick={() => setIsCaseCollapsed(!isCaseCollapsed)}
-                  className="px-2.5 py-1 text-xs font-semibold rounded-md border border-[#E7E5E4] dark:border-[#334155] text-[#57534E] dark:text-[#94A3B8] hover:bg-[#FAF9F6] dark:hover:bg-[#0C1322] transition-colors"
+                  className="px-2.5 py-1 text-xs font-semibold rounded-md border border-[#E7E5E4] dark:border-neutral-700 text-[#57534E] dark:text-neutral-400 hover:bg-[#FAF9F6] dark:hover:bg-[#0C1322] transition-colors"
                 >
                   {isCaseCollapsed ? "▼ Expand Case Insert" : "▲ Collapse Case Insert"}
                 </button>
@@ -282,13 +282,13 @@ export function FinanceExamStudio({
             {!isCaseCollapsed && (
               <div className="mt-3">
                 {/* Case Study Tabs */}
-                <div className="flex flex-wrap items-center gap-1.5 pb-2.5 border-b border-[#E7E5E4] dark:border-[#1E293B] text-[11px] font-medium">
+                <div className="flex flex-wrap items-center gap-1.5 pb-2.5 border-b border-[#E7E5E4] dark:border-neutral-800 text-[11px] font-medium">
                   <button
                     onClick={() => setCaseTab("narrative")}
                     className={`px-3 py-1.5 rounded-lg transition-all ${
                       caseTab === "narrative"
                         ? "bg-[#0F2042] dark:bg-[#38BDF8] text-white dark:text-[#0C1322] font-bold shadow-sm"
-                        : "bg-[#F5F5F4] dark:bg-[#1E293B] text-[#57534E] dark:text-[#94A3B8] hover:bg-[#E7E5E4]"
+                        : "bg-[#F5F5F4] dark:bg-neutral-900 text-[#57534E] dark:text-neutral-400 hover:bg-[#E7E5E4]"
                     }`}
                   >
                     📖 Business Background & Setup
@@ -298,7 +298,7 @@ export function FinanceExamStudio({
                     className={`px-3 py-1.5 rounded-lg transition-all ${
                       caseTab === "app1"
                         ? "bg-[#0F2042] dark:bg-[#38BDF8] text-white dark:text-[#0C1322] font-bold shadow-sm"
-                        : "bg-[#F5F5F4] dark:bg-[#1E293B] text-[#57534E] dark:text-[#94A3B8] hover:bg-[#E7E5E4]"
+                        : "bg-[#F5F5F4] dark:bg-neutral-900 text-[#57534E] dark:text-neutral-400 hover:bg-[#E7E5E4]"
                     }`}
                   >
                     📊 Appendix 1: Q3 Cash Forecast Table
@@ -308,7 +308,7 @@ export function FinanceExamStudio({
                     className={`px-3 py-1.5 rounded-lg transition-all ${
                       caseTab === "app2"
                         ? "bg-[#0F2042] dark:bg-[#38BDF8] text-white dark:text-[#0C1322] font-bold shadow-sm"
-                        : "bg-[#F5F5F4] dark:bg-[#1E293B] text-[#57534E] dark:text-[#94A3B8] hover:bg-[#E7E5E4]"
+                        : "bg-[#F5F5F4] dark:bg-neutral-900 text-[#57534E] dark:text-neutral-400 hover:bg-[#E7E5E4]"
                     }`}
                   >
                     📝 Appendix 2: Director Memo
@@ -318,7 +318,7 @@ export function FinanceExamStudio({
                     className={`px-3 py-1.5 rounded-lg transition-all ${
                       caseTab === "app3"
                         ? "bg-[#0F2042] dark:bg-[#38BDF8] text-white dark:text-[#0C1322] font-bold shadow-sm"
-                        : "bg-[#F5F5F4] dark:bg-[#1E293B] text-[#57534E] dark:text-[#94A3B8] hover:bg-[#E7E5E4]"
+                        : "bg-[#F5F5F4] dark:bg-neutral-900 text-[#57534E] dark:text-neutral-400 hover:bg-[#E7E5E4]"
                     }`}
                   >
                     📑 Appendix 3: Financing Terms
@@ -336,7 +336,7 @@ export function FinanceExamStudio({
                 </div>
 
                 {/* Case Insert Content Container (Scrollable viewport right above the question) */}
-                <div className="py-3 max-h-72 overflow-y-auto pr-1 text-xs text-[#334155] dark:text-[#CBD5E1] leading-relaxed">
+                <div className="py-3 max-h-72 overflow-y-auto pr-1 text-xs text-[#334155] dark:text-neutral-300 leading-relaxed">
                   {caseTab === "narrative" && (
                     <div className="space-y-2.5">
                       <p className="whitespace-pre-line">{caseData.narrativeBackground}</p>
@@ -345,11 +345,11 @@ export function FinanceExamStudio({
                         {caseData.financialHighlights.map((fh, i: number) => (
                           <div
                             key={i}
-                            className="p-2 bg-[#FAF9F6] dark:bg-[#0C1322] rounded border border-[#E7E5E4] dark:border-[#334155]"
+                            className="p-2 bg-[#FAF9F6] dark:bg-black rounded border border-[#E7E5E4] dark:border-neutral-700"
                           >
-                            <span className="text-[#78716C] dark:text-[#94A3B8] block text-[10px]">{fh.label}</span>
+                            <span className="text-[#78716C] dark:text-neutral-400 block text-[10px]">{fh.label}</span>
                             <strong className="text-[#0F2042] dark:text-[#38BDF8]">{fh.value}</strong>
-                            <span className="text-[10px] text-[#57534E] dark:text-[#94A3B8] block">{fh.detail}</span>
+                            <span className="text-[10px] text-[#57534E] dark:text-neutral-400 block">{fh.detail}</span>
                           </div>
                         ))}
                       </div>
@@ -358,12 +358,12 @@ export function FinanceExamStudio({
 
                   {caseTab === "app1" && (
                     <div>
-                      <h4 className="font-bold text-[#0F2042] dark:text-[#F1F5F9] mb-1.5">
+                      <h4 className="font-bold text-[#0F2042] dark:text-white mb-1.5">
                         {caseData.appendix1CashFlow.title}
                       </h4>
-                      <div className="overflow-x-auto border border-[#E7E5E4] dark:border-[#334155] rounded-lg font-mono text-[11px]">
+                      <div className="overflow-x-auto border border-[#E7E5E4] dark:border-neutral-700 rounded-lg font-mono text-[11px]">
                         <table className="w-full text-left">
-                          <thead className="bg-[#F5F5F4] dark:bg-[#1E293B] text-[#1C1917] dark:text-[#F1F5F9] font-bold">
+                          <thead className="bg-[#F5F5F4] dark:bg-neutral-900 text-[#1C1917] dark:text-white font-bold">
                             <tr>
                               {caseData.appendix1CashFlow.headers.map((h: string, i: number) => (
                                 <th key={i} className="p-2">
@@ -391,7 +391,7 @@ export function FinanceExamStudio({
                           </tbody>
                         </table>
                       </div>
-                      <ul className="list-disc pl-4 mt-2 space-y-0.5 text-[11px] text-[#57534E] dark:text-[#94A3B8]">
+                      <ul className="list-disc pl-4 mt-2 space-y-0.5 text-[11px] text-[#57534E] dark:text-neutral-400">
                         {caseData.appendix1CashFlow.notes.map((note: string, idx: number) => (
                           <li key={idx}>{note}</li>
                         ))}
@@ -400,12 +400,12 @@ export function FinanceExamStudio({
                   )}
 
                   {caseTab === "app2" && (
-                    <div className="p-3 bg-[#FAF9F6] dark:bg-[#0C1322] border border-[#E7E5E4] dark:border-[#334155] rounded-xl font-mono text-xs">
-                      <div className="pb-1.5 mb-1.5 border-b border-[#E7E5E4] dark:border-[#334155] text-[11px] text-[#78716C] dark:text-[#94A3B8]">
+                    <div className="p-3 bg-[#FAF9F6] dark:bg-black border border-[#E7E5E4] dark:border-neutral-700 rounded-xl font-mono text-xs">
+                      <div className="pb-1.5 mb-1.5 border-b border-[#E7E5E4] dark:border-neutral-700 text-[11px] text-[#78716C] dark:text-neutral-400">
                         <div>FROM: {caseData.appendix2Memo.from} · TO: {caseData.appendix2Memo.to}</div>
                         <div>DATE: {caseData.appendix2Memo.date} · SUBJECT: {caseData.appendix2Memo.subject}</div>
                       </div>
-                      <p className="whitespace-pre-line leading-relaxed text-[#1C1917] dark:text-[#E2E8F0]">
+                      <p className="whitespace-pre-line leading-relaxed text-[#1C1917] dark:text-neutral-200">
                         {caseData.appendix2Memo.body}
                       </p>
                     </div>
@@ -416,12 +416,12 @@ export function FinanceExamStudio({
                       {caseData.appendix3Terms.options.map((opt, i: number) => (
                         <div
                           key={i}
-                          className="p-2.5 bg-[#FAF9F6] dark:bg-[#0C1322] border border-[#E7E5E4] dark:border-[#334155] rounded-lg"
+                          className="p-2.5 bg-[#FAF9F6] dark:bg-black border border-[#E7E5E4] dark:border-neutral-700 rounded-lg"
                         >
                           <strong className="text-[#0F2042] dark:text-[#38BDF8] block text-xs">
                             {opt.name}
                           </strong>
-                          <p className="text-[11px] text-[#44403C] dark:text-[#CBD5E1] mt-0.5">{opt.terms}</p>
+                          <p className="text-[11px] text-[#44403C] dark:text-neutral-300 mt-0.5">{opt.terms}</p>
                           <span className="text-[10px] text-red-600 dark:text-red-400 block mt-1">
                             Risk: {opt.risk}
                           </span>
@@ -454,7 +454,7 @@ export function FinanceExamStudio({
           </div>
 
           {/* QUESTION STEPPER TABS: DIRECTLY BELOW CASE STUDY */}
-          <div className="flex flex-wrap items-center gap-2 bg-white dark:bg-[#162032] p-2 rounded-xl border border-[#E7E5E4] dark:border-[#1E293B]">
+          <div className="flex flex-wrap items-center gap-2 bg-white dark:bg-neutral-900 p-2 rounded-xl border border-[#E7E5E4] dark:border-neutral-800">
             {exam.questions.map((q: FinanceExamQuestion, idx: number) => {
               const isAnswered = !!answers[q.id]?.trim();
               const isCurrent = idx === currentIdx;
@@ -467,7 +467,7 @@ export function FinanceExamStudio({
                       ? "bg-[#0F2042] dark:bg-[#38BDF8] text-white dark:text-[#0C1322] font-bold shadow-sm"
                       : isAnswered
                       ? "bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800"
-                      : "bg-[#FAF9F6] dark:bg-[#0C1322] text-[#57534E] dark:text-[#94A3B8] border border-[#E7E5E4] dark:border-[#334155] hover:bg-white"
+                      : "bg-[#FAF9F6] dark:bg-black text-[#57534E] dark:text-neutral-400 border border-[#E7E5E4] dark:border-neutral-700 hover:bg-white"
                   }`}
                 >
                   <span>{q.questionNumber}</span>
@@ -479,8 +479,8 @@ export function FinanceExamStudio({
           </div>
 
           {/* ACTIVE QUESTION BOX */}
-          <div className="bg-white dark:bg-[#162032] border border-[#E7E5E4] dark:border-[#1E293B] rounded-2xl p-6 shadow-sm">
-            <div className="flex flex-wrap items-center justify-between gap-3 mb-3 pb-3 border-b border-[#E7E5E4] dark:border-[#1E293B]">
+          <div className="bg-white dark:bg-neutral-900 border border-[#E7E5E4] dark:border-neutral-800 rounded-2xl p-6 shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-3 pb-3 border-b border-[#E7E5E4] dark:border-neutral-800">
               <div className="flex items-center gap-2">
                 <span className="px-2.5 py-1 rounded bg-[#0F2042]/10 dark:bg-[#38BDF8]/10 text-[#0F2042] dark:text-[#38BDF8] text-xs font-bold font-mono">
                   {currentQ.questionNumber} · {currentQ.topicTitle}
@@ -489,13 +489,13 @@ export function FinanceExamStudio({
                   {currentQ.marks} Marks
                 </span>
               </div>
-              <span className="text-xs text-[#78716C] dark:text-[#94A3B8] font-mono">
+              <span className="text-xs text-[#78716C] dark:text-neutral-400 font-mono">
                 {currentQ.aoTarget}
               </span>
             </div>
 
             <div className="mb-4">
-              <h3 className="font-academic-serif text-base sm:text-lg font-bold text-[#1C1917] dark:text-[#F1F5F9] leading-relaxed whitespace-pre-line">
+              <h3 className="font-academic-serif text-base sm:text-lg font-bold text-[#1C1917] dark:text-white leading-relaxed whitespace-pre-line">
                 {currentQ.prompt}
               </h3>
             </div>
@@ -516,22 +516,22 @@ export function FinanceExamStudio({
                 </div>
 
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 font-mono">
-                  <div className="bg-white dark:bg-[#0C1322] p-2 rounded border border-amber-300 dark:border-amber-800">
+                  <div className="bg-white dark:bg-black p-2 rounded border border-amber-300 dark:border-amber-800">
                     <span className="text-[10px] text-slate-500 block">Month 2 Net Cash:</span>
                     <span className="font-bold text-red-600 dark:text-red-400">-$6,000</span>
                     <span className="text-[9px] text-slate-400 block">($42k - $48k)</span>
                   </div>
-                  <div className="bg-white dark:bg-[#0C1322] p-2 rounded border border-amber-300 dark:border-amber-800">
+                  <div className="bg-white dark:bg-black p-2 rounded border border-amber-300 dark:border-amber-800">
                     <span className="text-[10px] text-slate-500 block">Month 3 Net Cash:</span>
                     <span className="font-bold text-red-600 dark:text-red-400">-$14,000</span>
                     <span className="text-[9px] text-slate-400 block">($30k - $44k)</span>
                   </div>
-                  <div className="bg-white dark:bg-[#0C1322] p-2 rounded border border-amber-300 dark:border-amber-800">
+                  <div className="bg-white dark:bg-black p-2 rounded border border-amber-300 dark:border-amber-800">
                     <span className="text-[10px] text-slate-500 block">Month 2 Closing:</span>
                     <span className="font-bold text-emerald-600 dark:text-emerald-400">+$2,000</span>
                     <span className="text-[9px] text-slate-400 block">($8k + (-$6k))</span>
                   </div>
-                  <div className="bg-white dark:bg-[#0C1322] p-2 rounded border border-amber-300 dark:border-amber-800">
+                  <div className="bg-white dark:bg-black p-2 rounded border border-amber-300 dark:border-amber-800">
                     <span className="text-[10px] text-slate-500 block">Month 3 Closing:</span>
                     <span className="font-bold text-red-600 dark:text-red-400">-$12,000</span>
                     <span className="text-[9px] text-slate-400 block">($2k + (-$14k))</span>
@@ -545,7 +545,7 @@ export function FinanceExamStudio({
 
             {/* Candidate Essay Response Box */}
             <div className="space-y-2">
-              <div className="flex items-center justify-between text-xs text-[#78716C] dark:text-[#94A3B8]">
+              <div className="flex items-center justify-between text-xs text-[#78716C] dark:text-neutral-400">
                 <span>Your Paper 2 Candidate Response:</span>
                 <span>
                   Words: {answers[currentQ.id]?.trim() ? answers[currentQ.id].trim().split(/\s+/).length : 0}
@@ -560,16 +560,16 @@ export function FinanceExamStudio({
                     : "Evaluate all three options thoroughly. Weigh advantages vs disadvantages with chains of reasoning ('this leads to... as a result...'). Conclude with a definitive, justified recommendation tailored to VCI..."
                 }
                 rows={currentQ.marks >= 12 ? 14 : 9}
-                className="w-full p-4 bg-[#FAF9F6] dark:bg-[#0C1322] border border-[#E7E5E4] dark:border-[#334155] rounded-xl text-sm leading-relaxed text-[#1C1917] dark:text-[#E2E8F0] focus:ring-2 focus:ring-[#0F2042] dark:focus:ring-[#38BDF8] focus:outline-none transition-all font-sans"
+                className="w-full p-4 bg-[#FAF9F6] dark:bg-black border border-[#E7E5E4] dark:border-neutral-700 rounded-xl text-sm leading-relaxed text-[#1C1917] dark:text-neutral-200 focus:ring-2 focus:ring-[#0F2042] dark:focus:ring-[#38BDF8] focus:outline-none transition-all font-sans"
               />
             </div>
 
             {/* Navigation & Submit Bar */}
-            <div className="flex items-center justify-between mt-5 pt-4 border-t border-[#E7E5E4] dark:border-[#1E293B]">
+            <div className="flex items-center justify-between mt-5 pt-4 border-t border-[#E7E5E4] dark:border-neutral-800">
               <button
                 disabled={currentIdx === 0}
                 onClick={() => setCurrentIdx((i) => i - 1)}
-                className="px-4 py-2 text-xs font-semibold rounded-lg border border-[#E7E5E4] dark:border-[#334155] text-[#57534E] dark:text-[#94A3B8] hover:bg-[#FAF9F6] disabled:opacity-40 transition-colors"
+                className="px-4 py-2 text-xs font-semibold rounded-lg border border-[#E7E5E4] dark:border-neutral-700 text-[#57534E] dark:text-neutral-400 hover:bg-[#FAF9F6] disabled:opacity-40 transition-colors"
               >
                 ← Previous Part
               </button>
@@ -598,29 +598,29 @@ export function FinanceExamStudio({
       ) : (
         /* Results View */
         <div className="space-y-6">
-          <div className="bg-white dark:bg-[#162032] border border-[#E7E5E4] dark:border-[#1E293B] rounded-2xl p-8 shadow-sm">
-            <div className="flex flex-col md:flex-row items-center justify-between gap-6 pb-6 border-b border-[#E7E5E4] dark:border-[#1E293B]">
+          <div className="bg-white dark:bg-neutral-900 border border-[#E7E5E4] dark:border-neutral-800 rounded-2xl p-8 shadow-sm">
+            <div className="flex flex-col md:flex-row items-center justify-between gap-6 pb-6 border-b border-[#E7E5E4] dark:border-neutral-800">
               <div>
                 <span className="text-xs font-mono font-bold uppercase text-emerald-700 dark:text-emerald-400">
                   Cambridge Paper 2 Assessment
                 </span>
-                <h2 className="font-academic-serif text-3xl font-bold text-[#0F2042] dark:text-[#F1F5F9] mt-1">
+                <h2 className="font-academic-serif text-3xl font-bold text-[#0F2042] dark:text-white mt-1">
                   Final Result: Grade {gradeInfo.grade} ({gradeInfo.label})
                 </h2>
-                <p className="text-sm text-[#57534E] dark:text-[#94A3B8] mt-1">
+                <p className="text-sm text-[#57534E] dark:text-neutral-400 mt-1">
                   CIE Business Studies 0264 / 0450 · Paper 2 Finance Examination (40 Marks)
                 </p>
               </div>
 
               <div className="flex items-center gap-6">
-                <div className="text-center px-6 py-3 bg-[#FAF9F6] dark:bg-[#0C1322] rounded-xl border border-[#E7E5E4] dark:border-[#334155]">
-                  <span className="text-xs text-[#78716C] dark:text-[#94A3B8] block">Total Score</span>
+                <div className="text-center px-6 py-3 bg-[#FAF9F6] dark:bg-black rounded-xl border border-[#E7E5E4] dark:border-neutral-700">
+                  <span className="text-xs text-[#78716C] dark:text-neutral-400 block">Total Score</span>
                   <span className="text-3xl font-extrabold text-[#0F2042] dark:text-[#38BDF8]">
                     {totalEarnedMarks} / {exam.totalMarks}
                   </span>
                 </div>
-                <div className="text-center px-6 py-3 bg-[#FAF9F6] dark:bg-[#0C1322] rounded-xl border border-[#E7E5E4] dark:border-[#334155]">
-                  <span className="text-xs text-[#78716C] dark:text-[#94A3B8] block">Percentage</span>
+                <div className="text-center px-6 py-3 bg-[#FAF9F6] dark:bg-black rounded-xl border border-[#E7E5E4] dark:border-neutral-700">
+                  <span className="text-xs text-[#78716C] dark:text-neutral-400 block">Percentage</span>
                   <span className="text-3xl font-extrabold text-emerald-700 dark:text-emerald-400">
                     {overallPercentage}%
                   </span>
@@ -629,7 +629,7 @@ export function FinanceExamStudio({
             </div>
 
             <div className="flex items-center justify-between mt-6">
-              <span className="text-xs text-[#78716C] dark:text-[#94A3B8]">
+              <span className="text-xs text-[#78716C] dark:text-neutral-400">
                 Examiner's Summary: {overallPercentage >= 70 ? "Superb paper demonstrating thorough financial reasoning, case application, and supported evaluative judgment." : "Good effort. Review cash-flow forecasting timing differences and practice justified conclusions."}
               </span>
               <button
@@ -650,10 +650,10 @@ export function FinanceExamStudio({
               return (
                 <div
                   key={q.id}
-                  className="bg-white dark:bg-[#162032] border border-[#E7E5E4] dark:border-[#1E293B] rounded-xl p-6 shadow-sm"
+                  className="bg-white dark:bg-neutral-900 border border-[#E7E5E4] dark:border-neutral-800 rounded-xl p-6 shadow-sm"
                 >
-                  <div className="flex flex-wrap items-center justify-between gap-3 mb-3 pb-3 border-b border-[#E7E5E4] dark:border-[#1E293B]">
-                    <span className="font-bold text-sm text-[#0F2042] dark:text-[#F1F5F9]">
+                  <div className="flex flex-wrap items-center justify-between gap-3 mb-3 pb-3 border-b border-[#E7E5E4] dark:border-neutral-800">
+                    <span className="font-bold text-sm text-[#0F2042] dark:text-white">
                       {q.questionNumber}: {q.prompt.split("\n")[0]}
                     </span>
                     <span className="px-2.5 py-1 rounded bg-[#0F2042]/10 dark:bg-[#38BDF8]/10 text-[#0F2042] dark:text-[#38BDF8] text-xs font-bold font-mono">
@@ -662,10 +662,10 @@ export function FinanceExamStudio({
                   </div>
 
                   <div className="mb-3">
-                    <span className="text-[11px] font-bold text-[#78716C] dark:text-[#94A3B8] block mb-1">
+                    <span className="text-[11px] font-bold text-[#78716C] dark:text-neutral-400 block mb-1">
                       Your Response:
                     </span>
-                    <div className="p-3 bg-[#FAF9F6] dark:bg-[#0C1322] rounded-lg border border-[#E7E5E4] dark:border-[#334155] text-xs leading-relaxed text-[#1C1917] dark:text-[#E2E8F0] whitespace-pre-wrap">
+                    <div className="p-3 bg-[#FAF9F6] dark:bg-black rounded-lg border border-[#E7E5E4] dark:border-neutral-700 text-xs leading-relaxed text-[#1C1917] dark:text-neutral-200 whitespace-pre-wrap">
                       {studentAns}
                     </div>
                   </div>

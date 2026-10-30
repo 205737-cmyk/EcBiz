@@ -195,7 +195,7 @@ export default function Home() {
 
   return (
     <div
-      className={`min-h-screen flex flex-col justify-between bg-[#FAF9F6] dark:bg-[#0C1322] text-[#1C1917] dark:text-[#E2E8F0] transition-colors ${theme === "dark" ? "dark" : ""}`}
+      className={`min-h-screen flex flex-col justify-between bg-[#FAF9F6] dark:bg-black text-[#1C1917] dark:text-white transition-colors ${theme === "dark" ? "dark" : ""}`}
       suppressHydrationWarning
     >
       <div>
@@ -254,17 +254,17 @@ export default function Home() {
                       <span className="w-2 h-2 rounded-full bg-[#8B1E1E] dark:bg-[#EF4444]"></span>
                       Cambridge 0264 Active Recall
                     </div>
-                    <h1 className="font-academic-serif text-3xl font-bold text-[#0F2042] dark:text-[#F1F5F9]">
+                    <h1 className="font-academic-serif text-3xl font-bold text-[#0F2042] dark:text-white">
                       Business Studies Quick Quiz
                     </h1>
-                    <p className="text-sm text-[#57534E] dark:text-[#94A3B8]">
+                    <p className="text-sm text-[#57534E] dark:text-neutral-400">
                       Master essential 2-mark definitions with randomized 3-question active recall drills.
                     </p>
                   </div>
                   <div className="flex items-center gap-2.5">
                     <button
                       onClick={() => setBusinessTab("glossary")}
-                      className="px-3.5 py-2 bg-white dark:bg-[#162032] border border-[#D6D3D1] dark:border-[#334155] hover:bg-[#F5F5F4] dark:hover:bg-[#1E293B] text-xs font-semibold rounded-lg text-[#0F2042] dark:text-[#38BDF8] transition-colors"
+                      className="px-3.5 py-2 bg-white dark:bg-neutral-900 border border-[#D6D3D1] dark:border-neutral-700 hover:bg-[#F5F5F4] dark:hover:bg-neutral-800 text-xs font-semibold rounded-lg text-[#0F2042] dark:text-[#38BDF8] transition-colors"
                     >
                       0264 Flashcards 🎴
                     </button>
@@ -316,7 +316,7 @@ export default function Home() {
       </div>
 
       {/* Quiet Scholastic Footer */}
-      <footer className="border-t border-[#E7E5E4] dark:border-[#1E293B] py-8 px-6 lg:px-12 bg-white dark:bg-[#162032] mt-16 text-xs text-[#78716C] dark:text-[#94A3B8] transition-colors">
+      <footer className="border-t border-[#E7E5E4] dark:border-neutral-800 py-8 px-6 lg:px-12 bg-white dark:bg-neutral-900 mt-16 text-xs text-[#78716C] dark:text-neutral-400 transition-colors">
         <div className="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
           <div className="flex items-center gap-2">
             <span className="font-academic-serif font-bold text-[#0F2042] dark:text-[#38BDF8]">
@@ -330,7 +330,7 @@ export default function Home() {
             </span>
           </div>
 
-          <div className="flex items-center gap-6 text-[#57534E] dark:text-[#94A3B8]">
+          <div className="flex items-center gap-6 text-[#57534E] dark:text-neutral-400">
             <button
               onClick={handleReturnToSubjectSelection}
               className="hover:text-[#0F2042] dark:hover:text-[#38BDF8] transition-colors"
@@ -370,7 +370,7 @@ export default function Home() {
             onClick={() => setShowFinanceExamModal(false)}
           />
 
-          <div className="relative bg-[#FAF9F6] dark:bg-[#0C1322] border border-[#E7E5E4] dark:border-[#1E293B] rounded-2xl w-full max-w-6xl shadow-2xl overflow-hidden my-auto animate-in fade-in zoom-in-95 duration-150">
+          <div className="relative bg-[#FAF9F6] dark:bg-black border border-[#E7E5E4] dark:border-neutral-800 rounded-2xl w-full max-w-6xl shadow-2xl overflow-hidden my-auto animate-in fade-in zoom-in-95 duration-150">
             <div className="bg-[#0F2042] text-white px-5 sm:px-6 py-4 flex items-center justify-between border-b border-blue-900/50 sticky top-0 z-20">
               <div className="flex items-center gap-3">
                 <span className="p-2 rounded-lg bg-emerald-500/20 text-emerald-400 text-lg">📝</span>

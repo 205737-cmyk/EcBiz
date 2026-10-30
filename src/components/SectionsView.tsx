@@ -31,10 +31,10 @@ export function SectionsView({
               Cambridge 0264 / 0450 Syllabus Directory
             </span>
           </div>
-          <h1 className="font-academic-serif text-3xl font-bold text-[#0F2042] dark:text-[#F1F5F9]">
+          <h1 className="font-academic-serif text-3xl font-bold text-[#0F2042] dark:text-white">
             Sections & Chapters Breakdown
           </h1>
-          <p className="text-sm text-[#57534E] dark:text-[#94A3B8] mt-0.5">
+          <p className="text-sm text-[#57534E] dark:text-neutral-400 mt-0.5">
             Access official consolidation documents, core chapter concepts, and targeted practice questions.
           </p>
         </div>
@@ -42,7 +42,7 @@ export function SectionsView({
         <div className="flex flex-wrap items-center gap-2.5">
           <button
             onClick={() => setViewMode(viewMode === "focused" ? "all" : "focused")}
-            className="px-3.5 py-2 text-xs font-semibold rounded-lg border border-[#D6D3D1] dark:border-[#334155] bg-white dark:bg-[#162032] hover:bg-[#F5F5F4] dark:hover:bg-[#1E293B] text-[#57534E] dark:text-[#CBD5E1] transition-colors"
+            className="px-3.5 py-2 text-xs font-semibold rounded-lg border border-[#D6D3D1] dark:border-neutral-700 bg-white dark:bg-neutral-900 hover:bg-[#F5F5F4] dark:hover:bg-neutral-800 text-[#57534E] dark:text-neutral-300 transition-colors"
           >
             {viewMode === "focused" ? "View All Sections (1–6)" : "Focus Mode"}
           </button>

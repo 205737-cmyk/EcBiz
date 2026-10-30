@@ -39,10 +39,10 @@ export function GlossaryView({
       <div className="mb-8">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-4">
           <div>
-            <h1 className="font-academic-serif text-3xl font-bold text-[#0F2042] dark:text-[#F1F5F9]">
+            <h1 className="font-academic-serif text-3xl font-bold text-[#0F2042] dark:text-white">
               Cambridge 0264 Syllabus Glossary
             </h1>
-            <p className="text-sm text-[#57534E] dark:text-[#94A3B8]">
+            <p className="text-sm text-[#57534E] dark:text-neutral-400">
               Official textbook key terminology, 2-mark definitions, and calculation formulae
             </p>
           </div>
@@ -67,7 +67,7 @@ export function GlossaryView({
               className={`px-4 py-2 text-xs font-semibold rounded-md border transition-colors ${
                 isFlashcardMode
                   ? "bg-[#0F2042] dark:bg-[#38BDF8] text-white dark:text-[#0F172A] border-[#0F2042] dark:border-[#38BDF8]"
-                  : "bg-white dark:bg-[#162032] text-[#1C1917] dark:text-[#E2E8F0] border-[#D6D3D1] dark:border-[#334155] hover:bg-[#F5F5F4] dark:hover:bg-[#1E293B]"
+                  : "bg-white dark:bg-neutral-900 text-[#1C1917] dark:text-neutral-200 border-[#D6D3D1] dark:border-neutral-700 hover:bg-[#F5F5F4] dark:hover:bg-neutral-800"
               }`}
             >
               {isFlashcardMode ? "Switch to Full Index View" : "Launch Flashcard Mode 🎴"}
@@ -76,7 +76,7 @@ export function GlossaryView({
         </div>
 
         {/* Quizlet Folder Callout Banner */}
-        <div className="bg-[#EFF6FF] dark:bg-[#1E293B] border border-[#BFDBFE] dark:border-[#334155] rounded-xl p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+        <div className="bg-[#EFF6FF] dark:bg-neutral-900 border border-[#BFDBFE] dark:border-neutral-700 rounded-xl p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
           <div>
             <div className="text-xs font-mono font-semibold text-[#1D4ED8] dark:text-[#60A5FA] uppercase tracking-wider mb-1">
               Official Quizlet Folder Available
@@ -99,7 +99,7 @@ export function GlossaryView({
       </div>
 
       {/* Filter and Search Bar */}
-      <div className="bg-white dark:bg-[#162032] p-4 rounded-xl border border-[#E7E5E4] dark:border-[#1E293B] shadow-sm mb-8 flex flex-col sm:flex-row gap-4 items-center justify-between">
+      <div className="bg-white dark:bg-neutral-900 p-4 rounded-xl border border-[#E7E5E4] dark:border-neutral-800 shadow-sm mb-8 flex flex-col sm:flex-row gap-4 items-center justify-between">
         <div className="w-full sm:w-1/2">
           <input
             type="text"
@@ -109,7 +109,7 @@ export function GlossaryView({
               setFlashcardIndex(0);
             }}
             placeholder="Search key terms, definitions, formulas (e.g. Added Value, ROCE, JIT)..."
-            className="w-full bg-[#FAF9F6] dark:bg-[#0F172A] border border-[#D6D3D1] dark:border-[#334155] rounded-lg px-3.5 py-2 text-sm text-[#1C1917] dark:text-[#E2E8F0] focus:outline-none focus:ring-1 focus:ring-[#0F2042] dark:focus:ring-[#38BDF8]"
+            className="w-full bg-[#FAF9F6] dark:bg-black border border-[#D6D3D1] dark:border-neutral-700 rounded-lg px-3.5 py-2 text-sm text-[#1C1917] dark:text-neutral-200 focus:outline-none focus:ring-1 focus:ring-[#0F2042] dark:focus:ring-[#38BDF8]"
           />
         </div>
 
@@ -120,7 +120,7 @@ export function GlossaryView({
               setSelectedUnit(e.target.value);
               setFlashcardIndex(0);
             }}
-            className="w-full sm:w-auto bg-[#FAF9F6] dark:bg-[#0F172A] border border-[#D6D3D1] dark:border-[#334155] rounded-lg px-3 py-2 text-xs font-medium text-[#1C1917] dark:text-[#E2E8F0] focus:outline-none focus:ring-1 focus:ring-[#0F2042] dark:focus:ring-[#38BDF8]"
+            className="w-full sm:w-auto bg-[#FAF9F6] dark:bg-black border border-[#D6D3D1] dark:border-neutral-700 rounded-lg px-3 py-2 text-xs font-medium text-[#1C1917] dark:text-neutral-200 focus:outline-none focus:ring-1 focus:ring-[#0F2042] dark:focus:ring-[#38BDF8]"
           >
             <option value="all">All Syllabus Units ({GLOSSARY_TERMS.length})</option>
             <option value="Unit 1: Understanding business activity">Unit 1: Business Activity</option>
@@ -131,7 +131,7 @@ export function GlossaryView({
             <option value="Unit 6: External influences on business activity">Unit 6: External Influences</option>
           </select>
 
-          <span className="text-xs font-mono text-[#78716C] dark:text-[#94A3B8] whitespace-nowrap">
+          <span className="text-xs font-mono text-[#78716C] dark:text-neutral-400 whitespace-nowrap">
             Showing {filteredTerms.length} terms
           </span>
         </div>
@@ -142,7 +142,7 @@ export function GlossaryView({
         <div className="max-w-xl mx-auto py-6">
           {currentFlashcard ? (
             <div className="space-y-6">
-              <div className="flex items-center justify-between text-xs font-mono text-[#78716C] dark:text-[#94A3B8]">
+              <div className="flex items-center justify-between text-xs font-mono text-[#78716C] dark:text-neutral-400">
                 <span>
                   Card {flashcardIndex + 1} of {filteredTerms.length}
                 </span>
@@ -154,24 +154,24 @@ export function GlossaryView({
               {/* Flip Card Container */}
               <div
                 onClick={() => setIsFlipped(!isFlipped)}
-                className="bg-white dark:bg-[#162032] border-2 border-[#0F2042] dark:border-[#38BDF8] rounded-2xl p-8 min-h-[320px] flex flex-col justify-between shadow-sm cursor-pointer hover:border-[#1E3A8A] dark:hover:border-[#60A5FA] transition-all select-none"
+                className="bg-white dark:bg-neutral-900 border-2 border-[#0F2042] dark:border-[#38BDF8] rounded-2xl p-8 min-h-[320px] flex flex-col justify-between shadow-sm cursor-pointer hover:border-[#1E3A8A] dark:hover:border-[#60A5FA] transition-all select-none"
               >
                 <div>
-                  <div className="flex items-center justify-between text-xs text-[#78716C] dark:text-[#94A3B8] mb-4">
+                  <div className="flex items-center justify-between text-xs text-[#78716C] dark:text-neutral-400 mb-4">
                     <span className="font-mono text-[#0F2042] dark:text-[#38BDF8] uppercase font-bold">
                       {currentFlashcard.syllabusRef}
                     </span>
-                    <span className="text-[11px] bg-[#FAF9F6] dark:bg-[#0F172A] px-2 py-0.5 rounded border border-[#E7E5E4] dark:border-[#334155] text-[#57534E] dark:text-[#CBD5E1]">
+                    <span className="text-[11px] bg-[#FAF9F6] dark:bg-black px-2 py-0.5 rounded border border-[#E7E5E4] dark:border-neutral-700 text-[#57534E] dark:text-neutral-300">
                       {isFlipped ? "Definition Side" : "Term Side · Click to Flip"}
                     </span>
                   </div>
 
                   {!isFlipped ? (
                     <div className="my-8 text-center">
-                      <h2 className="font-academic-serif text-3xl sm:text-4xl font-bold text-[#0F2042] dark:text-[#F1F5F9] mb-3">
+                      <h2 className="font-academic-serif text-3xl sm:text-4xl font-bold text-[#0F2042] dark:text-white mb-3">
                         {currentFlashcard.term}
                       </h2>
-                      <span className="text-xs text-[#78716C] dark:text-[#94A3B8]">
+                      <span className="text-xs text-[#78716C] dark:text-neutral-400">
                         {currentFlashcard.unit}
                       </span>
                     </div>
@@ -180,17 +180,17 @@ export function GlossaryView({
                       <h3 className="font-academic-serif text-xl font-bold text-[#0F2042] dark:text-[#38BDF8]">
                         {currentFlashcard.term}
                       </h3>
-                      <p className="text-base text-[#1C1917] dark:text-[#E2E8F0] leading-relaxed">
+                      <p className="text-base text-[#1C1917] dark:text-neutral-200 leading-relaxed">
                         {currentFlashcard.definition}
                       </p>
 
                       {currentFlashcard.formula && (
-                        <div className="p-3 bg-[#F8FAFC] dark:bg-[#0F172A] border border-[#CBD5E1] dark:border-[#334155] rounded-lg text-xs font-mono text-[#0F172A] dark:text-[#38BDF8]">
+                        <div className="p-3 bg-[#F8FAFC] dark:bg-black border border-[#CBD5E1] dark:border-neutral-700 rounded-lg text-xs font-mono text-[#0F172A] dark:text-[#38BDF8]">
                           <strong>Formula:</strong> {currentFlashcard.formula}
                         </div>
                       )}
 
-                      <div className="p-3 bg-[#FAF9F6] dark:bg-[#0F172A] rounded-lg border border-[#E7E5E4] dark:border-[#1E293B] text-xs text-[#57534E] dark:text-[#94A3B8]">
+                      <div className="p-3 bg-[#FAF9F6] dark:bg-black rounded-lg border border-[#E7E5E4] dark:border-neutral-800 text-xs text-[#57534E] dark:text-neutral-400">
                         <strong className="text-[#8B1E1E] dark:text-[#F87171] block mb-0.5">Cambridge Exam Tip:</strong>
                         {currentFlashcard.examAdvice}
                       </div>
@@ -198,7 +198,7 @@ export function GlossaryView({
                   )}
                 </div>
 
-                <div className="pt-4 border-t border-[#E7E5E4] dark:border-[#1E293B] flex items-center justify-between text-xs text-[#78716C] dark:text-[#94A3B8]">
+                <div className="pt-4 border-t border-[#E7E5E4] dark:border-neutral-800 flex items-center justify-between text-xs text-[#78716C] dark:text-neutral-400">
                   <span>Click card to reveal definition</span>
                   <button
                     onClick={(e) => {
@@ -208,7 +208,7 @@ export function GlossaryView({
                     className={`px-3 py-1 rounded text-xs font-semibold ${
                       masteredIds.includes(currentFlashcard.id)
                         ? "bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300"
-                        : "bg-[#F5F5F4] dark:bg-[#1E293B] text-[#44403C] dark:text-[#E2E8F0] hover:bg-[#E7E5E4] dark:hover:bg-[#334155]"
+                        : "bg-[#F5F5F4] dark:bg-neutral-900 text-[#44403C] dark:text-neutral-200 hover:bg-[#E7E5E4] dark:hover:bg-[#334155]"
                     }`}
                   >
                     {masteredIds.includes(currentFlashcard.id) ? "✓ Mastered" : "+ Mark as Mastered"}
@@ -224,13 +224,13 @@ export function GlossaryView({
                     setFlashcardIndex((prev) => Math.max(0, prev - 1));
                     setIsFlipped(false);
                   }}
-                  className="flex-1 py-2.5 px-4 bg-white dark:bg-[#162032] border border-[#D6D3D1] dark:border-[#334155] hover:bg-[#F5F5F4] dark:hover:bg-[#1E293B] text-xs font-semibold rounded-lg disabled:opacity-30 transition-colors text-[#1C1917] dark:text-[#E2E8F0]"
+                  className="flex-1 py-2.5 px-4 bg-white dark:bg-neutral-900 border border-[#D6D3D1] dark:border-neutral-700 hover:bg-[#F5F5F4] dark:hover:bg-neutral-800 text-xs font-semibold rounded-lg disabled:opacity-30 transition-colors text-[#1C1917] dark:text-neutral-200"
                 >
                   ← Previous Card
                 </button>
                 <button
                   onClick={() => setIsFlipped(!isFlipped)}
-                  className="py-2.5 px-6 bg-[#FAF9F6] dark:bg-[#0F172A] border border-[#D6D3D1] dark:border-[#334155] hover:bg-[#F5F5F4] dark:hover:bg-[#1E293B] text-xs font-semibold rounded-lg transition-colors text-[#1C1917] dark:text-[#E2E8F0]"
+                  className="py-2.5 px-6 bg-[#FAF9F6] dark:bg-black border border-[#D6D3D1] dark:border-neutral-700 hover:bg-[#F5F5F4] dark:hover:bg-neutral-800 text-xs font-semibold rounded-lg transition-colors text-[#1C1917] dark:text-neutral-200"
                 >
                   Flip
                 </button>
@@ -249,7 +249,7 @@ export function GlossaryView({
               </div>
             </div>
           ) : (
-            <div className="text-center py-12 text-[#78716C] dark:text-[#94A3B8]">
+            <div className="text-center py-12 text-[#78716C] dark:text-neutral-400">
               No terms match the selected criteria.
             </div>
           )}
@@ -262,11 +262,11 @@ export function GlossaryView({
             return (
               <div
                 key={term.id}
-                className="bg-white dark:bg-[#162032] border border-[#E7E5E4] dark:border-[#1E293B] rounded-xl p-6 shadow-sm flex flex-col justify-between hover:border-[#0F2042] dark:hover:border-[#38BDF8] transition-colors"
+                className="bg-white dark:bg-neutral-900 border border-[#E7E5E4] dark:border-neutral-800 rounded-xl p-6 shadow-sm flex flex-col justify-between hover:border-[#0F2042] dark:hover:border-[#38BDF8] transition-colors"
               >
                 <div>
                   <div className="flex items-start justify-between gap-2 mb-2">
-                    <span className="text-[11px] font-mono text-[#78716C] dark:text-[#94A3B8] uppercase">
+                    <span className="text-[11px] font-mono text-[#78716C] dark:text-neutral-400 uppercase">
                       {term.syllabusRef}
                     </span>
                     <button
@@ -274,34 +274,34 @@ export function GlossaryView({
                       className={`text-xs px-2.5 py-0.5 rounded font-mono transition-colors ${
                         isMastered
                           ? "bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 font-semibold border border-emerald-200 dark:border-emerald-800"
-                          : "text-[#78716C] dark:text-[#94A3B8] hover:text-[#1C1917] dark:hover:text-white bg-[#F5F5F4] dark:bg-[#1E293B]"
+                          : "text-[#78716C] dark:text-neutral-400 hover:text-[#1C1917] dark:hover:text-white bg-[#F5F5F4] dark:bg-neutral-900"
                       }`}
                     >
                       {isMastered ? "✓ Mastered" : "Learn"}
                     </button>
                   </div>
 
-                  <h3 className="font-academic-serif text-xl font-bold text-[#0F2042] dark:text-[#F1F5F9] mb-2.5">
+                  <h3 className="font-academic-serif text-xl font-bold text-[#0F2042] dark:text-white mb-2.5">
                     {term.term}
                   </h3>
 
-                  <p className="text-sm text-[#1C1917] dark:text-[#E2E8F0] leading-relaxed mb-4">
+                  <p className="text-sm text-[#1C1917] dark:text-neutral-200 leading-relaxed mb-4">
                     {term.definition}
                   </p>
 
                   {term.formula && (
-                    <div className="mb-4 p-2.5 bg-[#F8FAFC] dark:bg-[#0F172A] border border-[#CBD5E1] dark:border-[#334155] rounded-md text-xs font-mono text-[#0F172A] dark:text-[#38BDF8]">
+                    <div className="mb-4 p-2.5 bg-[#F8FAFC] dark:bg-black border border-[#CBD5E1] dark:border-neutral-700 rounded-md text-xs font-mono text-[#0F172A] dark:text-[#38BDF8]">
                       <strong>Formula:</strong> {term.formula}
                     </div>
                   )}
 
-                  <div className="p-3 bg-[#FAF9F6] dark:bg-[#0F172A] border border-[#E7E5E4] dark:border-[#1E293B] rounded-lg text-xs text-[#57534E] dark:text-[#94A3B8] space-y-1 mb-2">
+                  <div className="p-3 bg-[#FAF9F6] dark:bg-black border border-[#E7E5E4] dark:border-neutral-800 rounded-lg text-xs text-[#57534E] dark:text-neutral-400 space-y-1 mb-2">
                     <div className="text-[11px]">
                       <span className="font-semibold text-[#8B1E1E] dark:text-[#F87171]">Exam Guidance: </span>
                       <span>{term.examAdvice}</span>
                     </div>
                     {term.exampleContext && (
-                      <div className="text-[11px] text-[#78716C] dark:text-[#94A3B8]">
+                      <div className="text-[11px] text-[#78716C] dark:text-neutral-400">
                         <span className="font-semibold">Context Example: </span>
                         <span>{term.exampleContext}</span>
                       </div>
@@ -309,7 +309,7 @@ export function GlossaryView({
                   </div>
                 </div>
 
-                <div className="pt-3 border-t border-[#E7E5E4] dark:border-[#1E293B] flex items-center justify-between text-[11px] text-[#78716C] dark:text-[#94A3B8]">
+                <div className="pt-3 border-t border-[#E7E5E4] dark:border-neutral-800 flex items-center justify-between text-[11px] text-[#78716C] dark:text-neutral-400">
                   <span>{term.unit}</span>
                   <a
                     href={QUIZLET_FOLDER_URL}

@@ -423,10 +423,10 @@ export function PracticeStudio({
               CIE Cambridge 0264 / 0450 Practice Platform
             </span>
           </div>
-          <h1 className="font-academic-serif text-2xl sm:text-3xl font-bold text-[#0F2042] dark:text-[#F1F5F9]">
+          <h1 className="font-academic-serif text-2xl sm:text-3xl font-bold text-[#0F2042] dark:text-white">
             Paper 1 Examination Studio
           </h1>
-          <p className="text-xs sm:text-sm text-[#57534E] dark:text-[#94A3B8]">
+          <p className="text-xs sm:text-sm text-[#57534E] dark:text-neutral-400">
             Full Section 1 & 2 Database · Visible Case Studies · 2, 4, 6, 8 Mark Prompts · Rule-Based Application & Qwen 0.5B Interpretation
           </p>
         </div>
@@ -435,10 +435,10 @@ export function PracticeStudio({
         <div className="flex flex-wrap items-center gap-2.5">
           <button
             onClick={() => setShowFocusTimer(!showFocusTimer)}
-            className={`px-3 py-1.5 rounded-lg border text-xs font-semibold transition-all flex items-center gap-1.5 ${
+            className={`px-3 py-1.5 rounded-lg border text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer ${
               showFocusTimer
-                ? "bg-[#0F2042] dark:bg-[#38BDF8] text-white dark:text-[#0F172A] border-[#0F2042] dark:border-[#38BDF8] shadow-xs"
-                : "bg-white dark:bg-[#162032] text-[#1C1917] dark:text-[#E2E8F0] border-[#D6D3D1] dark:border-[#334155] hover:bg-[#F5F5F4]"
+                ? "bg-[#0F2042] dark:bg-white text-white dark:text-black border-[#0F2042] dark:border-white shadow-xs"
+                : "bg-white dark:bg-black text-[#1C1917] dark:text-white border-[#D6D3D1] dark:border-neutral-700 hover:bg-[#F5F5F4] dark:hover:bg-neutral-800"
             }`}
           >
             <span>⏱ Countdown Timer</span>
@@ -446,13 +446,13 @@ export function PracticeStudio({
           </button>
 
           {/* AI Engine Switcher */}
-          <div className="flex items-center gap-1.5 bg-[#F5F5F4] dark:bg-[#1E293B] p-1 rounded-lg border border-[#E7E5E4] dark:border-[#334155] text-xs">
+          <div className="flex items-center gap-1.5 bg-[#F5F5F4] dark:bg-neutral-900 p-1 rounded-lg border border-[#E7E5E4] dark:border-neutral-700 text-xs">
             <button
               onClick={() => setAiEngineType("instant")}
-              className={`px-3 py-1.5 font-medium rounded-md transition-colors whitespace-nowrap ${
+              className={`px-3 py-1.5 font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
                 aiEngineType === "instant"
-                  ? "bg-white dark:bg-[#0F172A] text-[#0F2042] dark:text-[#38BDF8] shadow-xs font-semibold"
-                  : "text-[#57534E] dark:text-[#94A3B8] hover:text-[#1C1917] dark:hover:text-white"
+                  ? "bg-white dark:bg-black text-[#0F2042] dark:text-white shadow-xs font-semibold"
+                  : "text-[#57534E] dark:text-neutral-400 hover:text-[#1C1917] dark:hover:text-white"
               }`}
             >
               Instant Examiner
@@ -465,10 +465,10 @@ export function PracticeStudio({
                   setAiEngineType("webllm");
                 }
               }}
-              className={`px-3 py-1.5 font-medium rounded-md transition-colors whitespace-nowrap flex items-center gap-1.5 ${
+              className={`px-3 py-1.5 font-medium rounded-md transition-colors whitespace-nowrap flex items-center gap-1.5 cursor-pointer ${
                 aiEngineType === "webllm"
-                  ? "bg-white dark:bg-[#0F172A] text-[#0F2042] dark:text-[#38BDF8] shadow-xs font-semibold"
-                  : "text-[#57534E] dark:text-[#94A3B8] hover:text-[#1C1917] dark:hover:text-white"
+                  ? "bg-white dark:bg-black text-[#0F2042] dark:text-white shadow-xs font-semibold"
+                  : "text-[#57534E] dark:text-neutral-400 hover:text-[#1C1917] dark:hover:text-white"
               }`}
             >
               <span>Local Qwen 0.5B</span>
@@ -488,14 +488,14 @@ export function PracticeStudio({
       )}
 
       {/* Paper & Mode Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 p-1.5 bg-[#F5F5F4] dark:bg-[#1E293B] rounded-xl border border-[#E7E5E4] dark:border-[#334155] mb-6 text-xs font-medium">
+      <div className="flex flex-wrap items-center justify-between gap-3 p-1.5 bg-[#F5F5F4] dark:bg-neutral-900 rounded-xl border border-[#E7E5E4] dark:border-neutral-800 mb-6 text-xs font-medium">
         <div className="flex flex-wrap items-center gap-2">
           <button
             onClick={() => setPracticeMode("paper1_database")}
-            className={`px-4 py-2.5 rounded-lg transition-all flex items-center gap-2 ${
+            className={`px-4 py-2.5 rounded-lg transition-all flex items-center gap-2 cursor-pointer ${
               practiceMode === "paper1_database"
-                ? "bg-[#0F2042] dark:bg-[#38BDF8] text-white dark:text-[#0C1322] font-bold shadow-xs"
-                : "text-[#57534E] dark:text-[#94A3B8] hover:text-[#1C1917] dark:hover:text-white"
+                ? "bg-[#0F2042] dark:bg-white text-white dark:text-black font-bold shadow-xs"
+                : "text-[#57534E] dark:text-neutral-400 hover:text-[#1C1917] dark:hover:text-white"
             }`}
           >
             <span>🔍 Topical Questions (Database Sections 1 & 2)</span>
@@ -506,10 +506,10 @@ export function PracticeStudio({
 
           <button
             onClick={() => setPracticeMode("verified_archive")}
-            className={`px-4 py-2.5 rounded-lg transition-all flex items-center gap-2 ${
+            className={`px-4 py-2.5 rounded-lg transition-all flex items-center gap-2 cursor-pointer ${
               practiceMode === "verified_archive"
-                ? "bg-[#0F2042] dark:bg-[#38BDF8] text-white dark:text-[#0C1322] font-bold shadow-xs"
-                : "text-[#57534E] dark:text-[#94A3B8] hover:text-[#1C1917] dark:hover:text-white"
+                ? "bg-[#0F2042] dark:bg-white text-white dark:text-black font-bold shadow-xs"
+                : "text-[#57534E] dark:text-neutral-400 hover:text-[#1C1917] dark:hover:text-white"
             }`}
           >
             <span>🏛 Official Past Papers (Separate Archive)</span>
@@ -520,14 +520,14 @@ export function PracticeStudio({
 
           <button
             onClick={() => setPracticeMode("paper2_case_study")}
-            className={`px-4 py-2.5 rounded-lg transition-all flex items-center gap-2 ${
+            className={`px-4 py-2.5 rounded-lg transition-all flex items-center gap-2 cursor-pointer ${
               practiceMode === "paper2_case_study"
-                ? "bg-[#0F2042] dark:bg-[#38BDF8] text-white dark:text-[#0C1322] font-bold shadow-xs"
-                : "text-[#57534E] dark:text-[#94A3B8] hover:text-[#1C1917] dark:hover:text-white"
+                ? "bg-[#0F2042] dark:bg-white text-white dark:text-black font-bold shadow-xs"
+                : "text-[#57534E] dark:text-neutral-400 hover:text-[#1C1917] dark:hover:text-white"
             }`}
           >
             <span>📋 Paper 2 Specimen Insert</span>
-            <span className="px-1.5 py-0.5 rounded text-[10px] bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
+            <span className="px-1.5 py-0.5 rounded text-[10px] bg-slate-200 dark:bg-neutral-800 text-slate-700 dark:text-neutral-300">
               Tasty Treats (TT)
             </span>
           </button>
@@ -558,109 +558,76 @@ export function PracticeStudio({
       {/* ======================================================== */}
       {practiceMode === "paper1_database" && (
         <div className="space-y-6">
-          {/* Unit & Section Switcher with Database Notice */}
-          {/* Interactive Navigation & Dropdown Controls */}
-          <div className="bg-white dark:bg-[#162032] border-2 border-slate-300 dark:border-slate-700 rounded-2xl p-5 shadow-sm space-y-4">
-            {/* Row 1: Unit Badges & Database Status */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#E7E5E4] dark:border-[#1E293B]">
-              <div className="flex items-center gap-2">
-                <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
-                <span className="text-xs font-mono font-bold uppercase tracking-wider text-emerald-800 dark:text-emerald-400">
-                  Paper 1 Authentic Database Active (40 Verified CIE Case Scenarios)
-                </span>
-              </div>
-
+          {/* Scenario Navigator: Concise Question X of 20 with Section Toggles */}
+          <div className="bg-white dark:bg-neutral-900 border border-[#E7E5E4] dark:border-neutral-800 rounded-xl p-4 sm:p-5 shadow-xs">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              {/* Unit Toggles */}
               <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={() => handleSelectUnit(1)}
                   className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                     selectedUnit === 1
-                      ? "bg-[#0F2042] dark:bg-[#38BDF8] text-white dark:text-[#0C1322] shadow-xs"
-                      : "bg-[#FAF9F6] dark:bg-[#0C1322] text-[#57534E] dark:text-[#94A3B8] border border-[#E7E5E4] dark:border-[#334155] hover:bg-[#F5F5F4]"
+                      ? "bg-[#0F2042] dark:bg-white text-white dark:text-black shadow-xs"
+                      : "bg-[#FAF9F6] dark:bg-black text-[#57534E] dark:text-neutral-400 border border-[#E7E5E4] dark:border-neutral-800 hover:bg-[#F5F5F4] dark:hover:bg-neutral-800"
                   }`}
                 >
-                  Unit 1: Business Activity (Sets 1–20)
+                  Section 1: Business Activity (1–20)
                 </button>
                 <button
                   type="button"
                   onClick={() => handleSelectUnit(2)}
                   className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                     selectedUnit === 2
-                      ? "bg-[#0F2042] dark:bg-[#38BDF8] text-white dark:text-[#0C1322] shadow-xs"
-                      : "bg-[#FAF9F6] dark:bg-[#0C1322] text-[#57534E] dark:text-[#94A3B8] border border-[#E7E5E4] dark:border-[#334155] hover:bg-[#F5F5F4]"
+                      ? "bg-[#0F2042] dark:bg-white text-white dark:text-black shadow-xs"
+                      : "bg-[#FAF9F6] dark:bg-black text-[#57534E] dark:text-neutral-400 border border-[#E7E5E4] dark:border-neutral-800 hover:bg-[#F5F5F4] dark:hover:bg-neutral-800"
                   }`}
                 >
-                  Unit 2: People in Business (Sets 21–40)
+                  Section 2: People in Business (21–40)
                 </button>
               </div>
-            </div>
 
-            {/* Row 2: DROPDOWN 1 - Select Case Study Scenario */}
-            <div className="space-y-1.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <label className="text-xs font-mono font-bold uppercase tracking-wider text-[#0F2042] dark:text-[#38BDF8] flex items-center gap-1.5">
-                  <span>📖</span>
-                  <span>Case Study Scenario Dropdown ({PAPER1_DATABASE.length} Authentic Sets):</span>
-                </label>
-                <span className="text-xs font-mono text-[#78716C] dark:text-[#94A3B8]">
-                  Set {PAPER1_DATABASE.findIndex((s) => s.scenario_id === activeScenarioId) + 1} of {PAPER1_DATABASE.length}
-                </span>
-              </div>
+              {/* Question Count & Prev / Next / Regenerate */}
+              <div className="flex flex-wrap items-center gap-3">
+                <div className="text-xs font-mono font-bold text-[#0F2042] dark:text-white">
+                  <span>
+                    Question{" "}
+                    {selectedUnit === 1
+                      ? (PAPER1_DATABASE.findIndex((s) => s.scenario_id === activeScenarioId) % 20) + 1
+                      : ((PAPER1_DATABASE.findIndex((s) => s.scenario_id === activeScenarioId) >= 20
+                          ? PAPER1_DATABASE.findIndex((s) => s.scenario_id === activeScenarioId) - 20
+                          : PAPER1_DATABASE.findIndex((s) => s.scenario_id === activeScenarioId)) % 20) + 1}{" "}
+                    of 20
+                  </span>
+                  <span className="text-[11px] font-normal text-[#78716C] dark:text-neutral-400 ml-1.5">
+                    ({activePaper1Scenario.scenario_id})
+                  </span>
+                </div>
 
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
-                <select
-                  value={activeScenarioId}
-                  onChange={(e) => handleSelectScenarioId(e.target.value)}
-                  className="flex-1 px-3.5 py-2.5 text-xs sm:text-sm font-semibold rounded-xl border-2 border-slate-300 dark:border-slate-700 bg-[#FAF9F6] dark:bg-[#0C1322] text-[#0F2042] dark:text-[#F1F5F9] focus:border-[#0F2042] dark:focus:border-[#38BDF8] shadow-xs cursor-pointer"
-                >
-                  <optgroup label="Unit 1: Understanding Business Activity (Sets 1–20)">
-                    {PAPER1_DATABASE.filter((s) => s.unit.includes("Unit 1")).map((s, idx) => {
-                      const firstSentence = s.scenario_stem.split(/[.\n]/)[0].slice(0, 52);
-                      return (
-                        <option key={s.scenario_id} value={s.scenario_id}>
-                          {s.scenario_id} [Set {idx + 1}]: {firstSentence}... ({s.scenario_stem.split(/\s+/).length} words)
-                        </option>
-                      );
-                    })}
-                  </optgroup>
-                  <optgroup label="Unit 2: People in Business (Sets 21–40)">
-                    {PAPER1_DATABASE.filter((s) => s.unit.includes("Unit 2")).map((s, idx) => {
-                      const firstSentence = s.scenario_stem.split(/[.\n]/)[0].slice(0, 52);
-                      return (
-                        <option key={s.scenario_id} value={s.scenario_id}>
-                          {s.scenario_id} [Set {idx + 21}]: {firstSentence}... ({s.scenario_stem.split(/\s+/).length} words)
-                        </option>
-                      );
-                    })}
-                  </optgroup>
-                </select>
-
-                {/* Nav & Regenerate Controls */}
-                <div className="flex items-center gap-1.5 shrink-0">
+                <div className="flex items-center gap-1.5">
                   <button
                     type="button"
                     onClick={handlePrevScenario}
-                    className="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-semibold hover:bg-[#F5F5F4] dark:hover:bg-[#1E293B] cursor-pointer"
-                    title="Previous scenario in database"
+                    className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-neutral-700 bg-white dark:bg-black text-xs font-semibold hover:bg-[#F5F5F4] dark:hover:bg-neutral-800 text-[#1C1917] dark:text-white cursor-pointer"
+                    title="Previous question"
                   >
                     ← Prev
                   </button>
                   <button
                     type="button"
                     onClick={handleNextScenario}
-                    className="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-semibold hover:bg-[#F5F5F4] dark:hover:bg-[#1E293B] cursor-pointer"
-                    title="Next scenario in database"
+                    className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-neutral-700 bg-white dark:bg-black text-xs font-semibold hover:bg-[#F5F5F4] dark:hover:bg-neutral-800 text-[#1C1917] dark:text-white cursor-pointer"
+                    title="Next question"
                   >
                     Next →
                   </button>
                   <button
                     type="button"
                     onClick={handleRegenerateScenario}
-                    className="px-4 py-2 bg-[#0F2042] dark:bg-[#38BDF8] text-white dark:text-[#0C1322] rounded-xl text-xs font-bold hover:opacity-90 transition-opacity flex items-center gap-1.5 shadow-sm cursor-pointer whitespace-nowrap"
-                    title="Changes the case study too for that set of 2, 4, 6, and 8 marks following the database"
+                    className="px-3 py-1.5 bg-[#0F2042] dark:bg-white text-white dark:text-black rounded-lg text-xs font-bold hover:opacity-90 transition-opacity flex items-center gap-1 shadow-xs cursor-pointer whitespace-nowrap"
+                    title="Changes the case study too for that set of 2, 4, 6, and 8 marks"
                   >
-                    <span>Regenerate Scenario ⟳</span>
+                    <span>Regenerate ⟳</span>
                   </button>
                 </div>
               </div>
@@ -668,88 +635,90 @@ export function PracticeStudio({
           </div>
 
           {/* ======================================================== */}
-          {/* TWO-COLUMN LAYOUT: VISIBLE CASE STUDY ON LEFT, QUESTION ON RIGHT */}
+          {/* TWO-COLUMN LAYOUT: CASE STUDY ON LEFT, QUESTIONS ON RIGHT */}
           {/* ======================================================== */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             {/* LEFT COLUMN: FULL VISIBLE CASE STUDY CONTEXT */}
-            <div className="lg:col-span-5 lg:sticky lg:top-20 self-start space-y-4">
-              <div className="bg-white dark:bg-[#162032] border-2 border-slate-300 dark:border-slate-700 rounded-2xl p-5 sm:p-6 shadow-xs space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#E7E5E4] dark:border-[#1E293B]">
+            <div className="lg:col-span-5 lg:sticky lg:top-16 self-start space-y-4">
+              <div className="bg-white dark:bg-neutral-900 border border-slate-300 dark:border-neutral-800 rounded-xl p-5 shadow-xs space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-[#E7E5E4] dark:border-neutral-800">
                   <div className="flex items-center gap-2">
-                    <span className="px-2.5 py-1 rounded bg-[#0F2042] text-white dark:bg-[#38BDF8] dark:text-[#0C1322] font-mono font-bold text-xs">
+                    <span className="px-2.5 py-0.5 rounded bg-[#0F2042] text-white dark:bg-white dark:text-black font-mono font-bold text-xs">
                       {activePaper1Scenario.scenario_id}
                     </span>
-                    <span className="text-xs font-mono font-bold text-[#57534E] dark:text-[#94A3B8]">
+                    <span className="text-xs font-mono font-bold text-[#57534E] dark:text-neutral-400">
                       {activePaper1Scenario.unit.split(":")[0]}
                     </span>
                   </div>
-                  <span className="px-2.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 font-mono text-[11px] font-bold">
-                    {activePaper1Scenario.scenario_stem.split(/\s+/).length} Words (Full Context)
+                  <span className="px-2 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 font-mono text-[11px] font-bold">
+                    {activePaper1Scenario.scenario_stem.split(/\s+/).length} Words (Case Study)
                   </span>
                 </div>
 
                 <div>
-                  <span className="text-[10px] font-mono uppercase tracking-wider text-slate-500 dark:text-slate-400 block mb-2 font-bold">
+                  <span className="text-[10px] font-mono uppercase tracking-wider text-slate-500 dark:text-neutral-400 block mb-2 font-bold">
                     Authentic Cambridge Scenario Narrative:
                   </span>
                   {/* Full Case Study Stem Paragraphs */}
-                  <div className="text-sm sm:text-base leading-relaxed text-[#1C1917] dark:text-[#E2E8F0] font-academic-serif whitespace-pre-line bg-[#FAF9F6] dark:bg-[#0C1322] p-5 rounded-xl border border-slate-200 dark:border-slate-800/80 shadow-inner">
+                  <div className="text-sm sm:text-base leading-relaxed text-[#1C1917] dark:text-neutral-100 font-academic-serif whitespace-pre-line bg-[#FAF9F6] dark:bg-black p-4 sm:p-5 rounded-lg border border-slate-200 dark:border-neutral-800 shadow-inner">
                     {activePaper1Scenario.scenario_stem}
-                  </div>
-                </div>
-
-                {/* All 4 Questions visibly listed in the Case Study card so students can see all questions */}
-                <div className="pt-3 border-t border-slate-200 dark:border-slate-800">
-                  <div className="flex items-center justify-between gap-2 mb-2">
-                    <span className="text-xs font-mono font-bold uppercase tracking-wider text-[#0F2042] dark:text-[#38BDF8]">
-                      All 4 Questions for this Case Study:
-                    </span>
-                    <span className="text-[10px] text-slate-500 font-medium">Click to answer</span>
-                  </div>
-                  <div className="space-y-2">
-                    {activePaper1Scenario.questions.map((q) => {
-                      const isCurrent = activePart === q.part;
-                      return (
-                        <div
-                          key={q.part}
-                          onClick={() => handleSelectPart(q.part)}
-                          className={`p-2.5 rounded-xl border text-xs cursor-pointer transition-all ${
-                            isCurrent
-                              ? "bg-[#0F2042]/5 dark:bg-[#38BDF8]/10 border-[#0F2042] dark:border-[#38BDF8] ring-1 ring-[#0F2042] dark:ring-[#38BDF8]"
-                              : "bg-[#FAF9F6] dark:bg-[#0C1322] border-slate-200 dark:border-slate-800 hover:border-slate-400"
-                          }`}
-                        >
-                          <div className="flex items-center justify-between gap-1 mb-1">
-                            <span className="font-mono font-bold text-[#0F2042] dark:text-[#38BDF8]">
-                              Part ({q.part.toUpperCase()}) — {q.mark_value} Marks
-                            </span>
-                            {isCurrent && (
-                              <span className="px-1.5 py-0.5 rounded text-[9px] font-mono font-bold bg-emerald-600 text-white">
-                                CURRENT QUESTION
-                              </span>
-                            )}
-                          </div>
-                          <p className="font-academic-serif text-[#1C1917] dark:text-[#E2E8F0] leading-snug">
-                            {q.question_text}
-                          </p>
-                        </div>
-                      );
-                    })}
                   </div>
                 </div>
               </div>
             </div>
 
-            {/* RIGHT COLUMN: ACTIVE QUESTION ANSWERING CARD */}
-            <div className="lg:col-span-7 space-y-6">
-              <div className="bg-white dark:bg-[#162032] border border-[#E7E5E4] dark:border-[#1E293B] rounded-2xl p-6 lg:p-8 shadow-xs space-y-5">
+            {/* RIGHT COLUMN: 4 QUESTIONS ON TOP, THEN ACTIVE QUESTION ANSWERING CARD */}
+            <div className="lg:col-span-7 space-y-4">
+              {/* All 4 Questions for this Case Study */}
+              <div className="bg-white dark:bg-neutral-900 border border-[#E7E5E4] dark:border-neutral-800 rounded-xl p-4 shadow-xs">
+                <div className="flex items-center justify-between gap-2 mb-2 pb-2 border-b border-[#E7E5E4] dark:border-neutral-800">
+                  <span className="text-xs font-mono font-bold uppercase tracking-wider text-[#0F2042] dark:text-white">
+                    All 4 Questions for this Case Study:
+                  </span>
+                  <span className="text-[11px] text-[#78716C] dark:text-neutral-400 font-medium">
+                    Click to answer
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {activePaper1Scenario.questions.map((q) => {
+                    const isCurrent = activePart === q.part;
+                    return (
+                      <button
+                        key={q.part}
+                        type="button"
+                        onClick={() => handleSelectPart(q.part)}
+                        className={`p-3 rounded-lg border text-left cursor-pointer transition-all ${
+                          isCurrent
+                            ? "bg-[#0F2042]/5 dark:bg-neutral-800 border-[#0F2042] dark:border-white ring-1 ring-[#0F2042] dark:ring-white"
+                            : "bg-[#FAF9F6] dark:bg-black border-slate-200 dark:border-neutral-800 hover:border-slate-400 dark:hover:border-neutral-600"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-1 mb-1">
+                          <span className="font-mono font-bold text-xs text-[#0F2042] dark:text-white">
+                            Part ({q.part.toUpperCase()}) — {q.mark_value} Marks
+                          </span>
+                          {isCurrent && (
+                            <span className="px-1.5 py-0.2 rounded text-[9px] font-mono font-bold bg-emerald-600 text-white">
+                              CURRENT QUESTION
+                            </span>
+                          )}
+                        </div>
+                        <p className="font-academic-serif text-xs text-[#1C1917] dark:text-neutral-200 line-clamp-2 leading-snug">
+                          {q.question_text}
+                        </p>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+              <div className="bg-white dark:bg-neutral-900 border border-[#E7E5E4] dark:border-neutral-800 rounded-xl p-5 sm:p-6 shadow-xs space-y-4">
                 {/* Header info */}
-                <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[#E7E5E4] dark:border-[#1E293B]">
+                <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#E7E5E4] dark:border-neutral-800">
                   <div className="flex items-center gap-2">
-                    <span className="px-2.5 py-1 rounded bg-[#0F2042]/10 dark:bg-[#38BDF8]/10 text-[#0F2042] dark:text-[#38BDF8] text-xs font-bold font-mono">
+                    <span className="px-2.5 py-0.5 rounded bg-[#0F2042]/10 dark:bg-white/10 text-[#0F2042] dark:text-white text-xs font-bold font-mono">
                       Part ({activePaper1Question.part.toUpperCase()})
                     </span>
-                    <span className="px-3 py-1 rounded bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-900 text-xs font-bold font-mono">
+                    <span className="px-2.5 py-0.5 rounded bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-900 text-xs font-bold font-mono">
                       {activePaper1Question.mark_value} Marks Total
                     </span>
                   </div>
@@ -758,10 +727,10 @@ export function PracticeStudio({
                     <button
                       type="button"
                       onClick={() => onToggleBookmark(currentActiveId)}
-                      className={`text-xs px-2.5 py-1 rounded border transition-colors ${
+                      className={`text-xs px-2.5 py-1 rounded border transition-colors cursor-pointer ${
                         isBookmarked
                           ? "bg-amber-50 dark:bg-amber-950 text-amber-600 border-amber-300"
-                          : "border-[#E7E5E4] dark:border-[#334155] text-[#78716C]"
+                          : "border-[#E7E5E4] dark:border-neutral-700 text-[#78716C] dark:text-neutral-400"
                       }`}
                     >
                       {isBookmarked ? "★ Bookmarked" : "☆ Bookmark"}
@@ -769,74 +738,74 @@ export function PracticeStudio({
                   </div>
                 </div>
 
-            {/* Question Text */}
-            <h2 className="font-academic-serif text-lg sm:text-xl font-bold text-[#1C1917] dark:text-[#F1F5F9] leading-relaxed">
-              {activePaper1Question.question_text}
-            </h2>
+                {/* Question Text */}
+                <h2 className="font-academic-serif text-lg sm:text-xl font-bold text-[#1C1917] dark:text-white leading-relaxed">
+                  {activePaper1Question.question_text}
+                </h2>
 
-            {/* Answer Editor Area */}
-            <div className="space-y-2">
-              <div className="flex items-center justify-between text-xs text-[#78716C] dark:text-[#94A3B8]">
-                <span>Student Response:</span>
-                <div className="flex items-center gap-4 font-mono">
-                  <span>Words: {wordCount}</span>
-                  <span>Time: {formatTime(timerSeconds)}</span>
-                  {!timerRunning ? (
-                    <button
-                      type="button"
-                      onClick={() => setTimerRunning(true)}
-                      className="text-xs font-semibold text-blue-600 dark:text-blue-400"
-                    >
-                      ▶ Start Timer
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => setTimerRunning(false)}
-                      className="text-xs font-semibold text-amber-600 dark:text-amber-400"
-                    >
-                      ⏸ Pause Timer
-                    </button>
-                  )}
+                {/* Answer Editor Area */}
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between text-xs text-[#78716C] dark:text-neutral-400">
+                    <span>Student Response:</span>
+                    <div className="flex items-center gap-4 font-mono">
+                      <span>Words: {wordCount}</span>
+                      <span>Time: {formatTime(timerSeconds)}</span>
+                      {!timerRunning ? (
+                        <button
+                          type="button"
+                          onClick={() => setTimerRunning(true)}
+                          className="text-xs font-semibold text-blue-600 dark:text-sky-400 cursor-pointer"
+                        >
+                          ▶ Start Timer
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setTimerRunning(false)}
+                          className="text-xs font-semibold text-amber-600 dark:text-amber-400 cursor-pointer"
+                        >
+                          ⏸ Pause Timer
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  <textarea
+                    value={studentAnswer}
+                    onChange={(e) => setStudentAnswer(e.target.value)}
+                    placeholder={
+                      activePaper1Question.mark_value === 2
+                        ? "Write the textbook definition here..."
+                        : activePaper1Question.mark_value === 4
+                        ? "State Reason 1 and apply to the case facts [k + app], then state Reason 2 and apply [k + app]..."
+                        : activePaper1Question.mark_value === 6
+                        ? "Explain Benefit 1 with case application and causal analysis ('this leads to... as a result...') [k + app + an], then Benefit 2..."
+                        : "Analyze the advantages with case facts [k + app + an], analyze the disadvantages [k + app + an], then provide a justified overall conclusion weighing the trade-offs [eval]..."
+                    }
+                    rows={activePaper1Question.mark_value >= 6 ? 9 : 5}
+                    className="w-full p-4 bg-[#FAF9F6] dark:bg-black border border-[#E7E5E4] dark:border-neutral-700 rounded-xl text-sm leading-relaxed text-[#1C1917] dark:text-white focus:ring-2 focus:ring-[#0F2042] dark:focus:ring-white focus:outline-none transition-all font-sans"
+                  />
                 </div>
-              </div>
 
-              <textarea
-                value={studentAnswer}
-                onChange={(e) => setStudentAnswer(e.target.value)}
-                placeholder={
-                  activePaper1Question.mark_value === 2
-                    ? "Write the textbook definition here..."
-                    : activePaper1Question.mark_value === 4
-                    ? "State Reason 1 and apply to the case facts [k + app], then state Reason 2 and apply [k + app]..."
-                    : activePaper1Question.mark_value === 6
-                    ? "Explain Benefit 1 with case application and causal analysis ('this leads to... as a result...') [k + app + an], then Benefit 2..."
-                    : "Analyze the advantages with case facts [k + app + an], analyze the disadvantages [k + app + an], then provide a justified overall conclusion weighing the trade-offs [eval]..."
-                }
-                rows={activePaper1Question.mark_value >= 6 ? 9 : 5}
-                className="w-full p-4 bg-[#FAF9F6] dark:bg-[#0C1322] border border-[#E7E5E4] dark:border-[#334155] rounded-xl text-sm leading-relaxed text-[#1C1917] dark:text-[#E2E8F0] focus:ring-2 focus:ring-[#0F2042] dark:focus:ring-[#38BDF8] focus:outline-none transition-all font-sans"
-              />
-            </div>
+                {/* Bottom Actions Bar */}
+                <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pt-3.5 border-t border-[#E7E5E4] dark:border-neutral-800">
+                  <button
+                    type="button"
+                    onClick={() => setShowMarkScheme(!showMarkScheme)}
+                    className="px-3.5 py-1.5 text-xs font-semibold rounded-lg border border-[#E7E5E4] dark:border-neutral-700 text-[#57534E] dark:text-neutral-300 hover:bg-[#FAF9F6] dark:hover:bg-neutral-800 transition-colors cursor-pointer"
+                  >
+                    {showMarkScheme ? "Hide Mark Scheme Tips" : "Preview Cambridge Mark Scheme & Model Answer"}
+                  </button>
 
-            {/* Bottom Actions Bar */}
-            <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pt-4 border-t border-[#E7E5E4] dark:border-[#1E293B]">
-              <button
-                type="button"
-                onClick={() => setShowMarkScheme(!showMarkScheme)}
-                className="px-4 py-2 text-xs font-semibold rounded-lg border border-[#E7E5E4] dark:border-[#334155] text-[#57534E] dark:text-[#94A3B8] hover:bg-[#FAF9F6] dark:hover:bg-[#1E293B] transition-colors"
-              >
-                {showMarkScheme ? "Hide Mark Scheme Tips" : "Preview Cambridge Mark Scheme & Model Answer"}
-              </button>
-
-              <button
-                type="button"
-                disabled={isEvaluating || !studentAnswer.trim()}
-                onClick={handleSubmitEvaluation}
-                className="w-full sm:w-auto px-7 py-2.5 text-xs font-bold rounded-lg bg-[#0F2042] dark:bg-[#38BDF8] text-white dark:text-[#0C1322] hover:opacity-95 disabled:opacity-40 shadow-sm transition-all flex items-center justify-center gap-2"
-              >
-                {isEvaluating ? "Evaluating with Rules & Qwen Interpretation..." : "Submit for Assessment ✓"}
-              </button>
-            </div>
+                  <button
+                    type="button"
+                    disabled={isEvaluating || !studentAnswer.trim()}
+                    onClick={handleSubmitEvaluation}
+                    className="w-full sm:w-auto px-6 py-2.5 text-xs font-bold rounded-lg bg-[#0F2042] dark:bg-white text-white dark:text-black hover:opacity-95 disabled:opacity-40 shadow-xs transition-all flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    {isEvaluating ? "Evaluating with Rules & Qwen Interpretation..." : "Submit for Assessment ✓"}
+                  </button>
+                </div>
 
             {/* Mark Scheme Preview (if requested) */}
             {showMarkScheme && (
@@ -902,15 +871,15 @@ export function PracticeStudio({
             </button>
           </div>
 
-          <div className="bg-white dark:bg-[#162032] border border-[#E7E5E4] dark:border-[#1E293B] rounded-2xl p-6 lg:p-8 shadow-xs">
-            <h2 className="font-academic-serif text-2xl font-bold text-[#0F2042] dark:text-[#F1F5F9] mb-2">
+          <div className="bg-white dark:bg-neutral-900 border border-[#E7E5E4] dark:border-neutral-800 rounded-2xl p-6 lg:p-8 shadow-xs">
+            <h2 className="font-academic-serif text-2xl font-bold text-[#0F2042] dark:text-white mb-2">
               {activeCaseStudy.title}
             </h2>
-            <p className="text-xs text-[#57534E] dark:text-[#94A3B8] mb-4">
+            <p className="text-xs text-[#57534E] dark:text-neutral-400 mb-4">
               Business: {activeCaseStudy.businessName} · Sector: {activeCaseStudy.industry} · {activeCaseStudy.session}
             </p>
 
-            <div className="p-4 bg-[#FAF9F6] dark:bg-[#0C1322] border border-slate-200 dark:border-slate-800 rounded-xl text-sm leading-relaxed mb-6 font-academic-serif whitespace-pre-line">
+            <div className="p-4 bg-[#FAF9F6] dark:bg-black border border-slate-200 dark:border-slate-800 rounded-xl text-sm leading-relaxed mb-6 font-academic-serif whitespace-pre-line">
               {activeCaseStudy.backgroundStory}
               {"\n\n"}
               {activeCaseStudy.operationsAndWorkforce}
@@ -946,7 +915,7 @@ export function PracticeStudio({
               onChange={(e) => setStudentAnswer(e.target.value)}
               placeholder="Write your Paper 2 answer..."
               rows={8}
-              className="w-full p-4 bg-[#FAF9F6] dark:bg-[#0C1322] border border-[#E7E5E4] dark:border-[#334155] rounded-xl text-sm"
+              className="w-full p-4 bg-[#FAF9F6] dark:bg-black border border-[#E7E5E4] dark:border-neutral-700 rounded-xl text-sm"
             />
 
             <div className="flex justify-end mt-4">
@@ -977,13 +946,13 @@ export function PracticeStudio({
             </div>
             <button
               onClick={() => setPracticeMode("paper1_database")}
-              className="px-3 py-1.5 bg-white dark:bg-[#162032] border border-blue-300 dark:border-blue-800 text-blue-800 dark:text-blue-300 font-bold rounded-lg shrink-0 cursor-pointer hover:bg-blue-50"
+              className="px-3 py-1.5 bg-white dark:bg-neutral-900 border border-blue-300 dark:border-blue-800 text-blue-800 dark:text-blue-300 font-bold rounded-lg shrink-0 cursor-pointer hover:bg-blue-50"
             >
               Topical Database →
             </button>
           </div>
 
-          <div className="flex items-center justify-between p-4 bg-white dark:bg-[#162032] border border-[#E7E5E4] dark:border-[#1E293B] rounded-xl text-xs">
+          <div className="flex items-center justify-between p-4 bg-white dark:bg-neutral-900 border border-[#E7E5E4] dark:border-neutral-800 rounded-xl text-xs">
             <div className="flex items-center gap-2">
               <span className="font-bold">Filter Marks:</span>
               {([2, 4, 6, 8] as MarkTier[]).map((m) => (
@@ -1024,7 +993,7 @@ export function PracticeStudio({
             const list = VERIFIED_QUESTIONS.filter((q) => q.marks === verifiedMarkFilter);
             const vq = list[currentVerifiedIndex % list.length] || VERIFIED_QUESTIONS[0];
             return (
-              <div className="bg-white dark:bg-[#162032] border border-[#E7E5E4] dark:border-[#1E293B] rounded-2xl p-6 shadow-xs space-y-4">
+              <div className="bg-white dark:bg-neutral-900 border border-[#E7E5E4] dark:border-neutral-800 rounded-2xl p-6 shadow-xs space-y-4">
                 <div className="flex items-center justify-between text-xs font-mono font-bold text-[#0F2042] dark:text-[#38BDF8]">
                   <span>{vq.syllabus} {vq.paper_code} Q{vq.question} ({vq.marks} marks)</span>
                   <span>{vq.unit}</span>
@@ -1042,7 +1011,7 @@ export function PracticeStudio({
                   onChange={(e) => setStudentAnswer(e.target.value)}
                   placeholder="Write your answer..."
                   rows={6}
-                  className="w-full p-4 bg-[#FAF9F6] dark:bg-[#0C1322] border border-[#E7E5E4] dark:border-[#334155] rounded-xl text-sm"
+                  className="w-full p-4 bg-[#FAF9F6] dark:bg-black border border-[#E7E5E4] dark:border-neutral-700 rounded-xl text-sm"
                 />
                 <div className="flex justify-end">
                   <button
@@ -1063,23 +1032,23 @@ export function PracticeStudio({
       {/* ASSESSMENT RESULTS DRAWER (RULE SCAN + QWEN INTERPRET)   */}
       {/* ======================================================== */}
       {evaluationResult && (
-        <div className="mt-8 bg-white dark:bg-[#162032] border-2 border-[#0F2042] dark:border-[#38BDF8] rounded-2xl p-6 lg:p-8 shadow-md space-y-6">
+        <div className="mt-8 bg-white dark:bg-neutral-900 border-2 border-[#0F2042] dark:border-white rounded-2xl p-6 lg:p-8 shadow-md space-y-6">
           {/* Top Score Summary */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-[#E7E5E4] dark:border-[#1E293B]">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-[#E7E5E4] dark:border-neutral-800">
             <div>
               <span className="text-xs font-mono font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
                 Cambridge Assessment Score Result
               </span>
-              <h3 className="font-academic-serif text-3xl font-bold text-[#0F2042] dark:text-[#F1F5F9] mt-1">
+              <h3 className="font-academic-serif text-3xl font-bold text-[#0F2042] dark:text-white mt-1">
                 Score: {evaluationResult.totalScore} / {evaluationResult.maxMarks} Marks ({evaluationResult.percentage}%)
               </h3>
-              <p className="text-xs text-[#57534E] dark:text-[#94A3B8] mt-1 font-mono">
+              <p className="text-xs text-[#57534E] dark:text-neutral-400 mt-1 font-mono">
                 {evaluationResult.examinerNotes}
               </p>
             </div>
 
             <div className="flex items-center gap-2">
-              <span className="px-3 py-1.5 rounded-xl bg-[#FAF9F6] dark:bg-[#0C1322] border border-[#E7E5E4] dark:border-[#334155] text-xs font-mono font-bold text-[#0F2042] dark:text-[#38BDF8]">
+              <span className="px-3 py-1.5 rounded-xl bg-[#FAF9F6] dark:bg-black border border-[#E7E5E4] dark:border-neutral-700 text-xs font-mono font-bold text-[#0F2042] dark:text-white">
                 {evaluationResult.isAiEvaluated ? "Qwen 0.5B WebGPU + Rules" : "Website Rules + CIE Examiner"}
               </span>
             </div>

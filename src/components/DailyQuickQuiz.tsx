@@ -77,25 +77,30 @@ function buildQuizSet(pool: MCQItem[], count: number): QuizQuestionInstance[] {
 }
 
 export function DailyQuickQuiz({ onOpenFullGlossary }: DailyQuickQuizProps) {
-  // Extract all unique chapters for filter dropdown
+  // Extract all unique numbered chapters for filter dropdown
   const allChapters = useMemo(() => {
     const set = new Set<string>();
-    MCQ_BANK.forEach((q) => set.add(q.chapter));
-    return Array.from(set);
+    MCQ_BANK.forEach((q) => {
+      if (q.chapter && /^\d+\s/.test(q.chapter)) {
+        set.add(q.chapter);
+      }
+    });
+    return Array.from(set).sort((a, b) => parseInt(a) - parseInt(b));
   }, []);
 
   const [selectedChapter, setSelectedChapter] = useState<string>("all");
   const [quizSize, setQuizSize] = useState<number>(3);
 
-  // Active quiz pool
+  // Active quiz pool (strictly numbered questions)
   const filteredPool = useMemo(() => {
-    if (selectedChapter === "all") return MCQ_BANK;
-    return MCQ_BANK.filter((q) => q.chapter === selectedChapter);
+    const validBase = MCQ_BANK.filter((q) => q.questionNumber && /^\d+$/.test(q.questionNumber));
+    if (selectedChapter === "all") return validBase;
+    return validBase.filter((q) => q.chapter === selectedChapter);
   }, [selectedChapter]);
 
   // Quiz state
   const [questions, setQuestions] = useState<QuizQuestionInstance[]>(() =>
-    buildQuizSet(MCQ_BANK, 3)
+    buildQuizSet(MCQ_BANK.filter((q) => q.questionNumber && /^\d+$/.test(q.questionNumber)), 3)
   );
   const [currentIndex, setCurrentIndex] = useState<number>(0);
   const [selectedOption, setSelectedOption] = useState<string | null>(null);
@@ -114,7 +119,8 @@ export function DailyQuickQuiz({ onOpenFullGlossary }: DailyQuickQuizProps) {
   const handleStartNewQuiz = (newSize?: number, newChapter?: string) => {
     const size = newSize ?? quizSize;
     const chapter = newChapter ?? selectedChapter;
-    const pool = chapter === "all" ? MCQ_BANK : MCQ_BANK.filter((q) => q.chapter === chapter);
+    const validBase = MCQ_BANK.filter((q) => q.questionNumber && /^\d+$/.test(q.questionNumber));
+    const pool = chapter === "all" ? validBase : validBase.filter((q) => q.chapter === chapter);
     const newQuestions = buildQuizSet(pool, size);
 
     setQuestions(newQuestions);
@@ -179,21 +185,21 @@ export function DailyQuickQuiz({ onOpenFullGlossary }: DailyQuickQuizProps) {
   const currentQ = questions[currentIndex];
 
   return (
-    <div className="bg-white dark:bg-[#162032] border border-[#E7E5E4] dark:border-[#1E293B] rounded-2xl p-6 sm:p-7 shadow-sm transition-colors">
+    <div className="bg-white dark:bg-neutral-900 border border-[#E7E5E4] dark:border-neutral-800 rounded-2xl p-6 sm:p-7 shadow-xs transition-colors">
       {/* Quiz Header Deck */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-4 mb-6 border-b border-[#E7E5E4] dark:border-[#1E293B]">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-4 mb-6 border-b border-[#E7E5E4] dark:border-neutral-800">
         <div className="flex items-center gap-2.5">
-          <span className="w-2.5 h-2.5 rounded-full bg-[#8B1E1E] dark:bg-[#EF4444] animate-pulse"></span>
+          <span className="w-2.5 h-2.5 rounded-full bg-[#8B1E1E] dark:bg-rose-500 animate-pulse"></span>
           <div>
             <div className="flex items-center gap-2">
-              <span className="text-xs font-mono font-bold uppercase tracking-wider text-[#8B1E1E] dark:text-[#F87171]">
+              <span className="text-xs font-mono font-bold uppercase tracking-wider text-[#8B1E1E] dark:text-rose-400">
                 Cambridge Active Recall MCQ Bank
               </span>
-              <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-[#8B1E1E]/10 dark:bg-[#EF4444]/10 text-[#8B1E1E] dark:text-[#F87171]">
+              <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-[#8B1E1E]/10 dark:bg-white/10 text-[#8B1E1E] dark:text-white">
                 {MCQ_BANK.length} Questions
               </span>
             </div>
-            <h2 className="font-academic-serif text-lg sm:text-xl font-bold text-[#0F2042] dark:text-[#F1F5F9] mt-0.5">
+            <h2 className="font-academic-serif text-lg sm:text-xl font-bold text-[#0F2042] dark:text-white mt-0.5">
               Exact Definition & Knowledge Recall Drills
             </h2>
           </div>
@@ -202,7 +208,7 @@ export function DailyQuickQuiz({ onOpenFullGlossary }: DailyQuickQuizProps) {
         {/* Filter Controls: Question Length & Chapter Filter */}
         <div className="flex flex-wrap items-center gap-2">
           {/* Quiz Size Selector */}
-          <div className="flex items-center gap-1 bg-[#FAF9F6] dark:bg-[#0C1322] p-1 rounded-lg border border-[#E7E5E4] dark:border-[#334155] text-xs">
+          <div className="flex items-center gap-1 bg-[#FAF9F6] dark:bg-black p-1 rounded-lg border border-[#E7E5E4] dark:border-neutral-700 text-xs">
             {[3, 5, 10, 20].map((size) => (
               <button
                 key={size}
@@ -211,10 +217,10 @@ export function DailyQuickQuiz({ onOpenFullGlossary }: DailyQuickQuizProps) {
                   setQuizSize(size);
                   handleStartNewQuiz(size, selectedChapter);
                 }}
-                className={`px-2.5 py-1 rounded-md font-mono font-bold transition-all ${
+                className={`px-2.5 py-1 rounded-md font-mono font-bold transition-all cursor-pointer ${
                   quizSize === size
-                    ? "bg-[#0F2042] text-white dark:bg-[#38BDF8] dark:text-[#0C1322] shadow-xs"
-                    : "text-[#57534E] dark:text-[#94A3B8] hover:text-[#0F2042] dark:hover:text-white"
+                    ? "bg-[#0F2042] text-white dark:bg-white dark:text-black shadow-xs"
+                    : "text-[#57534E] dark:text-neutral-400 hover:text-[#0F2042] dark:hover:text-white"
                 }`}
               >
                 {size}Q
@@ -230,9 +236,9 @@ export function DailyQuickQuiz({ onOpenFullGlossary }: DailyQuickQuizProps) {
               setSelectedChapter(ch);
               handleStartNewQuiz(quizSize, ch);
             }}
-            className="px-3 py-1.5 text-xs rounded-lg border border-[#E7E5E4] dark:border-[#334155] bg-[#FAF9F6] dark:bg-[#0C1322] text-[#1C1917] dark:text-[#E2E8F0] font-medium max-w-[200px] truncate"
+            className="px-3 py-1.5 text-xs rounded-lg border border-[#E7E5E4] dark:border-neutral-700 bg-[#FAF9F6] dark:bg-black text-[#1C1917] dark:text-white font-medium max-w-[200px] truncate cursor-pointer"
           >
-            <option value="all">All Chapters ({MCQ_BANK.length})</option>
+            <option value="all">All 25 Chapters ({MCQ_BANK.length})</option>
             {allChapters.map((ch, idx) => (
               <option key={idx} value={ch}>
                 {ch}
@@ -244,7 +250,7 @@ export function DailyQuickQuiz({ onOpenFullGlossary }: DailyQuickQuizProps) {
             type="button"
             onClick={() => handleStartNewQuiz()}
             title="Randomize New Question Set"
-            className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-[#D6D3D1] dark:border-[#334155] bg-white dark:bg-[#162032] hover:bg-[#F5F5F4] dark:hover:bg-[#1E293B] text-[#0F2042] dark:text-[#38BDF8] transition-colors"
+            className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-[#D6D3D1] dark:border-neutral-700 bg-white dark:bg-black hover:bg-[#F5F5F4] dark:hover:bg-neutral-800 text-[#0F2042] dark:text-white transition-colors cursor-pointer"
           >
             ↺ Refresh
           </button>
@@ -255,9 +261,9 @@ export function DailyQuickQuiz({ onOpenFullGlossary }: DailyQuickQuizProps) {
       {!quizCompleted && currentQ ? (
         <div>
           {/* Progress & Live Score Indicator */}
-          <div className="flex items-center justify-between text-xs text-[#78716C] dark:text-[#94A3B8] mb-3 font-mono">
+          <div className="flex items-center justify-between text-xs text-[#78716C] dark:text-neutral-400 mb-3 font-mono">
             <div className="flex items-center gap-3">
-              <span className="font-bold text-[#0F2042] dark:text-[#F1F5F9]">
+              <span className="font-bold text-[#0F2042] dark:text-white">
                 Question {currentIndex + 1} of {questions.length}
               </span>
               <span>·</span>
@@ -275,28 +281,31 @@ export function DailyQuickQuiz({ onOpenFullGlossary }: DailyQuickQuizProps) {
           </div>
 
           {/* Progress Bar */}
-          <div className="w-full h-1.5 bg-[#E7E5E4] dark:bg-[#1E293B] rounded-full overflow-hidden mb-6">
+          <div className="w-full h-1.5 bg-[#E7E5E4] dark:border-neutral-800 bg-neutral-200 dark:bg-neutral-800 rounded-full overflow-hidden mb-6">
             <div
-              className="h-full bg-[#0F2042] dark:bg-[#38BDF8] transition-all duration-300"
+              className="h-full bg-[#0F2042] dark:bg-white transition-all duration-300"
               style={{ width: `${((currentIndex + 1) / questions.length) * 100}%` }}
             />
           </div>
 
-          {/* Question Prompt Deck */}
-          <div className="mb-6 p-4 sm:p-5 bg-[#FAF9F6] dark:bg-[#0C1322] rounded-xl border border-[#E7E5E4] dark:border-[#334155]">
+          {/* Question Prompt Deck with Explicit Question # and Chapter */}
+          <div className="mb-6 p-4 sm:p-5 bg-[#FAF9F6] dark:bg-black rounded-xl border border-[#E7E5E4] dark:border-neutral-800">
             <div className="flex flex-wrap items-center gap-2 mb-2">
-              <span className="px-2 py-0.5 rounded bg-blue-100 dark:bg-blue-950 text-blue-800 dark:text-blue-300 font-mono font-bold text-[10px] uppercase">
+              <span className="px-2.5 py-0.5 rounded bg-[#0F2042] text-white dark:bg-white dark:text-black font-mono font-bold text-[10px] uppercase">
+                Question #{currentQ.item.questionNumber}
+              </span>
+              <span className="px-2 py-0.5 rounded bg-blue-100 dark:bg-neutral-800 text-blue-800 dark:text-neutral-200 font-mono font-bold text-[10px] uppercase">
                 {currentQ.item.chapter}
               </span>
-              <span className="px-2 py-0.5 rounded bg-purple-100 dark:bg-purple-950 text-purple-800 dark:text-purple-300 font-mono font-bold text-[10px] uppercase">
+              <span className="px-2 py-0.5 rounded bg-purple-100 dark:bg-neutral-800 text-purple-800 dark:text-neutral-200 font-mono font-bold text-[10px] uppercase">
                 {currentQ.item.questionType || "Definition"}
               </span>
             </div>
 
-            <h3 className="font-academic-serif text-xl sm:text-2xl font-bold text-[#0F2042] dark:text-[#F1F5F9] leading-snug">
+            <h3 className="font-academic-serif text-xl sm:text-2xl font-bold text-[#0F2042] dark:text-white leading-snug">
               {currentQ.item.question}
             </h3>
-            <p className="text-xs text-[#78716C] dark:text-[#94A3B8] mt-1 italic">
+            <p className="text-xs text-[#78716C] dark:text-neutral-400 mt-1 italic">
               Select the exact textbook definition or mark scheme answer below:
             </p>
           </div>
@@ -308,7 +317,7 @@ export function DailyQuickQuiz({ onOpenFullGlossary }: DailyQuickQuizProps) {
               const isCorrect = option === currentQ.correctAnswer;
 
               let buttonStyle =
-                "bg-[#FAF9F6] dark:bg-[#0F172A] border-[#D6D3D1] dark:border-[#334155] hover:border-[#0F2042] dark:hover:border-[#38BDF8] text-[#1C1917] dark:text-[#E2E8F0]";
+                "bg-[#FAF9F6] dark:bg-black border-[#D6D3D1] dark:border-neutral-700 hover:border-[#0F2042] dark:hover:border-white text-[#1C1917] dark:text-white";
 
               if (hasAnswered) {
                 if (isCorrect) {
@@ -319,7 +328,7 @@ export function DailyQuickQuiz({ onOpenFullGlossary }: DailyQuickQuizProps) {
                     "bg-rose-50 dark:bg-rose-950/50 border-rose-500 text-rose-950 dark:text-rose-100 line-through opacity-90";
                 } else {
                   buttonStyle =
-                    "opacity-45 bg-[#FAF9F6] dark:bg-[#0F172A] border-[#E7E5E4] dark:border-[#1E293B] text-[#78716C] dark:text-[#64748B]";
+                    "opacity-45 bg-[#FAF9F6] dark:bg-black border-[#E7E5E4] dark:border-neutral-800 text-[#78716C] dark:text-neutral-500";
                 }
               }
 
@@ -354,7 +363,7 @@ export function DailyQuickQuiz({ onOpenFullGlossary }: DailyQuickQuizProps) {
 
           {/* Feedback & Examiner Advice */}
           {hasAnswered && (
-            <div className="p-4 bg-[#F8FAFC] dark:bg-[#0F172A] border border-[#CBD5E1] dark:border-[#1E293B] rounded-xl text-xs space-y-2 mb-5 animate-in fade-in duration-150">
+            <div className="p-4 bg-[#F8FAFC] dark:bg-black border border-[#CBD5E1] dark:border-neutral-800 rounded-xl text-xs space-y-2 mb-5 animate-in fade-in duration-150">
               <div className="flex items-center gap-2">
                 {selectedOption === currentQ.correctAnswer ? (
                   <span className="font-bold text-emerald-700 dark:text-emerald-400 text-sm flex items-center gap-1.5">
@@ -366,7 +375,7 @@ export function DailyQuickQuiz({ onOpenFullGlossary }: DailyQuickQuizProps) {
                   </span>
                 )}
               </div>
-              <p className="text-[#475569] dark:text-[#94A3B8] text-xs leading-relaxed">
+              <p className="text-[#475569] dark:text-neutral-300 text-xs leading-relaxed">
                 <strong>Examiner Guidance: </strong>
                 In Cambridge Business Studies (0264 / 0450), mark schemes penalise colloquial or vague phrasing. You must remember the specific technical characteristics (e.g. factors of production, separate legal identity, contribution, or opportunity cost).
               </p>
@@ -375,7 +384,7 @@ export function DailyQuickQuiz({ onOpenFullGlossary }: DailyQuickQuizProps) {
 
           {/* Navigation Action */}
           <div className="flex items-center justify-between pt-2">
-            <span className="text-xs text-[#78716C] dark:text-[#94A3B8]">
+            <span className="text-xs text-[#78716C] dark:text-neutral-400">
               {hasAnswered ? "Review the mark scheme above and proceed" : "Select one of the 4 options above"}
             </span>
 
@@ -383,9 +392,9 @@ export function DailyQuickQuiz({ onOpenFullGlossary }: DailyQuickQuizProps) {
               <button
                 type="button"
                 onClick={handleNextQuestion}
-                className="bg-[#0F2042] dark:bg-[#38BDF8] hover:bg-[#1E3A8A] dark:hover:bg-[#0284C7] text-white dark:text-[#0F172A] font-bold text-xs py-2.5 px-6 rounded-xl transition-colors shadow-sm"
+                className="bg-[#0F2042] dark:bg-white hover:bg-[#1E3A8A] dark:hover:bg-neutral-200 text-white dark:text-black font-bold text-xs py-2.5 px-6 rounded-xl transition-colors shadow-xs cursor-pointer"
               >
-                {currentIndex < questions.length - 1 ? "Next Question →" : "Finish Quiz & View Ledger →"}
+                {currentIndex < questions.length - 1 ? "Next Question →" : "Finish Quiz & View Results →"}
               </button>
             )}
           </div>
@@ -394,13 +403,13 @@ export function DailyQuickQuiz({ onOpenFullGlossary }: DailyQuickQuizProps) {
         /* Results Screen */
         <div className="py-6">
           <div className="text-center max-w-xl mx-auto mb-8">
-            <span className="text-xs font-mono uppercase tracking-wider text-[#78716C] dark:text-[#94A3B8]">
+            <span className="text-xs font-mono uppercase tracking-wider text-[#78716C] dark:text-neutral-400">
               Active Recall Assessment Complete
             </span>
-            <h3 className="font-academic-serif text-3xl sm:text-4xl font-bold text-[#0F2042] dark:text-[#F1F5F9] my-2">
+            <h3 className="font-academic-serif text-3xl sm:text-4xl font-bold text-[#0F2042] dark:text-white my-2">
               You Scored {score} / {questions.length} ({Math.round((score / questions.length) * 100)}%)
             </h3>
-            <p className="text-xs sm:text-sm text-[#57534E] dark:text-[#94A3B8] leading-relaxed">
+            <p className="text-xs sm:text-sm text-[#57534E] dark:text-neutral-300 leading-relaxed">
               {score === questions.length
                 ? "Outstanding! 100% precision. You have mastered exact Cambridge definitions and successfully avoided all distractor traps."
                 : (score / questions.length) >= 0.7
@@ -412,7 +421,7 @@ export function DailyQuickQuiz({ onOpenFullGlossary }: DailyQuickQuizProps) {
               <button
                 type="button"
                 onClick={() => handleStartNewQuiz()}
-                className="bg-[#0F2042] dark:bg-[#38BDF8] hover:bg-[#1E3A8A] dark:hover:bg-[#0284C7] text-white dark:text-[#0F172A] font-bold text-xs py-2.5 px-5 rounded-xl transition-colors shadow-sm"
+                className="bg-[#0F2042] dark:bg-white hover:bg-[#1E3A8A] dark:hover:bg-neutral-200 text-white dark:text-black font-bold text-xs py-2.5 px-5 rounded-xl transition-colors shadow-xs cursor-pointer"
               >
                 Take Another {quizSize} Questions ↺
               </button>
@@ -420,7 +429,7 @@ export function DailyQuickQuiz({ onOpenFullGlossary }: DailyQuickQuizProps) {
               <button
                 type="button"
                 onClick={() => handleStartNewQuiz(10)}
-                className="bg-white dark:bg-[#162032] border border-[#D6D3D1] dark:border-[#334155] hover:bg-[#F5F5F4] text-[#0F2042] dark:text-[#38BDF8] font-bold text-xs py-2.5 px-5 rounded-xl transition-colors"
+                className="bg-white dark:bg-black border border-[#D6D3D1] dark:border-neutral-700 hover:bg-[#F5F5F4] dark:hover:bg-neutral-800 text-[#0F2042] dark:text-white font-bold text-xs py-2.5 px-5 rounded-xl transition-colors cursor-pointer"
               >
                 10-Question Master Drill 🎯
               </button>
@@ -429,7 +438,7 @@ export function DailyQuickQuiz({ onOpenFullGlossary }: DailyQuickQuizProps) {
                 <button
                   type="button"
                   onClick={onOpenFullGlossary}
-                  className="bg-[#FAF9F6] dark:bg-[#0F172A] border border-[#E7E5E4] dark:border-[#334155] text-[#57534E] dark:text-[#CBD5E1] font-semibold text-xs py-2.5 px-4 rounded-xl transition-colors"
+                  className="bg-[#FAF9F6] dark:bg-black border border-[#E7E5E4] dark:border-neutral-700 text-[#57534E] dark:text-neutral-300 font-semibold text-xs py-2.5 px-4 rounded-xl transition-colors cursor-pointer"
                 >
                   Browse Flashcards 🎴
                 </button>
@@ -438,8 +447,8 @@ export function DailyQuickQuiz({ onOpenFullGlossary }: DailyQuickQuizProps) {
           </div>
 
           {/* Detailed Question Review Ledger */}
-          <div className="border-t border-[#E7E5E4] dark:border-[#1E293B] pt-6">
-            <h4 className="font-academic-serif text-sm font-bold text-[#0F2042] dark:text-[#F1F5F9] mb-4">
+          <div className="border-t border-[#E7E5E4] dark:border-neutral-800 pt-6">
+            <h4 className="font-academic-serif text-sm font-bold text-[#0F2042] dark:text-white mb-4">
               Session Answers Review:
             </h4>
             <div className="space-y-3">
@@ -453,8 +462,8 @@ export function DailyQuickQuiz({ onOpenFullGlossary }: DailyQuickQuizProps) {
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2 mb-1">
-                    <span className="font-mono text-[10px] font-bold text-[#78716C] dark:text-[#94A3B8]">
-                      Q{idx + 1} · {ans.item.chapter}
+                    <span className="font-mono text-[10px] font-bold text-[#78716C] dark:text-neutral-400">
+                      Q{idx + 1} · {ans.item.chapter} · #{ans.item.questionNumber}
                     </span>
                     <span
                       className={`font-bold text-[11px] ${
@@ -465,7 +474,7 @@ export function DailyQuickQuiz({ onOpenFullGlossary }: DailyQuickQuizProps) {
                     </span>
                   </div>
 
-                  <strong className="block text-sm text-[#0F2042] dark:text-[#F1F5F9] mb-2 font-academic-serif">
+                  <strong className="block text-sm text-[#0F2042] dark:text-white mb-2 font-academic-serif">
                     {ans.item.question}
                   </strong>
 

@@ -1,14 +1,35 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { ECONS_BLUEPRINTS, ECONS_GLOSSARY, EconsBlueprint } from "../lib/data/econs-data";
+import {
+  saveEconomicsDraft,
+  loadEconomicsDraft,
+  removeEconomicsDraft,
+} from "../lib/cookies";
 
 export function EconomicsStudio() {
   const [activeSubTab, setActiveSubTab] = useState<"practice" | "diagrams" | "glossary">("practice");
   const [selectedBlueprint, setSelectedBlueprint] = useState<EconsBlueprint>(ECONS_BLUEPRINTS[0]);
-  const [studentAnswer, setStudentAnswer] = useState<string>("");
+  const [studentAnswer, setStudentAnswer] = useState<string>(() => loadEconomicsDraft(ECONS_BLUEPRINTS[0].id));
   const [evaluatedScore, setEvaluatedScore] = useState<number | null>(null);
   const [evaluationFeedback, setEvaluationFeedback] = useState<string>("");
+
+  // When selected blueprint changes, restore draft for that specific question
+  useEffect(() => {
+    setStudentAnswer(loadEconomicsDraft(selectedBlueprint.id));
+    setEvaluatedScore(null);
+  }, [selectedBlueprint.id]);
+
+  const handleStudentAnswerChange = (text: string) => {
+    setStudentAnswer(text);
+    saveEconomicsDraft(selectedBlueprint.id, text);
+  };
+
+  const handleClearDraft = () => {
+    removeEconomicsDraft(selectedBlueprint.id);
+    setStudentAnswer("");
+  };
 
   // Interactive Supply & Demand Simulation State
   const [demandShift, setDemandShift] = useState<number>(0); // -5 to +5
@@ -116,10 +137,8 @@ export function EconomicsStudio() {
                     key={bp.id}
                     onClick={() => {
                       setSelectedBlueprint(bp);
-                      setStudentAnswer("");
-                      setEvaluatedScore(null);
                     }}
-                    className={`p-2.5 rounded-lg border text-left transition-colors ${
+                    className={`p-2.5 rounded-lg border text-left transition-colors cursor-pointer ${
                       selectedBlueprint.id === bp.id
                         ? "bg-[#0F2042] text-white border-[#0F2042] dark:bg-[#38BDF8] dark:text-[#0F172A] dark:border-[#38BDF8]"
                         : "bg-[#FAF9F6] dark:bg-black border-[#E7E5E4] dark:border-neutral-800 text-[#1C1917] dark:text-neutral-200 hover:border-[#A8A29E]"
@@ -153,10 +172,31 @@ export function EconomicsStudio() {
 
               {/* Student Essay Input */}
               <div className="border-t border-[#E7E5E4] dark:border-neutral-800 pt-4">
+                <div className="flex items-center justify-between text-xs text-[#78716C] dark:text-neutral-400 mb-2">
+                  <div className="flex items-center gap-2">
+                    <span>Economics Essay:</span>
+                    {studentAnswer.trim() ? (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-[10px] font-mono">
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                        Draft auto-saved locally
+                      </span>
+                    ) : null}
+                  </div>
+                  {studentAnswer.trim() && (
+                    <button
+                      type="button"
+                      onClick={handleClearDraft}
+                      className="text-[11px] text-slate-400 hover:text-rose-500 cursor-pointer underline transition-colors"
+                    >
+                      Clear Draft
+                    </button>
+                  )}
+                </div>
+
                 <textarea
                   rows={8}
                   value={studentAnswer}
-                  onChange={(e) => setStudentAnswer(e.target.value)}
+                  onChange={(e) => handleStudentAnswerChange(e.target.value)}
                   placeholder="Write your economics answer here... Use key terminology (e.g., aggregate demand, PED, opportunity cost, PPC shift) to develop your causal chain."
                   className="w-full bg-[#FAF9F6] dark:bg-black border border-[#D6D3D1] dark:border-neutral-700 rounded-lg p-3.5 text-xs sm:text-sm text-[#1C1917] dark:text-neutral-200 focus:outline-none focus:ring-1 focus:ring-[#0F2042] dark:focus:ring-[#38BDF8]"
                 ></textarea>

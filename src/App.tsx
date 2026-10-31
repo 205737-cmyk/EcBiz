@@ -26,7 +26,12 @@ import {
 import { StudentSubmissionRecord } from "./lib/types";
 
 export default function App() {
-  const [selectedSubject, setSelectedSubject] = useState<"business" | "econs" | null>(null);
+  const [selectedSubject, setSelectedSubject] = useState<"business" | "econs" | null>(() => {
+    if (typeof window !== "undefined") {
+      return loadSelectedSubject();
+    }
+    return null;
+  });
   const [theme, setTheme] = useState<"light" | "dark">(() => {
     if (typeof window !== "undefined") {
       return loadTheme();
@@ -37,8 +42,22 @@ export default function App() {
   // Tab state within active subject
   // Business tabs: "practice" | "quick-quiz" | "sections" | "glossary" | "archive" | "progress"
   // Economics tabs: "econs-practice" | "econs-diagrams" | "econs-glossary" | "econs-branch"
-  const [businessTab, setBusinessTab] = useState<"practice" | "quick-quiz" | "sections" | "glossary" | "archive" | "progress">("practice");
+  const [businessTab, setBusinessTab] = useState<"practice" | "quick-quiz" | "sections" | "glossary" | "archive" | "progress">(() => {
+    if (typeof window !== "undefined") {
+      const saved = localStorage.getItem("ecbiz_business_tab");
+      if (saved && ["practice", "quick-quiz", "sections", "glossary", "archive", "progress"].includes(saved)) {
+        return saved as any;
+      }
+    }
+    return "practice";
+  });
   const [econsTab, setEconsTab] = useState<"econs-practice" | "econs-diagrams" | "econs-glossary" | "econs-branch">("econs-practice");
+
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      localStorage.setItem("ecbiz_business_tab", businessTab);
+    }
+  }, [businessTab]);
 
   // Practice Studio initial mode: "paper1_database" (topical) | "verified_archive" (official past papers) | "paper2_case_study"
   const [practiceMode, setPracticeMode] = useState<"paper1_database" | "paper2_case_study" | "verified_archive">("paper1_database");

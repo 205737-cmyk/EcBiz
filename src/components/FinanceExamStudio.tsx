@@ -9,6 +9,11 @@ import {
 import { evaluateStudentEssay } from "../lib/engine/evaluator";
 import { EvaluationResult, StudentSubmissionRecord } from "../lib/types";
 import { formatTime, getGradeFromPercentage } from "../lib/utils";
+import {
+  saveFinanceExamDraft,
+  loadFinanceExamDraft,
+  clearFinanceExamDraft,
+} from "../lib/cookies";
 
 interface FinanceExamStudioProps {
   onSaveSubmission: (record: StudentSubmissionRecord) => void;
@@ -23,25 +28,39 @@ export function FinanceExamStudio({
   const caseData = exam.caseInsert;
 
   // Active question index (0 to 3 for 4 Paper 2 questions)
-  const [currentIdx, setCurrentIdx] = useState<number>(0);
+  const [currentIdx, setCurrentIdx] = useState<number>(() => {
+    const draft = loadFinanceExamDraft();
+    return typeof draft?.currentIdx === "number" ? draft.currentIdx : 0;
+  });
   const currentQ: FinanceExamQuestion = exam.questions[currentIdx] || exam.questions[0];
 
   // Case Study Tab State
-  const [caseTab, setCaseTab] = useState<"narrative" | "app1" | "app2" | "app3" | "hooks">("narrative");
+  const [caseTab, setCaseTab] = useState<"narrative" | "app1" | "app2" | "app3" | "hooks">(() => {
+    const draft = loadFinanceExamDraft();
+    return draft?.caseTab || "narrative";
+  });
 
   // Collapse/Expand Case Study Toggle
   const [isCaseCollapsed, setIsCaseCollapsed] = useState<boolean>(false);
 
-  // Student Answers state
-  const [answers, setAnswers] = useState<Record<string, string>>({
-    "p2-fe-q1a": "",
-    "p2-fe-q1b": "",
-    "p2-fe-q2a": "",
-    "p2-fe-q2b": "",
+  // Student Answers state (restored from localStorage draft so student typing is NEVER lost)
+  const [answers, setAnswers] = useState<Record<string, string>>(() => {
+    const draft = loadFinanceExamDraft();
+    return draft?.answers || {
+      "p2-fe-q1a": "",
+      "p2-fe-q1b": "",
+      "p2-fe-q2a": "",
+      "p2-fe-q2b": "",
+    };
   });
 
-  // Exam Timer: 45 minutes countdown
-  const [timeLeftSeconds, setTimeLeftSeconds] = useState<number>(exam.timeAllowedMinutes * 60);
+  // Exam Timer: 45 minutes countdown (restored from localStorage draft)
+  const [timeLeftSeconds, setTimeLeftSeconds] = useState<number>(() => {
+    const draft = loadFinanceExamDraft();
+    return typeof draft?.timeLeftSeconds === "number" && draft.timeLeftSeconds > 0
+      ? draft.timeLeftSeconds
+      : exam.timeAllowedMinutes * 60;
+  });
   const [timerRunning, setTimerRunning] = useState<boolean>(true);
 
   // Evaluation & Results State
@@ -50,15 +69,36 @@ export function FinanceExamStudio({
   const [resultsByQuestion, setResultsByQuestion] = useState<Record<string, EvaluationResult>>({});
   const [totalEarnedMarks, setTotalEarnedMarks] = useState<number>(0);
 
+  // Autosave answers & timer state to localStorage
+  useEffect(() => {
+    if (!isFinished) {
+      saveFinanceExamDraft({
+        answers,
+        timeLeftSeconds,
+        currentIdx,
+        caseTab,
+        lastSavedAt: Date.now(),
+      });
+    }
+  }, [answers, timeLeftSeconds, currentIdx, caseTab, isFinished]);
+
   // Sync Q2(a) table inputs into main answer box
   const handleAutoInsertCalculations = () => {
     const text = `(i) Net Cash Flow Calculations:\n• Month 2 (August): $42,000 - $48,000 = -$6,000 (negative $6,000)\n• Month 3 (September): $30,000 - $44,000 = -$14,000 (negative $14,000)\n\n(ii) Closing Bank Balance Calculations:\n• Month 2: Opening $8,000 + Net (-$6,000) = $2,000\n• Month 3: Opening $2,000 + Net (-$14,000) = -$12,000 (overdraft of $12,000)\n\n(iii) Explanation of Difference between Profit and Cash:\n`;
     const existing = answers["p2-fe-q2a"] || "";
     if (!existing.includes("(i) Net Cash Flow")) {
-      setAnswers((prev) => ({
-        ...prev,
+      const updated = {
+        ...answers,
         "p2-fe-q2a": text + existing,
-      }));
+      };
+      setAnswers(updated);
+      saveFinanceExamDraft({
+        answers: updated,
+        timeLeftSeconds,
+        currentIdx,
+        caseTab,
+        lastSavedAt: Date.now(),
+      });
     }
   };
 
@@ -74,7 +114,32 @@ export function FinanceExamStudio({
   }, [timerRunning, timeLeftSeconds, isFinished]);
 
   const handleAnswerChange = (text: string) => {
-    setAnswers((prev) => ({ ...prev, [currentQ.id]: text }));
+    const updated = { ...answers, [currentQ.id]: text };
+    setAnswers(updated);
+    saveFinanceExamDraft({
+      answers: updated,
+      timeLeftSeconds,
+      currentIdx,
+      caseTab,
+      lastSavedAt: Date.now(),
+    });
+  };
+
+  const handleResetExam = () => {
+    if (window.confirm("Are you sure you want to reset all answers and restart the 45-minute exam? Your current draft will be erased.")) {
+      clearFinanceExamDraft();
+      setAnswers({
+        "p2-fe-q1a": "",
+        "p2-fe-q1b": "",
+        "p2-fe-q2a": "",
+        "p2-fe-q2b": "",
+      });
+      setCurrentIdx(0);
+      setTimeLeftSeconds(exam.timeAllowedMinutes * 60);
+      setIsFinished(false);
+      setTimerRunning(true);
+      setResultsByQuestion({});
+    }
   };
 
   const handleFinishExam = async () => {
@@ -159,6 +224,7 @@ export function FinanceExamStudio({
         timestamp: new Date().toISOString(),
       };
       onSaveSubmission(record);
+      clearFinanceExamDraft();
 
       if (overallPercent >= 70) {
         confetti({
@@ -175,6 +241,7 @@ export function FinanceExamStudio({
   };
 
   const handleRetake = () => {
+    clearFinanceExamDraft();
     setAnswers({
       "p2-fe-q1a": "",
       "p2-fe-q1b": "",
@@ -232,17 +299,27 @@ export function FinanceExamStudio({
             {!isFinished && (
               <button
                 onClick={() => setTimerRunning(!timerRunning)}
-                className="text-[10px] underline text-[#57534E] dark:text-neutral-400 ml-1"
+                className="text-[10px] underline text-[#57534E] dark:text-neutral-400 ml-1 cursor-pointer"
               >
                 {timerRunning ? "Pause" : "Play"}
               </button>
             )}
           </div>
 
+          {!isFinished && (
+            <button
+              onClick={handleResetExam}
+              className="text-xs text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 px-2.5 py-1.5 border border-rose-200 dark:border-rose-900/60 rounded-lg transition-colors cursor-pointer"
+              title="Reset exam answers and timer"
+            >
+              Reset Exam
+            </button>
+          )}
+
           {onReturnToPractice && (
             <button
               onClick={onReturnToPractice}
-              className="text-xs text-[#57534E] dark:text-neutral-400 hover:text-[#0F2042] dark:hover:text-white px-3 py-1.5 border border-[#E7E5E4] dark:border-neutral-700 rounded-lg transition-colors"
+              className="text-xs text-[#57534E] dark:text-neutral-400 hover:text-[#0F2042] dark:hover:text-white px-3 py-1.5 border border-[#E7E5E4] dark:border-neutral-700 rounded-lg transition-colors cursor-pointer"
             >
               Exit
             </button>
@@ -546,10 +623,30 @@ export function FinanceExamStudio({
             {/* Candidate Essay Response Box */}
             <div className="space-y-2">
               <div className="flex items-center justify-between text-xs text-[#78716C] dark:text-neutral-400">
-                <span>Your Paper 2 Candidate Response:</span>
-                <span>
-                  Words: {answers[currentQ.id]?.trim() ? answers[currentQ.id].trim().split(/\s+/).length : 0}
-                </span>
+                <div className="flex items-center gap-2">
+                  <span>Your Paper 2 Candidate Response:</span>
+                  {answers[currentQ.id]?.trim() ? (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-[10px] font-mono">
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                      Draft auto-saved locally
+                    </span>
+                  ) : null}
+                </div>
+                <div className="flex items-center gap-3">
+                  <span className="font-mono">
+                    Words: {answers[currentQ.id]?.trim() ? answers[currentQ.id].trim().split(/\s+/).length : 0}
+                  </span>
+                  {answers[currentQ.id]?.trim() && (
+                    <button
+                      type="button"
+                      onClick={() => handleAnswerChange("")}
+                      className="text-[11px] text-slate-400 hover:text-rose-500 cursor-pointer underline transition-colors"
+                      title="Clear answer for this question part"
+                    >
+                      Clear Part
+                    </button>
+                  )}
+                </div>
               </div>
               <textarea
                 value={answers[currentQ.id] || ""}

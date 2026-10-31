@@ -39,19 +39,40 @@ export function getPermanentCookie(name: string): string | null {
 }
 
 /**
- * Save submissions array to permanent storage
+ * Save submissions array to permanent storage (prioritizes localStorage for large multi-essay storage)
  */
 export function saveSubmissions(submissions: StudentSubmissionRecord[]): void {
-  // Store the last 50 submissions to stay within browser safe cookie limits
-  const trimmed = submissions.slice(0, 50);
+  // Store up to 100 submissions in localStorage
+  const trimmed = submissions.slice(0, 100);
   const serialized = JSON.stringify(trimmed);
-  setPermanentCookie("submissions", serialized);
+  if (typeof window !== "undefined") {
+    try {
+      localStorage.setItem(`${COOKIE_PREFIX}submissions`, serialized);
+    } catch {
+      // Ignore storage quota
+    }
+  }
+  // Also write top 20 to cookie as lightweight fallback
+  try {
+    setPermanentCookie("submissions", JSON.stringify(trimmed.slice(0, 20)));
+  } catch {}
 }
 
 /**
- * Get student submissions
+ * Get student submissions (prioritizes localStorage for complete fidelity)
  */
 export function loadSubmissions(): StudentSubmissionRecord[] {
+  if (typeof window !== "undefined") {
+    try {
+      const local = localStorage.getItem(`${COOKIE_PREFIX}submissions`);
+      if (local) {
+        const parsed = JSON.parse(local);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          return parsed;
+        }
+      }
+    } catch {}
+  }
   const data = getPermanentCookie("submissions");
   if (!data) return [];
   try {
@@ -59,6 +80,166 @@ export function loadSubmissions(): StudentSubmissionRecord[] {
   } catch {
     return [];
   }
+}
+
+// ========================================================
+// LOCAL STORAGE AUTOSAVE SYSTEM FOR DRAFTS & IN-PROGRESS DATA
+// ========================================================
+const DRAFT_PREFIX = "ecbiz_draft_";
+const FINANCE_EXAM_DRAFT_KEY = "ecbiz_finance_exam_draft";
+const PRACTICE_STATE_KEY = "ecbiz_practice_session_state";
+const ECONS_DRAFT_PREFIX = "ecbiz_econs_draft_";
+const QUICK_QUIZ_KEY = "ecbiz_quickquiz_state";
+
+/**
+ * Save a question response draft in localStorage so student work is never lost on refresh
+ */
+export function saveAnswerDraft(questionId: string, answer: string): void {
+  if (typeof window === "undefined" || !questionId) return;
+  try {
+    if (!answer || !answer.trim()) {
+      localStorage.removeItem(`${DRAFT_PREFIX}${questionId}`);
+    } else {
+      localStorage.setItem(`${DRAFT_PREFIX}${questionId}`, answer);
+    }
+  } catch (e) {
+    console.warn("Could not save draft to localStorage:", e);
+  }
+}
+
+/**
+ * Retrieve a question response draft from localStorage
+ */
+export function loadAnswerDraft(questionId: string): string {
+  if (typeof window === "undefined" || !questionId) return "";
+  try {
+    return localStorage.getItem(`${DRAFT_PREFIX}${questionId}`) || "";
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * Remove an answer draft from localStorage (e.g. upon assessment submission)
+ */
+export function removeAnswerDraft(questionId: string): void {
+  if (typeof window === "undefined" || !questionId) return;
+  try {
+    localStorage.removeItem(`${DRAFT_PREFIX}${questionId}`);
+  } catch {}
+}
+
+export interface PracticeSessionState {
+  practiceMode?: "paper1_database" | "paper2_case_study" | "verified_archive";
+  activeScenarioId?: string;
+  activePart?: "a" | "b" | "c" | "d";
+  selectedUnit?: 1 | 2 | 3 | 4;
+  activePaper2QIndex?: number;
+  currentVerifiedIndex?: number;
+  verifiedMarkFilter?: number;
+}
+
+/**
+ * Remember student's position in Practice Studio (active question, scenario, part)
+ */
+export function savePracticeSessionState(state: PracticeSessionState): void {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.setItem(PRACTICE_STATE_KEY, JSON.stringify(state));
+  } catch {}
+}
+
+export function loadPracticeSessionState(): PracticeSessionState | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = localStorage.getItem(PRACTICE_STATE_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+export interface FinanceExamDraftState {
+  answers: Record<string, string>;
+  timeLeftSeconds: number;
+  currentIdx: number;
+  caseTab?: "narrative" | "app1" | "app2" | "app3" | "hooks";
+  lastSavedAt: number;
+}
+
+export function saveFinanceExamDraft(data: FinanceExamDraftState): void {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.setItem(FINANCE_EXAM_DRAFT_KEY, JSON.stringify(data));
+  } catch {}
+}
+
+export function loadFinanceExamDraft(): FinanceExamDraftState | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = localStorage.getItem(FINANCE_EXAM_DRAFT_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function clearFinanceExamDraft(): void {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.removeItem(FINANCE_EXAM_DRAFT_KEY);
+  } catch {}
+}
+
+export function saveEconomicsDraft(blueprintId: string, answer: string): void {
+  if (typeof window === "undefined" || !blueprintId) return;
+  try {
+    if (!answer || !answer.trim()) {
+      localStorage.removeItem(`${ECONS_DRAFT_PREFIX}${blueprintId}`);
+    } else {
+      localStorage.setItem(`${ECONS_DRAFT_PREFIX}${blueprintId}`, answer);
+    }
+  } catch {}
+}
+
+export function loadEconomicsDraft(blueprintId: string): string {
+  if (typeof window === "undefined" || !blueprintId) return "";
+  try {
+    return localStorage.getItem(`${ECONS_DRAFT_PREFIX}${blueprintId}`) || "";
+  } catch {
+    return "";
+  }
+}
+
+export function removeEconomicsDraft(blueprintId: string): void {
+  if (typeof window === "undefined" || !blueprintId) return;
+  try {
+    localStorage.removeItem(`${ECONS_DRAFT_PREFIX}${blueprintId}`);
+  } catch {}
+}
+
+export function saveQuickQuizDraft(data: any): void {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.setItem(QUICK_QUIZ_KEY, JSON.stringify(data));
+  } catch {}
+}
+
+export function loadQuickQuizDraft(): any {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = localStorage.getItem(QUICK_QUIZ_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function clearQuickQuizDraft(): void {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.removeItem(QUICK_QUIZ_KEY);
+  } catch {}
 }
 
 /**

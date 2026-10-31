@@ -1,8 +1,11 @@
-"use client";
-
 import React, { useState, useEffect, useMemo } from "react";
 import confetti from "canvas-confetti";
 import { MCQ_BANK, MCQItem } from "../lib/data/mcq-bank";
+import {
+  saveQuickQuizDraft,
+  loadQuickQuizDraft,
+  clearQuickQuizDraft,
+} from "../lib/cookies";
 
 interface DailyQuickQuizProps {
   onOpenFullGlossary?: () => void;
@@ -88,8 +91,10 @@ export function DailyQuickQuiz({ onOpenFullGlossary }: DailyQuickQuizProps) {
     return Array.from(set).sort((a, b) => parseInt(a) - parseInt(b));
   }, []);
 
-  const [selectedChapter, setSelectedChapter] = useState<string>("all");
-  const [quizSize, setQuizSize] = useState<number>(3);
+  const savedDraft = useMemo(() => loadQuickQuizDraft(), []);
+
+  const [selectedChapter, setSelectedChapter] = useState<string>(() => savedDraft?.selectedChapter || "all");
+  const [quizSize, setQuizSize] = useState<number>(() => savedDraft?.quizSize || 3);
 
   // Active quiz pool (strictly numbered questions)
   const filteredPool = useMemo(() => {
@@ -99,24 +104,44 @@ export function DailyQuickQuiz({ onOpenFullGlossary }: DailyQuickQuizProps) {
   }, [selectedChapter]);
 
   // Quiz state
-  const [questions, setQuestions] = useState<QuizQuestionInstance[]>(() =>
-    buildQuizSet(MCQ_BANK.filter((q) => q.questionNumber && /^\d+$/.test(q.questionNumber)), 3)
-  );
-  const [currentIndex, setCurrentIndex] = useState<number>(0);
+  const [questions, setQuestions] = useState<QuizQuestionInstance[]>(() => {
+    if (savedDraft?.questions && savedDraft.questions.length > 0) {
+      return savedDraft.questions;
+    }
+    return buildQuizSet(MCQ_BANK.filter((q) => q.questionNumber && /^\d+$/.test(q.questionNumber)), 3);
+  });
+  const [currentIndex, setCurrentIndex] = useState<number>(() => savedDraft?.currentIndex || 0);
   const [selectedOption, setSelectedOption] = useState<string | null>(null);
   const [hasAnswered, setHasAnswered] = useState<boolean>(false);
-  const [score, setScore] = useState<number>(0);
-  const [streak, setStreak] = useState<number>(0);
-  const [maxStreak, setMaxStreak] = useState<number>(0);
+  const [score, setScore] = useState<number>(() => savedDraft?.score || 0);
+  const [streak, setStreak] = useState<number>(() => savedDraft?.streak || 0);
+  const [maxStreak, setMaxStreak] = useState<number>(() => savedDraft?.maxStreak || 0);
   const [quizCompleted, setQuizCompleted] = useState<boolean>(false);
   const [answersHistory, setAnswersHistory] = useState<{
     item: MCQItem;
     selected: string;
     isCorrect: boolean;
-  }[]>([]);
+  }[]>(() => savedDraft?.answersHistory || []);
+
+  // Autosave quiz in-progress state to localStorage
+  useEffect(() => {
+    if (!quizCompleted && questions.length > 0 && answersHistory.length > 0) {
+      saveQuickQuizDraft({
+        questions,
+        currentIndex,
+        score,
+        streak,
+        maxStreak,
+        answersHistory,
+        quizSize,
+        selectedChapter,
+      });
+    }
+  }, [questions, currentIndex, score, streak, maxStreak, answersHistory, quizSize, selectedChapter, quizCompleted]);
 
   // Start new quiz
   const handleStartNewQuiz = (newSize?: number, newChapter?: string) => {
+    clearQuickQuizDraft();
     const size = newSize ?? quizSize;
     const chapter = newChapter ?? selectedChapter;
     const validBase = MCQ_BANK.filter((q) => q.questionNumber && /^\d+$/.test(q.questionNumber));
@@ -170,6 +195,7 @@ export function DailyQuickQuiz({ onOpenFullGlossary }: DailyQuickQuizProps) {
       setHasAnswered(false);
     } else {
       setQuizCompleted(true);
+      clearQuickQuizDraft();
       const finalScore = score + (selectedOption === questions[currentIndex]?.correctAnswer ? 0 : 0);
       const pct = (finalScore / questions.length) * 100;
       if (pct >= 70) {

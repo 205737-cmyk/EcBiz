@@ -27,6 +27,13 @@ import { evaluateStudentEssay, scanApplicationKeywords, scanEvaluationKeywords }
 import { checkWebGPUSupport, initializeWebLLM, WebLLMStatus } from "../lib/engine/webllm";
 import { formatTime } from "../lib/utils";
 import { FocusTimer } from "./FocusTimer";
+import {
+  saveAnswerDraft,
+  loadAnswerDraft,
+  removeAnswerDraft,
+  savePracticeSessionState,
+  loadPracticeSessionState,
+} from "../lib/cookies";
 
 interface PracticeStudioProps {
   onSaveSubmission: (record: StudentSubmissionRecord) => void;
@@ -137,13 +144,69 @@ export function PracticeStudio({
   const [verifiedMarkFilter, setVerifiedMarkFilter] = useState<MarkTier>(4);
 
   // ==========================================
-  // ANSWERING, TIMING & EVALUATION STATES
+  // ACTIVE QUESTION DETERMINATION & DRAFT STORAGE
   // ==========================================
-  const [studentAnswer, setStudentAnswer] = useState<string>("");
+  const currentActiveId = useMemo(() => {
+    if (practiceMode === "paper1_database") {
+      return `${activePaper1Scenario.scenario_id}_${activePaper1Question.part}`;
+    }
+    if (practiceMode === "paper2_case_study") {
+      return activePaper2Question.id;
+    }
+    const list = VERIFIED_QUESTIONS.filter((q) => q.marks === verifiedMarkFilter);
+    const vq = list[currentVerifiedIndex % list.length] || VERIFIED_QUESTIONS[0];
+    return `vq_${vq.id || currentVerifiedIndex}`;
+  }, [practiceMode, activePaper1Scenario.scenario_id, activePaper1Question.part, activePaper2Question.id, verifiedMarkFilter, currentVerifiedIndex]);
+
+  // Student answer initialized from localStorage draft
+  const [studentAnswer, setStudentAnswer] = useState<string>(() => {
+    return loadAnswerDraft(
+      practiceMode === "paper1_database"
+        ? `${activeScenarioId}_${activePart}`
+        : practiceMode === "paper2_case_study"
+        ? activePaper2Question.id
+        : `vq_0`
+    );
+  });
+
+  const [draftSavedAt, setDraftSavedAt] = useState<number | null>(null);
   const [isEvaluating, setIsEvaluating] = useState<boolean>(false);
   const [evaluationResult, setEvaluationResult] = useState<EvaluationResult | null>(null);
   const [showMarkScheme, setShowMarkScheme] = useState<boolean>(false);
   const [showAllQuestions, setShowAllQuestions] = useState<boolean>(true);
+
+  // Automatically restore saved draft whenever currentActiveId changes
+  useEffect(() => {
+    const draft = loadAnswerDraft(currentActiveId);
+    setStudentAnswer(draft);
+    setEvaluationResult(null);
+  }, [currentActiveId]);
+
+  // Persist session navigation state to localStorage
+  useEffect(() => {
+    savePracticeSessionState({
+      practiceMode,
+      activeScenarioId,
+      activePart,
+      selectedUnit,
+      activePaper2QIndex,
+      currentVerifiedIndex,
+      verifiedMarkFilter,
+    });
+  }, [practiceMode, activeScenarioId, activePart, selectedUnit, activePaper2QIndex, currentVerifiedIndex, verifiedMarkFilter]);
+
+  // Handle student answer input & immediately persist to localStorage
+  const handleAnswerChange = (val: string) => {
+    setStudentAnswer(val);
+    saveAnswerDraft(currentActiveId, val);
+    setDraftSavedAt(Date.now());
+  };
+
+  const handleClearDraft = () => {
+    removeAnswerDraft(currentActiveId);
+    setStudentAnswer("");
+    setDraftSavedAt(null);
+  };
 
   // Timer
   const [timerSeconds, setTimerSeconds] = useState<number>(0);
@@ -194,10 +257,9 @@ export function PracticeStudio({
     }
   };
 
-  // Switch Unit
+  // Switch Unit / Scenario / Part (Preserves drafts via currentActiveId effect)
   const handleSelectScenarioId = (id: string) => {
     setActiveScenarioId(id);
-    setStudentAnswer("");
     setEvaluationResult(null);
     setTimerSeconds(0);
     setTimerRunning(false);
@@ -214,7 +276,6 @@ export function PracticeStudio({
       PAPER1_DATABASE[0];
 
     setActiveScenarioId(target.scenario_id);
-    setStudentAnswer("");
     setEvaluationResult(null);
     setTimerSeconds(0);
     setTimerRunning(false);
@@ -227,7 +288,6 @@ export function PracticeStudio({
       randomIdx = (randomIdx + 1) % currentUnitScenarios.length;
     }
     setActiveScenarioId(currentUnitScenarios[randomIdx].scenario_id);
-    setStudentAnswer("");
     setEvaluationResult(null);
     setTimerSeconds(0);
     setTimerRunning(false);
@@ -238,7 +298,6 @@ export function PracticeStudio({
     if (currentUnitScenarios.length === 0) return;
     const prevIdx = (currentIndexInUnit - 1 + currentUnitScenarios.length) % currentUnitScenarios.length;
     setActiveScenarioId(currentUnitScenarios[prevIdx].scenario_id);
-    setStudentAnswer("");
     setEvaluationResult(null);
     setTimerSeconds(0);
     setTimerRunning(false);
@@ -249,7 +308,6 @@ export function PracticeStudio({
     if (currentUnitScenarios.length === 0) return;
     const nextIdx = (currentIndexInUnit + 1) % currentUnitScenarios.length;
     setActiveScenarioId(currentUnitScenarios[nextIdx].scenario_id);
-    setStudentAnswer("");
     setEvaluationResult(null);
     setTimerSeconds(0);
     setTimerRunning(false);
@@ -258,7 +316,6 @@ export function PracticeStudio({
   // Select Prompt Part (2, 4, 6, 8 marks)
   const handleSelectPart = (part: "a" | "b" | "c" | "d") => {
     setActivePart(part);
-    setStudentAnswer("");
     setEvaluationResult(null);
     setTimerSeconds(0);
     setTimerRunning(false);
@@ -427,12 +484,6 @@ export function PracticeStudio({
   };
 
   const wordCount = studentAnswer.trim() ? studentAnswer.trim().split(/\s+/).length : 0;
-  const currentActiveId =
-    practiceMode === "paper1_database"
-      ? `${activePaper1Scenario.scenario_id}_${activePaper1Question.part}`
-      : practiceMode === "paper2_case_study"
-      ? activePaper2Question.id
-      : `vq_${currentVerifiedIndex}`;
   const isBookmarked = bookmarkedIds.includes(currentActiveId);
 
   return (
@@ -774,10 +825,28 @@ export function PracticeStudio({
                 {/* Answer Editor Area */}
                 <div className="space-y-2">
                   <div className="flex items-center justify-between text-xs text-[#78716C] dark:text-neutral-400">
-                    <span>Student Response:</span>
-                    <div className="flex items-center gap-4 font-mono">
+                    <div className="flex items-center gap-2">
+                      <span>Student Response:</span>
+                      {studentAnswer.trim() ? (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-[10px] font-mono">
+                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                          Draft auto-saved locally
+                        </span>
+                      ) : null}
+                    </div>
+                    <div className="flex items-center gap-3 font-mono">
                       <span>Words: {wordCount}</span>
                       <span>Time: {formatTime(timerSeconds)}</span>
+                      {studentAnswer.trim() && (
+                        <button
+                          type="button"
+                          onClick={handleClearDraft}
+                          className="text-[11px] text-slate-400 hover:text-rose-500 cursor-pointer underline transition-colors"
+                          title="Clear your current draft response"
+                        >
+                          Clear Draft
+                        </button>
+                      )}
                       {!timerRunning ? (
                         <button
                           type="button"
@@ -800,7 +869,7 @@ export function PracticeStudio({
 
                   <textarea
                     value={studentAnswer}
-                    onChange={(e) => setStudentAnswer(e.target.value)}
+                    onChange={(e) => handleAnswerChange(e.target.value)}
                     placeholder={
                       activePaper1Question.mark_value === 2
                         ? "Write the textbook definition here..."
@@ -920,13 +989,12 @@ export function PracticeStudio({
                   key={q.id}
                   onClick={() => {
                     setActivePaper2QIndex(idx);
-                    setStudentAnswer("");
                     setEvaluationResult(null);
                   }}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition-colors ${
                     idx === activePaper2QIndex
                       ? "bg-[#0F2042] dark:bg-[#38BDF8] text-white dark:text-[#0C1322]"
-                      : "bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300"
+                      : "bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700"
                   }`}
                 >
                   {q.partNumber} ({q.marks}m)
@@ -938,19 +1006,43 @@ export function PracticeStudio({
               {activePaper2Question.questionText}
             </h3>
 
+            <div className="flex items-center justify-between text-xs text-[#78716C] dark:text-neutral-400 mb-2">
+              <div className="flex items-center gap-2">
+                <span>Student Response:</span>
+                {studentAnswer.trim() ? (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-[10px] font-mono">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                    Draft auto-saved locally
+                  </span>
+                ) : null}
+              </div>
+              <div className="flex items-center gap-3">
+                <span className="font-mono">Words: {wordCount}</span>
+                {studentAnswer.trim() && (
+                  <button
+                    type="button"
+                    onClick={handleClearDraft}
+                    className="text-[11px] text-slate-400 hover:text-rose-500 cursor-pointer underline transition-colors"
+                  >
+                    Clear Draft
+                  </button>
+                )}
+              </div>
+            </div>
+
             <textarea
               value={studentAnswer}
-              onChange={(e) => setStudentAnswer(e.target.value)}
+              onChange={(e) => handleAnswerChange(e.target.value)}
               placeholder="Write your Paper 2 answer..."
               rows={8}
-              className="w-full p-4 bg-[#FAF9F6] dark:bg-black border border-[#E7E5E4] dark:border-neutral-700 rounded-xl text-sm"
+              className="w-full p-4 bg-[#FAF9F6] dark:bg-black border border-[#E7E5E4] dark:border-neutral-700 rounded-xl text-sm leading-relaxed text-[#1C1917] dark:text-white focus:ring-2 focus:ring-[#0F2042] dark:focus:ring-white focus:outline-none transition-all font-sans"
             />
 
             <div className="flex justify-end mt-4">
               <button
                 disabled={isEvaluating || !studentAnswer.trim()}
                 onClick={handleSubmitEvaluation}
-                className="px-6 py-2.5 text-xs font-bold rounded-lg bg-[#0F2042] dark:bg-[#38BDF8] text-white dark:text-[#0C1322] disabled:opacity-40"
+                className="px-6 py-2.5 text-xs font-bold rounded-lg bg-[#0F2042] dark:bg-[#38BDF8] text-white dark:text-[#0C1322] disabled:opacity-40 cursor-pointer shadow-xs"
               >
                 {isEvaluating ? "Evaluating..." : "Submit Answer ✓"}
               </button>
@@ -1034,18 +1126,42 @@ export function PracticeStudio({
                 <h3 className="font-academic-serif text-lg font-bold">
                   {vq.question_paraphrase}
                 </h3>
+                <div className="flex items-center justify-between text-xs text-[#78716C] dark:text-neutral-400">
+                  <div className="flex items-center gap-2">
+                    <span>Student Response:</span>
+                    {studentAnswer.trim() ? (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-[10px] font-mono">
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                        Draft auto-saved locally
+                      </span>
+                    ) : null}
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <span className="font-mono">Words: {wordCount}</span>
+                    {studentAnswer.trim() && (
+                      <button
+                        type="button"
+                        onClick={handleClearDraft}
+                        className="text-[11px] text-slate-400 hover:text-rose-500 cursor-pointer underline transition-colors"
+                      >
+                        Clear Draft
+                      </button>
+                    )}
+                  </div>
+                </div>
+
                 <textarea
                   value={studentAnswer}
-                  onChange={(e) => setStudentAnswer(e.target.value)}
+                  onChange={(e) => handleAnswerChange(e.target.value)}
                   placeholder="Write your answer..."
                   rows={6}
-                  className="w-full p-4 bg-[#FAF9F6] dark:bg-black border border-[#E7E5E4] dark:border-neutral-700 rounded-xl text-sm"
+                  className="w-full p-4 bg-[#FAF9F6] dark:bg-black border border-[#E7E5E4] dark:border-neutral-700 rounded-xl text-sm leading-relaxed text-[#1C1917] dark:text-white focus:ring-2 focus:ring-[#0F2042] dark:focus:ring-white focus:outline-none transition-all font-sans"
                 />
                 <div className="flex justify-end">
                   <button
                     disabled={isEvaluating || !studentAnswer.trim()}
                     onClick={handleSubmitEvaluation}
-                    className="px-6 py-2.5 text-xs font-bold rounded-lg bg-[#0F2042] dark:bg-[#38BDF8] text-white dark:text-[#0C1322] disabled:opacity-40"
+                    className="px-6 py-2.5 text-xs font-bold rounded-lg bg-[#0F2042] dark:bg-[#38BDF8] text-white dark:text-[#0C1322] disabled:opacity-40 cursor-pointer shadow-xs"
                   >
                     Submit Response ✓
                   </button>

@@ -29,7 +29,10 @@ import {
   Maximize2,
   GripVertical,
   X,
-  ArrowRight
+  ArrowRight,
+  Ghost,
+  Eye,
+  EyeOff
 } from 'lucide-react';
 
 // Visual themes definition with Roblox study game aesthetic
@@ -161,7 +164,24 @@ export default function StudySpace({
   });
 
   const isDraggingRef = useRef(false);
-  const dragStartRef = useRef({ x: 0, y: 0, startPosX: 0, startPosY: 0 });
+  const dragStartRef = useRef({ x: 0, y: 0, startPosX: 0, startPosY: 0, hasMoved: false });
+
+  // Size mode for minimized floating widget: 'micro' (ultra-slim pill capsule) vs 'compact' (card)
+  const [miniMode, setMiniMode] = useState(() => {
+    if (typeof window !== 'undefined') {
+      const saved = localStorage.getItem('ecbiz_study_minimode');
+      if (saved === 'compact' || saved === 'micro') return saved;
+    }
+    return 'micro'; // default to ultra-slim micro pill so it doesn't disturb students
+  });
+
+  // Ghost Mode: transparent HUD where background vanishes and numbers remain subtly legible
+  const [isGhostMode, setIsGhostMode] = useState(() => {
+    if (typeof window !== 'undefined') {
+      return localStorage.getItem('ecbiz_study_ghost') === 'true';
+    }
+    return false;
+  });
 
   // Session & anonymous access code state
   const [accessCode, setAccessCode] = useState('');
@@ -236,7 +256,10 @@ export default function StudySpace({
     try {
       setIsSyncing(true);
       const res = await fetch(`/api/study-space?code=${encodeURIComponent(code)}`);
-      if (!res.ok) throw new Error('Failed to fetch session');
+      const contentType = res.headers.get('content-type') || '';
+      if (!res.ok || !contentType.includes('application/json')) {
+        throw new Error('Server returned non-JSON response');
+      }
       const data = await res.json();
 
       if (data) {
@@ -247,17 +270,19 @@ export default function StudySpace({
           : ['default'];
         setUnlockedThemes(themes);
 
-        // Save local backup
-        localStorage.setItem('ecbiz_study_code', code);
-        localStorage.setItem('ecbiz_study_coins', String(data.coins ?? 0));
-        localStorage.setItem('ecbiz_study_streak', String(data.streak ?? 0));
-        localStorage.setItem('ecbiz_study_themes', JSON.stringify(themes));
+        // Save local backup safely
+        try {
+          localStorage.setItem('ecbiz_study_code', code);
+          localStorage.setItem('ecbiz_study_coins', String(data.coins ?? 0));
+          localStorage.setItem('ecbiz_study_streak', String(data.streak ?? 0));
+          localStorage.setItem('ecbiz_study_themes', JSON.stringify(themes));
+        } catch {}
 
         showToast(`Connected profile: ${code}`);
       }
     } catch (err) {
-      console.error(err);
-      showToast('Offline or using local profile');
+      console.warn('[StudySpace sync notice]:', err?.message || 'Using local profile');
+      showToast('Loaded local study profile');
     } finally {
       setIsSyncing(false);
     }
@@ -265,22 +290,41 @@ export default function StudySpace({
 
   // Initial load: check localStorage for existing code or generate a fresh one
   useEffect(() => {
-    let savedCode = localStorage.getItem('ecbiz_study_code');
+    let savedCode = '';
+    try {
+      savedCode = localStorage.getItem('ecbiz_study_code') || '';
+    } catch {}
+
     if (!savedCode) {
       savedCode = generateRandomToken();
-      localStorage.setItem('ecbiz_study_code', savedCode);
+      try {
+        localStorage.setItem('ecbiz_study_code', savedCode);
+      } catch {}
     }
     setAccessCode(savedCode);
     setCodeInput(savedCode);
 
-    const savedCoins = parseInt(localStorage.getItem('ecbiz_study_coins') || '0', 10);
-    const savedStreak = parseInt(localStorage.getItem('ecbiz_study_streak') || '0', 10);
-    const savedThemes = JSON.parse(localStorage.getItem('ecbiz_study_themes') || '["default"]');
-    const savedActiveTheme = localStorage.getItem('ecbiz_study_active_theme') || 'default';
+    let savedCoins = 0;
+    let savedStreak = 0;
+    let savedThemes = ['default'];
+    let savedActiveTheme = 'default';
+
+    try {
+      const rawCoins = localStorage.getItem('ecbiz_study_coins');
+      if (rawCoins) savedCoins = parseInt(rawCoins, 10);
+      const rawStreak = localStorage.getItem('ecbiz_study_streak');
+      if (rawStreak) savedStreak = parseInt(rawStreak, 10);
+      const rawThemes = localStorage.getItem('ecbiz_study_themes');
+      if (rawThemes) {
+        const parsed = JSON.parse(rawThemes);
+        if (Array.isArray(parsed) && parsed.length > 0) savedThemes = parsed;
+      }
+      savedActiveTheme = localStorage.getItem('ecbiz_study_active_theme') || 'default';
+    } catch {}
 
     setCoins(Number.isFinite(savedCoins) ? savedCoins : 0);
     setStreak(Number.isFinite(savedStreak) ? savedStreak : 0);
-    setUnlockedThemes(Array.isArray(savedThemes) ? savedThemes : ['default']);
+    setUnlockedThemes(savedThemes);
     if (THEMES[savedActiveTheme]) {
       setActiveThemeId(savedActiveTheme);
     }
@@ -289,16 +333,43 @@ export default function StudySpace({
     fetchSessionData(savedCode);
   }, [fetchSessionData]);
 
+  // Ghost mode toggle and tap-to-wake handlers
+  const toggleGhostMode = useCallback((e) => {
+    if (e) e.stopPropagation();
+    setIsGhostMode((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('ecbiz_study_ghost', String(next));
+      } catch {}
+      if (next) {
+        showToast('👻 Ghost Mode ON: Transparent HUD. Tap or click anywhere on it to wake up!', 3000);
+      } else {
+        showToast('Ghost Mode OFF: Normal visibility restored', 2000);
+      }
+      return next;
+    });
+  }, [showToast]);
+
+  const wakeFromGhostMode = useCallback(() => {
+    if (isGhostMode) {
+      setIsGhostMode(false);
+      try {
+        localStorage.setItem('ecbiz_study_ghost', 'false');
+      } catch {}
+      showToast('Study Space: Normal visibility restored', 2000);
+    }
+  }, [isGhostMode, showToast]);
+
   // Window resize listener to keep movable widget clamped inside viewport
   useEffect(() => {
     const handleResize = () => {
       setPosition((curr) => {
-        const widgetWidth = 340;
-        const widgetHeight = 180;
-        const maxX = Math.max(12, window.innerWidth - widgetWidth - 12);
-        const maxY = Math.max(12, window.innerHeight - widgetHeight - 12);
-        const clampedX = Math.max(12, Math.min(maxX, curr.x));
-        const clampedY = Math.max(12, Math.min(maxY, curr.y));
+        const widgetWidth = miniMode === 'micro' ? 240 : 290;
+        const widgetHeight = miniMode === 'micro' ? 44 : 150;
+        const maxX = Math.max(8, window.innerWidth - widgetWidth - 8);
+        const maxY = Math.max(8, window.innerHeight - widgetHeight - 8);
+        const clampedX = Math.max(8, Math.min(maxX, curr.x));
+        const clampedY = Math.max(8, Math.min(maxY, curr.y));
         if (clampedX !== curr.x || clampedY !== curr.y) {
           return { x: clampedX, y: clampedY };
         }
@@ -307,7 +378,7 @@ export default function StudySpace({
     };
     window.addEventListener('resize', handleResize);
     return () => window.removeEventListener('resize', handleResize);
-  }, []);
+  }, [miniMode]);
 
   // Pointer drag handler for the movable mini popup widget
   const handlePointerDownDrag = (e) => {
@@ -321,6 +392,7 @@ export default function StudySpace({
       y: e.clientY,
       startPosX: position.x,
       startPosY: position.y,
+      hasMoved: false,
     };
 
     const handlePointerMove = (moveEvent) => {
@@ -328,13 +400,17 @@ export default function StudySpace({
       const deltaX = moveEvent.clientX - dragStartRef.current.x;
       const deltaY = moveEvent.clientY - dragStartRef.current.y;
 
-      const widgetWidth = 340;
-      const widgetHeight = 180;
-      const maxX = Math.max(12, window.innerWidth - widgetWidth - 12);
-      const maxY = Math.max(12, window.innerHeight - widgetHeight - 12);
+      if (Math.abs(deltaX) > 4 || Math.abs(deltaY) > 4) {
+        dragStartRef.current.hasMoved = true;
+      }
 
-      const nextX = Math.max(12, Math.min(maxX, dragStartRef.current.startPosX + deltaX));
-      const nextY = Math.max(12, Math.min(maxY, dragStartRef.current.startPosY + deltaY));
+      const widgetWidth = miniMode === 'micro' ? 240 : 290;
+      const widgetHeight = miniMode === 'micro' ? 44 : 150;
+      const maxX = Math.max(8, window.innerWidth - widgetWidth - 8);
+      const maxY = Math.max(8, window.innerHeight - widgetHeight - 8);
+
+      const nextX = Math.max(8, Math.min(maxX, dragStartRef.current.startPosX + deltaX));
+      const nextY = Math.max(8, Math.min(maxY, dragStartRef.current.startPosY + deltaY));
 
       setPosition({ x: nextX, y: nextY });
     };
@@ -343,8 +419,16 @@ export default function StudySpace({
       isDraggingRef.current = false;
       window.removeEventListener('pointermove', handlePointerMove);
       window.removeEventListener('pointerup', handlePointerUp);
+
+      // If clicked/tapped without moving in ghost mode, wake it back up!
+      if (!dragStartRef.current.hasMoved && isGhostMode) {
+        wakeFromGhostMode();
+      }
+
       setPosition((curr) => {
-        localStorage.setItem('ecbiz_study_pos', JSON.stringify(curr));
+        try {
+          localStorage.setItem('ecbiz_study_pos', JSON.stringify(curr));
+        } catch {}
         return curr;
       });
     };
@@ -640,123 +724,356 @@ export default function StudySpace({
     <>
       {/* ========================================================================= */}
       {/* 1. COMPACT MOVABLE FLOATING POPUP WIDGET (Active when shrunk / minimized) */}
+      {/* Supports Ultra-Slim Micro Pill, Compact Card, & Ghost Transparent Mode   */}
       {/* ========================================================================= */}
       {!isExpanded && (
         <div
           onPointerDown={handlePointerDownDrag}
+          onClick={() => {
+            // If in ghost mode, tapping or clicking anywhere wakes it up!
+            if (isGhostMode) {
+              wakeFromGhostMode();
+            }
+          }}
           style={{
             left: `${position.x}px`,
             top: `${position.y}px`,
             touchAction: 'none',
           }}
-          className={`fixed z-[90] w-[320px] sm:w-[350px] rounded-3xl border ${currentTheme.card} select-none shadow-[0_20px_50px_rgba(0,0,0,0.6)] backdrop-blur-2xl transition-shadow duration-300 animate-in fade-in zoom-in-95`}
+          className={`fixed z-[90] select-none transition-all duration-300 animate-in fade-in zoom-in-95 ${
+            isGhostMode
+              ? 'opacity-25 hover:opacity-95 bg-black/25 border border-white/10 shadow-none backdrop-blur-none cursor-pointer'
+              : `border ${currentTheme.card} shadow-[0_16px_40px_rgba(0,0,0,0.5)] backdrop-blur-2xl`
+          } ${
+            miniMode === 'micro'
+              ? 'rounded-full px-2.5 py-1.5'
+              : 'w-[280px] sm:w-[300px] rounded-3xl'
+          }`}
+          title={
+            isGhostMode
+              ? 'Ghost Mode Active • Tap or click anywhere on this widget to wake up'
+              : 'Drag to reposition • Click Expand for full room'
+          }
         >
-          {/* Draggable Header Handle */}
-          <div className="flex items-center justify-between px-3.5 py-2.5 border-b border-white/10 cursor-grab active:cursor-grabbing">
-            <div className="flex items-center gap-2">
-              <GripVertical className="w-3.5 h-3.5 text-white/40" />
-              <div className="flex items-center gap-1.5">
-                <span
-                  className={`w-2 h-2 rounded-full ${
-                    isRunning ? 'bg-emerald-400 animate-ping' : 'bg-white/40'
-                  }`}
-                />
-                <span className="text-[11px] font-bold tracking-wide text-white/80">
-                  {timerMode === 'focus' ? 'Study Focus' : 'Short Break'}
+          {/* ----------------------------------------------------------------- */}
+          {/* A. ULTRA-SLIM MICRO PILL MODE (Extremely compact & non-disturbing) */}
+          {/* ----------------------------------------------------------------- */}
+          {miniMode === 'micro' ? (
+            isGhostMode ? (
+              /* Ghost Mode inside Micro Pill: Transparent with legible digits */
+              <div className="flex items-center gap-2 px-1 py-0.5">
+                <div className="flex items-center gap-1.5 cursor-grab active:cursor-grabbing">
+                  <GripVertical className="w-3 h-3 text-white/40" />
+                  <span
+                    className={`w-1.5 h-1.5 rounded-full ${
+                      isRunning ? 'bg-emerald-400 animate-ping' : 'bg-white/40'
+                    }`}
+                  />
+                </div>
+                {/* Legible numbers that can still be seen */}
+                <span className="font-mono text-xs sm:text-sm font-black tabular-nums tracking-wider text-white/90 drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)]">
+                  {formatTime(timeLeft)}
+                </span>
+                <span className="text-[10px] text-white/60 flex items-center gap-1 pl-1 font-sans">
+                  <Ghost className="w-2.5 h-2.5 text-amber-300/80 animate-pulse" />
+                  <span className="hidden sm:inline">Tap to wake</span>
                 </span>
               </div>
-            </div>
-
-            <div className="flex items-center gap-1.5">
-              {/* Quick Sound Mute/Unmute */}
-              <button
-                onClick={toggleAllSounds}
-                className={`p-1.5 rounded-lg border transition ${
-                  isAnySoundActive
-                    ? 'bg-indigo-600/30 border-indigo-400/50 text-indigo-300'
-                    : 'bg-white/5 border-white/10 text-white/50 hover:text-white'
-                }`}
-                title={isAnySoundActive ? 'Mute Ambient Audio' : 'Play Lo-Fi/Rain Audio'}
-              >
-                {isAnySoundActive ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
-              </button>
-
-              {/* Maximize Button */}
-              <button
-                onClick={() => handleSetExpanded(true)}
-                className="flex items-center gap-1 px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] font-semibold text-white/90 transition border border-white/10"
-                title="Expand to Full Study Space"
-              >
-                <Maximize2 className="w-3 h-3" />
-                <span>Expand</span>
-              </button>
-
-              {/* Close Widget */}
-              {onClose && (
-                <button
-                  onClick={onClose}
-                  className="p-1 rounded-lg text-white/40 hover:text-white hover:bg-white/10 transition"
-                  title="Close Widget"
+            ) : (
+              /* Normal Micro Pill: Sleek, compact capsule */
+              <div className="flex items-center gap-1.5 sm:gap-2">
+                {/* Drag Handle & Status Dot */}
+                <div
+                  className="flex items-center gap-1 cursor-grab active:cursor-grabbing pl-0.5"
+                  title="Drag to reposition anywhere"
                 >
-                  <X className="w-3.5 h-3.5" />
+                  <GripVertical className="w-3.5 h-3.5 text-white/40 hover:text-white/80 transition" />
+                  <span
+                    className={`w-2 h-2 rounded-full ${
+                      isRunning ? 'bg-emerald-400 animate-ping' : 'bg-white/40'
+                    }`}
+                    title={isRunning ? 'Timer Running' : 'Timer Paused'}
+                  />
+                </div>
+
+                {/* Clock digits - click opens full space */}
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleSetExpanded(true);
+                  }}
+                  className="font-mono text-xs sm:text-sm font-black tabular-nums tracking-wide text-white hover:text-indigo-200 transition px-1 py-0.5 rounded cursor-pointer"
+                  title="Click to expand to full Study Space"
+                >
+                  {formatTime(timeLeft)}
                 </button>
-              )}
-            </div>
-          </div>
 
-          {/* Mini Body: Live Timer Digits & Controls */}
-          <div className="p-3.5 flex items-center justify-between gap-3">
-            {/* Clock Digits */}
-            <div
-              onClick={() => handleSetExpanded(true)}
-              className="cursor-pointer group flex flex-col"
-              title="Click to view full room"
-            >
-              <div className="text-3xl font-black font-mono tracking-tight tabular-nums text-transparent bg-clip-text bg-gradient-to-b from-white to-white/80 group-hover:opacity-80 transition">
-                {formatTime(timeLeft)}
-              </div>
-              <div className="flex items-center gap-2 text-[10px] text-white/50">
-                <span className="flex items-center gap-1 text-amber-300 font-semibold">
-                  <Coins className="w-3 h-3 text-amber-400" />
-                  {coins}
-                </span>
-                <span>•</span>
-                <span className="flex items-center gap-1 text-orange-300 font-semibold">
-                  <Flame className="w-3 h-3 text-orange-400" />
-                  {streak}d
-                </span>
-              </div>
-            </div>
+                {/* Play / Pause */}
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleStartPause();
+                  }}
+                  className={`w-6 h-6 rounded-full flex items-center justify-center transition active:scale-90 shadow-sm cursor-pointer ${
+                    isRunning
+                      ? 'bg-emerald-500 hover:bg-emerald-400 text-white'
+                      : 'bg-white/10 hover:bg-white/20 text-white/90'
+                  }`}
+                  title={isRunning ? 'Pause' : 'Start Focus'}
+                >
+                  {isRunning ? (
+                    <Pause className="w-2.5 h-2.5 fill-current" />
+                  ) : (
+                    <Play className="w-2.5 h-2.5 fill-current ml-0.5" />
+                  )}
+                </button>
 
-            {/* Quick Actions (Play/Pause, Reset) */}
-            <div className="flex items-center gap-2">
-              <button
-                onClick={handleStartPause}
-                className={`p-2.5 rounded-2xl font-bold transition transform active:scale-95 shadow-md flex items-center justify-center ${currentTheme.button}`}
-                title={isRunning ? 'Pause' : 'Start Focus'}
-              >
-                {isRunning ? (
-                  <Pause className="w-4 h-4 fill-current" />
-                ) : (
-                  <Play className="w-4 h-4 fill-current ml-0.5" />
+                {/* Ghost Mode Toggle */}
+                <button
+                  onClick={toggleGhostMode}
+                  className="w-6 h-6 rounded-full bg-white/5 hover:bg-white/20 text-white/60 hover:text-amber-300 flex items-center justify-center transition active:scale-90 cursor-pointer"
+                  title="Ghost Mode (Fairly transparent, numbers stay visible)"
+                >
+                  <Ghost className="w-3 h-3" />
+                </button>
+
+                {/* Switch to Card view */}
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setMiniMode('compact');
+                    try {
+                      localStorage.setItem('ecbiz_study_minimode', 'compact');
+                    } catch {}
+                    showToast('Switched to Card view', 1500);
+                  }}
+                  className="w-6 h-6 rounded-full bg-white/5 hover:bg-white/20 text-white/60 hover:text-white flex items-center justify-center transition active:scale-90 cursor-pointer"
+                  title="Switch to Card view (with coins & streak)"
+                >
+                  <Maximize2 className="w-2.5 h-2.5" />
+                </button>
+
+                {/* Expand to Full Room */}
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleSetExpanded(true);
+                  }}
+                  className="px-2 py-0.5 rounded-full bg-indigo-600 hover:bg-indigo-500 text-white text-[10px] font-bold flex items-center gap-1 shadow-sm transition active:scale-90 cursor-pointer"
+                  title="Open Fullscreen Study Realm"
+                >
+                  <ExternalLink className="w-2.5 h-2.5" />
+                  <span className="hidden sm:inline">Max</span>
+                </button>
+
+                {/* Close widget */}
+                {onClose && (
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onClose();
+                    }}
+                    className="w-5 h-5 rounded-full text-white/40 hover:text-white hover:bg-white/10 flex items-center justify-center transition cursor-pointer"
+                    title="Close floating timer"
+                  >
+                    <X className="w-2.5 h-2.5" />
+                  </button>
                 )}
-              </button>
+              </div>
+            )
+          ) : (
+            /* ----------------------------------------------------------------- */
+            /* B. COMPACT CARD MODE (Slim card with coins, streak, audio)        */
+            /* ----------------------------------------------------------------- */
+            isGhostMode ? (
+              /* Ghost Mode inside Compact Card */
+              <div className="p-3 flex flex-col gap-2">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-1.5 cursor-grab active:cursor-grabbing">
+                    <GripVertical className="w-3 h-3 text-white/40" />
+                    <span
+                      className={`w-1.5 h-1.5 rounded-full ${
+                        isRunning ? 'bg-emerald-400 animate-ping' : 'bg-white/40'
+                      }`}
+                    />
+                    <span className="text-[10px] font-mono text-white/50">Ghost HUD</span>
+                  </div>
+                  <div className="flex items-center gap-1 text-[10px] text-white/60">
+                    <Ghost className="w-3 h-3 text-amber-300 animate-pulse" />
+                    <span>Tap anywhere to wake</span>
+                  </div>
+                </div>
+                <div className="flex items-center justify-between">
+                  <div className="text-2xl font-black font-mono tracking-tight tabular-nums text-white/90 drop-shadow-[0_2px_4px_rgba(0,0,0,0.95)]">
+                    {formatTime(timeLeft)}
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleStartPause();
+                      }}
+                      className="p-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white cursor-pointer"
+                    >
+                      {isRunning ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              /* Normal Compact Card */
+              <div>
+                {/* Draggable Header Handle */}
+                <div className="flex items-center justify-between px-3 py-2 border-b border-white/10 cursor-grab active:cursor-grabbing">
+                  <div className="flex items-center gap-1.5">
+                    <GripVertical className="w-3.5 h-3.5 text-white/40" />
+                    <div className="flex items-center gap-1.5">
+                      <span
+                        className={`w-2 h-2 rounded-full ${
+                          isRunning ? 'bg-emerald-400 animate-ping' : 'bg-white/40'
+                        }`}
+                      />
+                      <span className="text-[11px] font-bold tracking-wide text-white/80">
+                        {timerMode === 'focus' ? 'Study Focus' : 'Break'}
+                      </span>
+                    </div>
+                  </div>
 
-              <button
-                onClick={handleResetTimer}
-                className="p-2.5 rounded-2xl bg-white/10 hover:bg-white/20 text-white/70 hover:text-white border border-white/10 transition active:scale-95"
-                title="Reset Timer"
-              >
-                <RotateCcw className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
+                  <div className="flex items-center gap-1">
+                    {/* Ghost Mode Toggle */}
+                    <button
+                      onClick={toggleGhostMode}
+                      className="p-1 rounded-lg bg-white/5 hover:bg-white/15 text-white/60 hover:text-amber-300 border border-white/10 transition cursor-pointer"
+                      title="Ghost Mode (Fairly transparent, numbers stay visible)"
+                    >
+                      <Ghost className="w-3 h-3" />
+                    </button>
 
-          {/* Mini Visualizer strip if running */}
-          {isRunning && (
-            <div className="h-1 bg-white/10 w-full overflow-hidden rounded-b-3xl">
-              <div className="h-full bg-gradient-to-r from-emerald-400 to-indigo-500 animate-pulse w-full" />
-            </div>
+                    {/* Shrink to Micro Pill */}
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setMiniMode('micro');
+                        try {
+                          localStorage.setItem('ecbiz_study_minimode', 'micro');
+                        } catch {}
+                        showToast('Shrunk to Micro Pill capsule', 1500);
+                      }}
+                      className="p-1 rounded-lg bg-white/5 hover:bg-white/15 text-white/60 hover:text-white border border-white/10 transition cursor-pointer"
+                      title="Shrink even smaller to Micro Pill"
+                    >
+                      <Minimize2 className="w-3 h-3" />
+                    </button>
+
+                    {/* Quick Sound Mute/Unmute */}
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        toggleAllSounds();
+                      }}
+                      className={`p-1 rounded-lg border transition cursor-pointer ${
+                        isAnySoundActive
+                          ? 'bg-indigo-600/30 border-indigo-400/50 text-indigo-300'
+                          : 'bg-white/5 border-white/10 text-white/50 hover:text-white'
+                      }`}
+                      title={isAnySoundActive ? 'Mute Ambient Audio' : 'Play Lo-Fi/Rain Audio'}
+                    >
+                      {isAnySoundActive ? <Volume2 className="w-3 h-3" /> : <VolumeX className="w-3 h-3" />}
+                    </button>
+
+                    {/* Maximize to full room */}
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleSetExpanded(true);
+                      }}
+                      className="p-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white transition border border-indigo-400/40 cursor-pointer"
+                      title="Expand to Full Study Realm"
+                    >
+                      <ExternalLink className="w-3 h-3" />
+                    </button>
+
+                    {/* Close Widget */}
+                    {onClose && (
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onClose();
+                        }}
+                        className="p-1 rounded-lg text-white/40 hover:text-white hover:bg-white/10 transition cursor-pointer"
+                        title="Close Widget"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {/* Mini Card Body: Live Timer Digits & Controls */}
+                <div className="p-3 flex items-center justify-between gap-2.5">
+                  {/* Clock Digits & Stats */}
+                  <div
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleSetExpanded(true);
+                    }}
+                    className="cursor-pointer group flex flex-col"
+                    title="Click to view full room"
+                  >
+                    <div className="text-2xl font-black font-mono tracking-tight tabular-nums text-transparent bg-clip-text bg-gradient-to-b from-white to-white/80 group-hover:opacity-80 transition">
+                      {formatTime(timeLeft)}
+                    </div>
+                    <div className="flex items-center gap-2 text-[10px] text-white/50">
+                      <span className="flex items-center gap-1 text-amber-300 font-semibold">
+                        <Coins className="w-3 h-3 text-amber-400" />
+                        {coins}
+                      </span>
+                      <span>•</span>
+                      <span className="flex items-center gap-1 text-orange-300 font-semibold">
+                        <Flame className="w-3 h-3 text-orange-400" />
+                        {streak}d
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Quick Actions (Play/Pause, Reset) */}
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleStartPause();
+                      }}
+                      className={`p-2 rounded-xl font-bold transition transform active:scale-95 shadow-md flex items-center justify-center cursor-pointer ${currentTheme.button}`}
+                      title={isRunning ? 'Pause' : 'Start Focus'}
+                    >
+                      {isRunning ? (
+                        <Pause className="w-3.5 h-3.5 fill-current" />
+                      ) : (
+                        <Play className="w-3.5 h-3.5 fill-current ml-0.5" />
+                      )}
+                    </button>
+
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleResetTimer();
+                      }}
+                      className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white/70 hover:text-white border border-white/10 transition active:scale-95 cursor-pointer"
+                      title="Reset Timer"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+
+                {/* Mini Visualizer strip if running */}
+                {isRunning && (
+                  <div className="h-0.5 bg-white/10 w-full overflow-hidden rounded-b-3xl">
+                    <div className="h-full bg-gradient-to-r from-emerald-400 to-indigo-500 animate-pulse w-full" />
+                  </div>
+                )}
+              </div>
+            )
           )}
         </div>
       )}

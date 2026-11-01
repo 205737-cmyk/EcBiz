@@ -24,7 +24,12 @@ import {
   CheckCircle2,
   Lock,
   ExternalLink,
-  Laptop
+  Laptop,
+  Minimize2,
+  Maximize2,
+  GripVertical,
+  X,
+  ArrowRight
 } from 'lucide-react';
 
 // Visual themes definition with Roblox study game aesthetic
@@ -118,7 +123,46 @@ const generateRandomToken = () => {
   return `STUDY-${rand}`;
 };
 
-export default function StudySpace() {
+export default function StudySpace({
+  isExpanded: externalIsExpanded,
+  onToggleExpand,
+  isVisible: externalIsVisible = true,
+  onClose,
+}) {
+  // Controlled or uncontrolled expanded mode
+  const [internalExpanded, setInternalExpanded] = useState(true);
+  const isExpanded = externalIsExpanded !== undefined ? externalIsExpanded : internalExpanded;
+
+  const handleSetExpanded = (val) => {
+    if (onToggleExpand) {
+      onToggleExpand(val);
+    } else {
+      setInternalExpanded(val);
+    }
+  };
+
+  // Movable mini widget position state
+  const [position, setPosition] = useState(() => {
+    if (typeof window !== 'undefined') {
+      const saved = localStorage.getItem('ecbiz_study_pos');
+      if (saved) {
+        try {
+          const parsed = JSON.parse(saved);
+          if (typeof parsed.x === 'number' && typeof parsed.y === 'number') {
+            return parsed;
+          }
+        } catch {}
+      }
+      const w = window.innerWidth || 1024;
+      const h = window.innerHeight || 768;
+      return { x: Math.max(16, w - 360), y: Math.max(16, h - 230) };
+    }
+    return { x: 30, y: 30 };
+  });
+
+  const isDraggingRef = useRef(false);
+  const dragStartRef = useRef({ x: 0, y: 0, startPosX: 0, startPosY: 0 });
+
   // Session & anonymous access code state
   const [accessCode, setAccessCode] = useState('');
   const [codeInput, setCodeInput] = useState('');
@@ -126,7 +170,7 @@ export default function StudySpace() {
   const [streak, setStreak] = useState(0);
   const [unlockedThemes, setUnlockedThemes] = useState(['default']);
   const [activeThemeId, setActiveThemeId] = useState('default');
-  
+
   // UI Panels state
   const [isStoreOpen, setIsStoreOpen] = useState(false);
   const [isProfileOpen, setIsProfileOpen] = useState(false);
@@ -245,6 +289,70 @@ export default function StudySpace() {
     fetchSessionData(savedCode);
   }, [fetchSessionData]);
 
+  // Window resize listener to keep movable widget clamped inside viewport
+  useEffect(() => {
+    const handleResize = () => {
+      setPosition((curr) => {
+        const widgetWidth = 340;
+        const widgetHeight = 180;
+        const maxX = Math.max(12, window.innerWidth - widgetWidth - 12);
+        const maxY = Math.max(12, window.innerHeight - widgetHeight - 12);
+        const clampedX = Math.max(12, Math.min(maxX, curr.x));
+        const clampedY = Math.max(12, Math.min(maxY, curr.y));
+        if (clampedX !== curr.x || clampedY !== curr.y) {
+          return { x: clampedX, y: clampedY };
+        }
+        return curr;
+      });
+    };
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
+
+  // Pointer drag handler for the movable mini popup widget
+  const handlePointerDownDrag = (e) => {
+    if (e.target.closest('button') || e.target.closest('input') || e.target.closest('a')) {
+      return;
+    }
+    e.preventDefault();
+    isDraggingRef.current = true;
+    dragStartRef.current = {
+      x: e.clientX,
+      y: e.clientY,
+      startPosX: position.x,
+      startPosY: position.y,
+    };
+
+    const handlePointerMove = (moveEvent) => {
+      if (!isDraggingRef.current) return;
+      const deltaX = moveEvent.clientX - dragStartRef.current.x;
+      const deltaY = moveEvent.clientY - dragStartRef.current.y;
+
+      const widgetWidth = 340;
+      const widgetHeight = 180;
+      const maxX = Math.max(12, window.innerWidth - widgetWidth - 12);
+      const maxY = Math.max(12, window.innerHeight - widgetHeight - 12);
+
+      const nextX = Math.max(12, Math.min(maxX, dragStartRef.current.startPosX + deltaX));
+      const nextY = Math.max(12, Math.min(maxY, dragStartRef.current.startPosY + deltaY));
+
+      setPosition({ x: nextX, y: nextY });
+    };
+
+    const handlePointerUp = () => {
+      isDraggingRef.current = false;
+      window.removeEventListener('pointermove', handlePointerMove);
+      window.removeEventListener('pointerup', handlePointerUp);
+      setPosition((curr) => {
+        localStorage.setItem('ecbiz_study_pos', JSON.stringify(curr));
+        return curr;
+      });
+    };
+
+    window.addEventListener('pointermove', handlePointerMove);
+    window.addEventListener('pointerup', handlePointerUp);
+  };
+
   // Switch access code handler
   const handleConnectCode = () => {
     const clean = codeInput.trim().toUpperCase();
@@ -283,7 +391,7 @@ export default function StudySpace() {
     showToast('Token copied to clipboard!');
   };
 
-  // Audio mixer: Web Audio synth fallback for resilient audio without broken links
+  // Audio mixer: Web Audio synth fallback
   const initWebAudioNoise = (type) => {
     try {
       if (!webAudioCtxRef.current) {
@@ -295,7 +403,6 @@ export default function StudySpace() {
         ctx.resume();
       }
 
-      // Generate soft pink noise or calm tone
       const bufferSize = ctx.sampleRate * 2;
       const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
       const data = buffer.getChannelData(0);
@@ -341,19 +448,16 @@ export default function StudySpace() {
     if (!track) return;
 
     if (!isPlaying) {
-      // Start track
       const audio = audioRefs.current[trackId];
       if (audio) {
         audio.volume = masterVolume;
         audio.play().catch(() => {
-          // If browser restricts audio URL or CORS fails, activate clean Web Audio procedural generator
           if (!webAudioNodesRef.current[trackId]) {
             webAudioNodesRef.current[trackId] = initWebAudioNoise(track.type);
           }
         });
       }
     } else {
-      // Pause track
       const audio = audioRefs.current[trackId];
       if (audio) {
         audio.pause();
@@ -364,6 +468,29 @@ export default function StudySpace() {
         } catch {}
         webAudioNodesRef.current[trackId] = null;
       }
+    }
+  };
+
+  // Quick mute/unmute all sounds
+  const toggleAllSounds = () => {
+    const hasAnyActive = Object.values(activeSounds).some(Boolean);
+    if (hasAnyActive) {
+      // Mute all
+      const muted = {};
+      Object.keys(activeSounds).forEach((k) => {
+        muted[k] = false;
+        if (audioRefs.current[k]) audioRefs.current[k].pause();
+        if (webAudioNodesRef.current[k]) {
+          try {
+            webAudioNodesRef.current[k].source.stop();
+          } catch {}
+          webAudioNodesRef.current[k] = null;
+        }
+      });
+      setActiveSounds(muted);
+    } else {
+      // Play first track by default (rain)
+      toggleSoundTrack('rain');
     }
   };
 
@@ -385,7 +512,7 @@ export default function StudySpace() {
   // 1-minute ticker tracking ref
   const elapsedSecondCounter = useRef(0);
 
-  // Main Pomodoro Countdown interval
+  // Main Pomodoro Countdown interval (runs continuously across both expanded & mini widget states)
   useEffect(() => {
     let timer = null;
 
@@ -407,7 +534,6 @@ export default function StudySpace() {
             setCoins((prevCoins) => {
               const updatedCoins = prevCoins + 1;
               localStorage.setItem('ecbiz_study_coins', String(updatedCoins));
-              // Sync with API in background
               syncToSupabase(accessCode, updatedCoins, streak, unlockedThemes);
               return updatedCoins;
             });
@@ -416,7 +542,6 @@ export default function StudySpace() {
         }
       }, 1000);
     } else if (timeLeft === 0 && isRunning) {
-      // Completed full session block
       setIsRunning(false);
       if (timerMode === 'focus') {
         const bonusCoins = 25;
@@ -429,11 +554,9 @@ export default function StudySpace() {
         localStorage.setItem('ecbiz_study_coins', String(newCoins));
         localStorage.setItem('ecbiz_study_streak', String(newStreak));
 
-        // Sync milestone with Supabase
         syncToSupabase(accessCode, newCoins, newStreak, unlockedThemes);
 
         showToast(`🎉 Focus Session Complete! +25 Coins & Streak increased to ${newStreak}!`);
-        // Switch to Break Mode
         setTimerMode('break');
         setTimeLeft(BREAK_TIME);
       } else {
@@ -479,7 +602,6 @@ export default function StudySpace() {
     if (!theme) return;
 
     if (unlockedThemes.includes(themeId)) {
-      // Already unlocked, equip directly
       setActiveThemeId(themeId);
       localStorage.setItem('ecbiz_study_active_theme', themeId);
       showToast(`Equipped ${theme.name}!`);
@@ -506,454 +628,627 @@ export default function StudySpace() {
     showToast(`Unlocked and equipped ${theme.name}! 🎉`);
   };
 
-  return (
-    <div className={`min-h-screen transition-colors duration-700 ${currentTheme.background} relative overflow-hidden font-sans select-none`}>
-      {/* Background ambient lighting effects */}
-      <div
-        className="absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[700px] h-[550px] rounded-full blur-[140px] pointer-events-none opacity-40 transition-all duration-1000"
-        style={{ background: currentTheme.glow }}
-      />
-      <div className="absolute -bottom-20 -left-20 w-96 h-96 rounded-full blur-[130px] bg-indigo-600/10 pointer-events-none" />
-      <div className="absolute -top-20 -right-20 w-96 h-96 rounded-full blur-[130px] bg-purple-600/10 pointer-events-none" />
+  if (!externalIsVisible) {
+    return null;
+  }
 
-      {/* Floating Roblox-style Header Navigation */}
-      <header className="relative z-20 max-w-6xl mx-auto pt-6 px-4 sm:px-6">
-        <div className={`flex items-center justify-between p-3.5 sm:p-4 rounded-3xl border ${currentTheme.card}`}>
-          {/* Logo & Aesthetic Brand */}
-          <div className="flex items-center gap-3">
-            <div className={`w-10 h-10 rounded-2xl bg-gradient-to-tr ${currentTheme.accent} flex items-center justify-center shadow-lg shadow-black/30`}>
-              <Laptop className="w-5 h-5 text-white" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="font-bold tracking-tight text-base sm:text-lg">Study Space</span>
-                <span className="text-[10px] font-extrabold uppercase tracking-widest px-2 py-0.5 rounded-full bg-white/10 text-white/80">
-                  Lo-Fi Hub
+  // Check if any sound is currently active
+  const isAnySoundActive = Object.values(activeSounds).some(Boolean);
+
+  return (
+    <>
+      {/* ========================================================================= */}
+      {/* 1. COMPACT MOVABLE FLOATING POPUP WIDGET (Active when shrunk / minimized) */}
+      {/* ========================================================================= */}
+      {!isExpanded && (
+        <div
+          onPointerDown={handlePointerDownDrag}
+          style={{
+            left: `${position.x}px`,
+            top: `${position.y}px`,
+            touchAction: 'none',
+          }}
+          className={`fixed z-50 w-[320px] sm:w-[350px] rounded-3xl border ${currentTheme.card} select-none shadow-[0_20px_50px_rgba(0,0,0,0.6)] backdrop-blur-2xl transition-shadow duration-300 animate-in fade-in zoom-in-95`}
+        >
+          {/* Draggable Header Handle */}
+          <div className="flex items-center justify-between px-3.5 py-2.5 border-b border-white/10 cursor-grab active:cursor-grabbing">
+            <div className="flex items-center gap-2">
+              <GripVertical className="w-3.5 h-3.5 text-white/40" />
+              <div className="flex items-center gap-1.5">
+                <span
+                  className={`w-2 h-2 rounded-full ${
+                    isRunning ? 'bg-emerald-400 animate-ping' : 'bg-white/40'
+                  }`}
+                />
+                <span className="text-[11px] font-bold tracking-wide text-white/80">
+                  {timerMode === 'focus' ? 'Study Focus' : 'Short Break'}
                 </span>
               </div>
-              <p className="text-xs text-white/50 hidden sm:block">Aesthetic Roblox-inspired focus realm</p>
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              {/* Quick Sound Mute/Unmute */}
+              <button
+                onClick={toggleAllSounds}
+                className={`p-1.5 rounded-lg border transition ${
+                  isAnySoundActive
+                    ? 'bg-indigo-600/30 border-indigo-400/50 text-indigo-300'
+                    : 'bg-white/5 border-white/10 text-white/50 hover:text-white'
+                }`}
+                title={isAnySoundActive ? 'Mute Ambient Audio' : 'Play Lo-Fi/Rain Audio'}
+              >
+                {isAnySoundActive ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
+              </button>
+
+              {/* Maximize Button */}
+              <button
+                onClick={() => handleSetExpanded(true)}
+                className="flex items-center gap-1 px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] font-semibold text-white/90 transition border border-white/10"
+                title="Expand to Full Study Space"
+              >
+                <Maximize2 className="w-3 h-3" />
+                <span>Expand</span>
+              </button>
+
+              {/* Close Widget */}
+              {onClose && (
+                <button
+                  onClick={onClose}
+                  className="p-1 rounded-lg text-white/40 hover:text-white hover:bg-white/10 transition"
+                  title="Close Widget"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
             </div>
           </div>
 
-          {/* Gamified Stat Badges & Action Buttons */}
-          <div className="flex items-center gap-2 sm:gap-3">
-            {/* Coins Counter */}
-            <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-2xl bg-amber-500/10 border border-amber-500/25 text-amber-300 font-semibold text-xs sm:text-sm">
-              <Coins className="w-4 h-4 text-amber-400 animate-pulse" />
-              <span>{coins}</span>
-              <span className="text-[10px] text-amber-400/70 hidden sm:inline">Coins</span>
-            </div>
-
-            {/* Streak Counter */}
-            <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-2xl bg-orange-500/10 border border-orange-500/25 text-orange-300 font-semibold text-xs sm:text-sm">
-              <Flame className="w-4 h-4 text-orange-400" />
-              <span>{streak}</span>
-              <span className="text-[10px] text-orange-400/70 hidden sm:inline">Day Streak</span>
-            </div>
-
-            {/* Theme Shop Button */}
-            <button
-              onClick={() => setIsStoreOpen(true)}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-2xl bg-white/10 hover:bg-white/15 border border-white/15 text-xs sm:text-sm font-medium transition active:scale-95"
-              title="Cosmetics Shop"
+          {/* Mini Body: Live Timer Digits & Controls */}
+          <div className="p-3.5 flex items-center justify-between gap-3">
+            {/* Clock Digits */}
+            <div
+              onClick={() => handleSetExpanded(true)}
+              className="cursor-pointer group flex flex-col"
+              title="Click to view full room"
             >
-              <ShoppingBag className="w-4 h-4 text-purple-300" />
-              <span className="hidden sm:inline">Shop</span>
-            </button>
-
-            {/* Sound Mixer Toggle */}
-            <button
-              onClick={() => setIsSoundMixerOpen(!isSoundMixerOpen)}
-              className={`p-2 rounded-2xl border transition active:scale-95 ${
-                Object.values(activeSounds).some(Boolean)
-                  ? 'bg-indigo-600/30 border-indigo-400 text-indigo-300'
-                  : 'bg-white/10 hover:bg-white/15 border-white/15 text-white/80'
-              }`}
-              title="Ambient Sound Mixer"
-            >
-              <Sliders className="w-4 h-4" />
-            </button>
-
-            {/* Anonymous Profile Access Button */}
-            <button
-              onClick={() => setIsProfileOpen(true)}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-2xl bg-white/10 hover:bg-white/15 border border-white/15 text-xs sm:text-sm font-medium transition active:scale-95"
-            >
-              <KeyRound className="w-4 h-4 text-cyan-300" />
-              <span className="font-mono text-xs hidden md:inline">{accessCode || 'CODE'}</span>
-            </button>
-          </div>
-        </div>
-      </header>
-
-      {/* Main Focus Space Layout */}
-      <main className="relative z-10 max-w-6xl mx-auto px-4 sm:px-6 py-8 flex flex-col items-center justify-center min-h-[calc(100vh-140px)]">
-        {/* Toast Alert */}
-        {toastMessage && (
-          <div className="fixed top-24 z-50 animate-bounce px-4 py-2.5 rounded-2xl bg-slate-900/90 border border-white/20 text-white text-xs sm:text-sm shadow-2xl backdrop-blur-xl flex items-center gap-2">
-            <Sparkles className="w-4 h-4 text-amber-400" />
-            <span>{toastMessage}</span>
-          </div>
-        )}
-
-        {/* Central Aesthetic Study Pod */}
-        <div className="w-full max-w-xl mx-auto flex flex-col items-center">
-          {/* Mode Switcher Tabs */}
-          <div className="flex items-center p-1.5 rounded-3xl bg-black/30 border border-white/10 backdrop-blur-xl mb-6 shadow-inner">
-            <button
-              onClick={() => switchTimerMode('focus')}
-              className={`px-6 py-2 rounded-2xl text-xs sm:text-sm font-semibold transition-all ${
-                timerMode === 'focus'
-                  ? `${currentTheme.button} shadow-md`
-                  : 'text-white/60 hover:text-white'
-              }`}
-            >
-              Focus Session (25m)
-            </button>
-            <button
-              onClick={() => switchTimerMode('break')}
-              className={`px-6 py-2 rounded-2xl text-xs sm:text-sm font-semibold transition-all ${
-                timerMode === 'break'
-                  ? `${currentTheme.button} shadow-md`
-                  : 'text-white/60 hover:text-white'
-              }`}
-            >
-              Short Break (5m)
-            </button>
-          </div>
-
-          {/* Pomodoro Timer Glass Card */}
-          <div className={`w-full p-8 sm:p-12 rounded-[36px] border ${currentTheme.card} flex flex-col items-center justify-center relative overflow-hidden transition-all duration-500`}>
-            {/* Visualizer Waves on Focus Running */}
-            {isRunning && (
-              <div className="absolute inset-x-0 bottom-0 h-16 flex items-end justify-center gap-1.5 px-8 pb-3 opacity-25 pointer-events-none">
-                {[40, 75, 55, 90, 60, 85, 45, 100, 70, 50, 80, 65, 95, 40].map((h, i) => (
-                  <span
-                    key={i}
-                    className="w-1.5 bg-current rounded-full animate-pulse"
-                    style={{
-                      height: `${h}%`,
-                      animationDelay: `${(i * 0.15).toFixed(2)}s`,
-                      animationDuration: '1.2s',
-                    }}
-                  />
-                ))}
+              <div className="text-3xl font-black font-mono tracking-tight tabular-nums text-transparent bg-clip-text bg-gradient-to-b from-white to-white/80 group-hover:opacity-80 transition">
+                {formatTime(timeLeft)}
               </div>
-            )}
-
-            {/* Status indicator */}
-            <div className="flex items-center gap-2 mb-4">
-              <span className={`w-2.5 h-2.5 rounded-full ${isRunning ? 'bg-emerald-400 animate-ping' : 'bg-white/30'}`} />
-              <span className="text-xs uppercase tracking-widest font-bold text-white/60">
-                {isRunning ? (timerMode === 'focus' ? 'Studying • Earning Coins' : 'Recharging...') : 'Ready to Focus'}
-              </span>
+              <div className="flex items-center gap-2 text-[10px] text-white/50">
+                <span className="flex items-center gap-1 text-amber-300 font-semibold">
+                  <Coins className="w-3 h-3 text-amber-400" />
+                  {coins}
+                </span>
+                <span>•</span>
+                <span className="flex items-center gap-1 text-orange-300 font-semibold">
+                  <Flame className="w-3 h-3 text-orange-400" />
+                  {streak}d
+                </span>
+              </div>
             </div>
 
-            {/* Big Aesthetic Digits */}
-            <div className="text-7xl sm:text-8xl md:text-9xl font-black tracking-tighter my-2 tabular-nums text-transparent bg-clip-text bg-gradient-to-b from-white to-white/70 drop-shadow-sm">
-              {formatTime(timeLeft)}
-            </div>
-
-            {/* Timer Control Buttons */}
-            <div className="flex items-center gap-4 mt-6 z-10">
+            {/* Quick Actions (Play/Pause, Reset) */}
+            <div className="flex items-center gap-2">
               <button
                 onClick={handleStartPause}
-                className={`flex items-center gap-2.5 px-8 py-3.5 rounded-2xl font-bold text-sm sm:text-base transition transform active:scale-95 shadow-xl ${currentTheme.button}`}
+                className={`p-2.5 rounded-2xl font-bold transition transform active:scale-95 shadow-md flex items-center justify-center ${currentTheme.button}`}
+                title={isRunning ? 'Pause' : 'Start Focus'}
               >
                 {isRunning ? (
-                  <>
-                    <Pause className="w-5 h-5 fill-current" />
-                    <span>Pause</span>
-                  </>
+                  <Pause className="w-4 h-4 fill-current" />
                 ) : (
-                  <>
-                    <Play className="w-5 h-5 fill-current ml-0.5" />
-                    <span>Start Session</span>
-                  </>
+                  <Play className="w-4 h-4 fill-current ml-0.5" />
                 )}
               </button>
 
               <button
                 onClick={handleResetTimer}
-                className="p-3.5 rounded-2xl bg-white/10 hover:bg-white/15 text-white/80 hover:text-white border border-white/10 transition active:scale-95"
-                title="Reset Clock"
+                className="p-2.5 rounded-2xl bg-white/10 hover:bg-white/20 text-white/70 hover:text-white border border-white/10 transition active:scale-95"
+                title="Reset Timer"
               >
-                <RotateCcw className="w-5 h-5" />
+                <RotateCcw className="w-4 h-4" />
               </button>
             </div>
-
-            {/* Passive Earn Tracker Note */}
-            <div className="mt-8 text-center text-xs text-white/40 flex items-center gap-1.5">
-              <Coins className="w-3.5 h-3.5 text-amber-400/70" />
-              <span>Earn 1 Study Coin per active minute • 25 Coins & +1 Streak per complete block</span>
-            </div>
           </div>
 
-          {/* Quick Sound Mixer Ribbon */}
-          <div className="w-full mt-6 flex items-center justify-between p-3.5 rounded-2xl bg-black/20 border border-white/10 backdrop-blur-xl">
-            <div className="flex items-center gap-2">
-              <Music className="w-4 h-4 text-white/60" />
-              <span className="text-xs font-medium text-white/70">Ambient Lo-Fi Tracks</span>
+          {/* Mini Visualizer strip if running */}
+          {isRunning && (
+            <div className="h-1 bg-white/10 w-full overflow-hidden rounded-b-3xl">
+              <div className="h-full bg-gradient-to-r from-emerald-400 to-indigo-500 animate-pulse w-full" />
             </div>
-            <div className="flex items-center gap-2">
-              {SOUND_TRACKS.map((track) => {
-                const Icon = track.icon;
-                const isPlaying = !!activeSounds[track.id];
-                return (
-                  <button
-                    key={track.id}
-                    onClick={() => toggleSoundTrack(track.id)}
-                    className={`flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium transition active:scale-95 border ${
-                      isPlaying
-                        ? 'bg-white/20 border-white/30 text-white'
-                        : 'bg-white/5 border-transparent text-white/50 hover:text-white/80'
-                    }`}
-                  >
-                    <Icon className="w-3.5 h-3.5" />
-                    <span className="hidden sm:inline">{track.name}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+          )}
         </div>
-      </main>
+      )}
 
-      {/* Slide-out / Floating Sound Mixer Panel */}
-      {isSoundMixerOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-md">
-          <div className={`w-full max-w-md p-6 rounded-3xl border ${currentTheme.card} shadow-2xl`}>
-            <div className="flex items-center justify-between mb-5">
-              <div className="flex items-center gap-2">
-                <Sliders className="w-5 h-5 text-indigo-400" />
-                <h3 className="font-bold text-base">Sound Mixer</h3>
+      {/* ========================================================================= */}
+      {/* 2. FULLSCREEN AESTHETIC REALM (Active when expanded)                      */}
+      {/* ========================================================================= */}
+      {isExpanded && (
+        <div
+          className={`min-h-screen fixed inset-0 z-50 overflow-y-auto transition-all duration-500 ${currentTheme.background} relative font-sans select-none animate-in fade-in zoom-in-95`}
+        >
+          {/* Background ambient lighting effects */}
+          <div
+            className="absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[700px] h-[550px] rounded-full blur-[140px] pointer-events-none opacity-40 transition-all duration-1000"
+            style={{ background: currentTheme.glow }}
+          />
+          <div className="absolute -bottom-20 -left-20 w-96 h-96 rounded-full blur-[130px] bg-indigo-600/10 pointer-events-none" />
+          <div className="absolute -top-20 -right-20 w-96 h-96 rounded-full blur-[130px] bg-purple-600/10 pointer-events-none" />
+
+          {/* Floating Header Navigation */}
+          <header className="relative z-20 max-w-6xl mx-auto pt-6 px-4 sm:px-6">
+            <div className={`flex items-center justify-between p-3.5 sm:p-4 rounded-3xl border ${currentTheme.card}`}>
+              {/* Logo & Brand */}
+              <div className="flex items-center gap-3">
+                <div
+                  className={`w-10 h-10 rounded-2xl bg-gradient-to-tr ${currentTheme.accent} flex items-center justify-center shadow-lg shadow-black/30`}
+                >
+                  <Laptop className="w-5 h-5 text-white" />
+                </div>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="font-bold tracking-tight text-base sm:text-lg">Study Space</span>
+                    <span className="text-[10px] font-extrabold uppercase tracking-widest px-2 py-0.5 rounded-full bg-white/10 text-white/80">
+                      Lo-Fi Hub
+                    </span>
+                  </div>
+                  <p className="text-xs text-white/50 hidden sm:block">Aesthetic Roblox-inspired focus realm</p>
+                </div>
               </div>
-              <button
-                onClick={() => setIsSoundMixerOpen(false)}
-                className="text-white/50 hover:text-white text-xs px-2.5 py-1 rounded-xl bg-white/10"
+
+              {/* Gamified Stat Badges & Action Buttons */}
+              <div className="flex items-center gap-2 sm:gap-3">
+                {/* Coins Counter */}
+                <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-2xl bg-amber-500/10 border border-amber-500/25 text-amber-300 font-semibold text-xs sm:text-sm">
+                  <Coins className="w-4 h-4 text-amber-400 animate-pulse" />
+                  <span>{coins}</span>
+                  <span className="text-[10px] text-amber-400/70 hidden sm:inline">Coins</span>
+                </div>
+
+                {/* Streak Counter */}
+                <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-2xl bg-orange-500/10 border border-orange-500/25 text-orange-300 font-semibold text-xs sm:text-sm">
+                  <Flame className="w-4 h-4 text-orange-400" />
+                  <span>{streak}</span>
+                  <span className="text-[10px] text-orange-400/70 hidden sm:inline">Day Streak</span>
+                </div>
+
+                {/* Theme Shop Button */}
+                <button
+                  onClick={() => setIsStoreOpen(true)}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-2xl bg-white/10 hover:bg-white/15 border border-white/15 text-xs sm:text-sm font-medium transition active:scale-95"
+                  title="Cosmetics Shop"
+                >
+                  <ShoppingBag className="w-4 h-4 text-purple-300" />
+                  <span className="hidden sm:inline">Shop</span>
+                </button>
+
+                {/* Sound Mixer Toggle */}
+                <button
+                  onClick={() => setIsSoundMixerOpen(!isSoundMixerOpen)}
+                  className={`p-2 rounded-2xl border transition active:scale-95 ${
+                    Object.values(activeSounds).some(Boolean)
+                      ? 'bg-indigo-600/30 border-indigo-400 text-indigo-300'
+                      : 'bg-white/10 hover:bg-white/15 border-white/15 text-white/80'
+                  }`}
+                  title="Ambient Sound Mixer"
+                >
+                  <Sliders className="w-4 h-4" />
+                </button>
+
+                {/* Anonymous Profile Access Button */}
+                <button
+                  onClick={() => setIsProfileOpen(true)}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-2xl bg-white/10 hover:bg-white/15 border border-white/15 text-xs sm:text-sm font-medium transition active:scale-95"
+                  title="Anonymous Token Profile"
+                >
+                  <KeyRound className="w-4 h-4 text-cyan-300" />
+                  <span className="font-mono text-xs hidden md:inline">{accessCode || 'CODE'}</span>
+                </button>
+
+                {/* SHRINK / MINIMIZE BUTTON */}
+                <button
+                  onClick={() => handleSetExpanded(false)}
+                  className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs sm:text-sm shadow-lg shadow-emerald-600/30 border border-emerald-400/40 transition active:scale-95 cursor-pointer ml-1"
+                  title="Shrink into a floating mini timer and continue practice questions"
+                >
+                  <Minimize2 className="w-4 h-4" />
+                  <span>Shrink to Mini Timer ↘</span>
+                </button>
+              </div>
+            </div>
+          </header>
+
+          {/* Main Focus Space Layout */}
+          <main className="relative z-10 max-w-6xl mx-auto px-4 sm:px-6 py-8 flex flex-col items-center justify-center min-h-[calc(100vh-140px)]">
+            {/* Toast Alert */}
+            {toastMessage && (
+              <div className="fixed top-24 z-50 animate-bounce px-4 py-2.5 rounded-2xl bg-slate-900/90 border border-white/20 text-white text-xs sm:text-sm shadow-2xl backdrop-blur-xl flex items-center gap-2">
+                <Sparkles className="w-4 h-4 text-amber-400" />
+                <span>{toastMessage}</span>
+              </div>
+            )}
+
+            {/* Central Aesthetic Study Pod */}
+            <div className="w-full max-w-xl mx-auto flex flex-col items-center">
+              {/* Mode Switcher Tabs */}
+              <div className="flex items-center p-1.5 rounded-3xl bg-black/30 border border-white/10 backdrop-blur-xl mb-6 shadow-inner">
+                <button
+                  onClick={() => switchTimerMode('focus')}
+                  className={`px-6 py-2 rounded-2xl text-xs sm:text-sm font-semibold transition-all ${
+                    timerMode === 'focus' ? `${currentTheme.button} shadow-md` : 'text-white/60 hover:text-white'
+                  }`}
+                >
+                  Focus Session (25m)
+                </button>
+                <button
+                  onClick={() => switchTimerMode('break')}
+                  className={`px-6 py-2 rounded-2xl text-xs sm:text-sm font-semibold transition-all ${
+                    timerMode === 'break' ? `${currentTheme.button} shadow-md` : 'text-white/60 hover:text-white'
+                  }`}
+                >
+                  Short Break (5m)
+                </button>
+              </div>
+
+              {/* Pomodoro Timer Glass Card */}
+              <div
+                className={`w-full p-8 sm:p-12 rounded-[36px] border ${currentTheme.card} flex flex-col items-center justify-center relative overflow-hidden transition-all duration-500`}
               >
-                Close
-              </button>
-            </div>
+                {/* Visualizer Waves on Focus Running */}
+                {isRunning && (
+                  <div className="absolute inset-x-0 bottom-0 h-16 flex items-end justify-center gap-1.5 px-8 pb-3 opacity-25 pointer-events-none">
+                    {[40, 75, 55, 90, 60, 85, 45, 100, 70, 50, 80, 65, 95, 40].map((h, i) => (
+                      <span
+                        key={i}
+                        className="w-1.5 bg-current rounded-full animate-pulse"
+                        style={{
+                          height: `${h}%`,
+                          animationDelay: `${(i * 0.15).toFixed(2)}s`,
+                          animationDuration: '1.2s',
+                        }}
+                      />
+                    ))}
+                  </div>
+                )}
 
-            {/* Master Volume Slider */}
-            <div className="mb-6 p-4 rounded-2xl bg-black/30 border border-white/10">
-              <div className="flex items-center justify-between text-xs text-white/70 mb-2">
-                <span className="flex items-center gap-1.5 font-medium">
-                  {masterVolume > 0 ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
-                  Master Volume
-                </span>
-                <span className="font-mono">{Math.round(masterVolume * 100)}%</span>
-              </div>
-              <input
-                type="range"
-                min="0"
-                max="1"
-                step="0.05"
-                value={masterVolume}
-                onChange={(e) => handleVolumeChange(parseFloat(e.target.value))}
-                className="w-full h-2 bg-white/20 rounded-lg appearance-none cursor-pointer accent-indigo-400"
-              />
-            </div>
+                {/* Status indicator */}
+                <div className="flex items-center gap-2 mb-4">
+                  <span
+                    className={`w-2.5 h-2.5 rounded-full ${isRunning ? 'bg-emerald-400 animate-ping' : 'bg-white/30'}`}
+                  />
+                  <span className="text-xs uppercase tracking-widest font-bold text-white/60">
+                    {isRunning
+                      ? timerMode === 'focus'
+                        ? 'Studying • Earning Coins'
+                        : 'Recharging...'
+                      : 'Ready to Focus'}
+                  </span>
+                </div>
 
-            {/* Track Switchers */}
-            <div className="space-y-2.5">
-              {SOUND_TRACKS.map((track) => {
-                const Icon = track.icon;
-                const isPlaying = !!activeSounds[track.id];
-                return (
-                  <div
-                    key={track.id}
-                    className="flex items-center justify-between p-3 rounded-2xl bg-white/5 border border-white/10 hover:bg-white/10 transition"
+                {/* Big Aesthetic Digits */}
+                <div className="text-7xl sm:text-8xl md:text-9xl font-black tracking-tighter my-2 tabular-nums text-transparent bg-clip-text bg-gradient-to-b from-white to-white/70 drop-shadow-sm">
+                  {formatTime(timeLeft)}
+                </div>
+
+                {/* Timer Control Buttons */}
+                <div className="flex items-center gap-4 mt-6 z-10">
+                  <button
+                    onClick={handleStartPause}
+                    className={`flex items-center gap-2.5 px-8 py-3.5 rounded-2xl font-bold text-sm sm:text-base transition transform active:scale-95 shadow-xl ${currentTheme.button}`}
                   >
-                    <div className="flex items-center gap-3">
-                      <div className={`p-2 rounded-xl ${isPlaying ? 'bg-indigo-500/20 text-indigo-300' : 'bg-white/5 text-white/50'}`}>
-                        <Icon className="w-4 h-4" />
+                    {isRunning ? (
+                      <>
+                        <Pause className="w-5 h-5 fill-current" />
+                        <span>Pause</span>
+                      </>
+                    ) : (
+                      <>
+                        <Play className="w-5 h-5 fill-current ml-0.5" />
+                        <span>Start Session</span>
+                      </>
+                    )}
+                  </button>
+
+                  <button
+                    onClick={handleResetTimer}
+                    className="p-3.5 rounded-2xl bg-white/10 hover:bg-white/15 text-white/80 hover:text-white border border-white/10 transition active:scale-95"
+                    title="Reset Clock"
+                  >
+                    <RotateCcw className="w-5 h-5" />
+                  </button>
+                </div>
+
+                {/* Passive Earn Tracker Note */}
+                <div className="mt-8 text-center text-xs text-white/40 flex items-center gap-1.5">
+                  <Coins className="w-3.5 h-3.5 text-amber-400/70" />
+                  <span>
+                    Earn 1 Study Coin per active minute • 25 Coins & +1 Streak per complete block
+                  </span>
+                </div>
+              </div>
+
+              {/* Quick Sound Mixer Ribbon */}
+              <div className="w-full mt-6 flex items-center justify-between p-3.5 rounded-2xl bg-black/20 border border-white/10 backdrop-blur-xl">
+                <div className="flex items-center gap-2">
+                  <Music className="w-4 h-4 text-white/60" />
+                  <span className="text-xs font-medium text-white/70">Ambient Lo-Fi Tracks</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  {SOUND_TRACKS.map((track) => {
+                    const Icon = track.icon;
+                    const isPlaying = !!activeSounds[track.id];
+                    return (
+                      <button
+                        key={track.id}
+                        onClick={() => toggleSoundTrack(track.id)}
+                        className={`flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium transition active:scale-95 border ${
+                          isPlaying
+                            ? 'bg-white/20 border-white/30 text-white'
+                            : 'bg-white/5 border-transparent text-white/50 hover:text-white/80'
+                        }`}
+                      >
+                        <Icon className="w-3.5 h-3.5" />
+                        <span className="hidden sm:inline">{track.name}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Helpful Hint on Minimizing to do website questions */}
+              <div className="w-full mt-4 text-center">
+                <button
+                  onClick={() => handleSetExpanded(false)}
+                  className="text-xs text-white/60 hover:text-emerald-400 transition inline-flex items-center gap-1.5 py-1 px-3 rounded-full hover:bg-white/5"
+                >
+                  <span>Ready to do practice questions on the website?</span>
+                  <span className="font-semibold underline underline-offset-4">
+                    Shrink into floating timer ↘
+                  </span>
+                </button>
+              </div>
+            </div>
+          </main>
+
+          {/* Sound Mixer Panel Modal */}
+          {isSoundMixerOpen && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-md">
+              <div className={`w-full max-w-md p-6 rounded-3xl border ${currentTheme.card} shadow-2xl`}>
+                <div className="flex items-center justify-between mb-5">
+                  <div className="flex items-center gap-2">
+                    <Sliders className="w-5 h-5 text-indigo-400" />
+                    <h3 className="font-bold text-base">Sound Mixer</h3>
+                  </div>
+                  <button
+                    onClick={() => setIsSoundMixerOpen(false)}
+                    className="text-white/50 hover:text-white text-xs px-2.5 py-1 rounded-xl bg-white/10"
+                  >
+                    Close
+                  </button>
+                </div>
+
+                <div className="mb-6 p-4 rounded-2xl bg-black/30 border border-white/10">
+                  <div className="flex items-center justify-between text-xs text-white/70 mb-2">
+                    <span className="flex items-center gap-1.5 font-medium">
+                      {masterVolume > 0 ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
+                      Master Volume
+                    </span>
+                    <span className="font-mono">{Math.round(masterVolume * 100)}%</span>
+                  </div>
+                  <input
+                    type="range"
+                    min="0"
+                    max="1"
+                    step="0.05"
+                    value={masterVolume}
+                    onChange={(e) => handleVolumeChange(parseFloat(e.target.value))}
+                    className="w-full h-2 bg-white/20 rounded-lg appearance-none cursor-pointer accent-indigo-400"
+                  />
+                </div>
+
+                <div className="space-y-2.5">
+                  {SOUND_TRACKS.map((track) => {
+                    const Icon = track.icon;
+                    const isPlaying = !!activeSounds[track.id];
+                    return (
+                      <div
+                        key={track.id}
+                        className="flex items-center justify-between p-3 rounded-2xl bg-white/5 border border-white/10 hover:bg-white/10 transition"
+                      >
+                        <div className="flex items-center gap-3">
+                          <div
+                            className={`p-2 rounded-xl ${
+                              isPlaying ? 'bg-indigo-500/20 text-indigo-300' : 'bg-white/5 text-white/50'
+                            }`}
+                          >
+                            <Icon className="w-4 h-4" />
+                          </div>
+                          <span className="text-sm font-medium">{track.name}</span>
+                        </div>
+                        <button
+                          onClick={() => toggleSoundTrack(track.id)}
+                          className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition active:scale-95 ${
+                            isPlaying
+                              ? 'bg-indigo-600 text-white shadow'
+                              : 'bg-white/10 text-white/70 hover:bg-white/15'
+                          }`}
+                        >
+                          {isPlaying ? 'Playing' : 'Muted'}
+                        </button>
                       </div>
-                      <span className="text-sm font-medium">{track.name}</span>
-                    </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Anonymous Profile Modal */}
+          {isProfileOpen && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-md">
+              <div className={`w-full max-w-md p-6 sm:p-8 rounded-3xl border ${currentTheme.card} shadow-2xl`}>
+                <div className="flex items-center justify-between mb-4">
+                  <div className="flex items-center gap-2">
+                    <KeyRound className="w-5 h-5 text-cyan-400" />
+                    <h3 className="font-bold text-lg">Anonymous Profile Token</h3>
+                  </div>
+                  <button
+                    onClick={() => setIsProfileOpen(false)}
+                    className="text-white/50 hover:text-white text-xs px-2.5 py-1 rounded-xl bg-white/10"
+                  >
+                    Close
+                  </button>
+                </div>
+
+                <p className="text-xs text-white/60 mb-6 leading-relaxed">
+                  No logins, emails, or personal data required. Your progress, coins, and themes are safely
+                  tied to this anonymous token on Supabase.
+                </p>
+
+                <div className="p-4 rounded-2xl bg-black/40 border border-white/15 flex items-center justify-between mb-6">
+                  <div>
+                    <span className="text-[10px] uppercase font-bold text-white/40 block">
+                      Your Active Token
+                    </span>
+                    <span className="font-mono text-xl font-bold tracking-wider text-cyan-300">
+                      {accessCode}
+                    </span>
+                  </div>
+                  <button
+                    onClick={handleCopyCode}
+                    className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-medium transition active:scale-95"
+                  >
+                    {copiedCode ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
+                    <span>{copiedCode ? 'Copied' : 'Copy'}</span>
+                  </button>
+                </div>
+
+                <div className="space-y-3 mb-6">
+                  <label className="text-xs font-semibold text-white/70 block">
+                    Load Old Token or Sync Another Device
+                  </label>
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={codeInput}
+                      onChange={(e) => setCodeInput(e.target.value.toUpperCase())}
+                      placeholder="e.g. STUDY-X9F2"
+                      className="flex-1 px-4 py-2.5 rounded-2xl bg-black/30 border border-white/15 text-white placeholder-white/30 font-mono text-sm uppercase focus:outline-none focus:ring-2 focus:ring-indigo-500/50"
+                    />
                     <button
-                      onClick={() => toggleSoundTrack(track.id)}
-                      className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition active:scale-95 ${
-                        isPlaying
-                          ? 'bg-indigo-600 text-white shadow'
-                          : 'bg-white/10 text-white/70 hover:bg-white/15'
-                      }`}
+                      onClick={handleConnectCode}
+                      disabled={isSyncing}
+                      className="px-4 py-2.5 rounded-2xl bg-indigo-600 hover:bg-indigo-500 font-semibold text-xs sm:text-sm text-white transition active:scale-95 flex items-center gap-1.5"
                     >
-                      {isPlaying ? 'Playing' : 'Muted'}
+                      <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
+                      <span>Sync</span>
                     </button>
                   </div>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Anonymous Profile Access Modal */}
-      {isProfileOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-md">
-          <div className={`w-full max-w-md p-6 sm:p-8 rounded-3xl border ${currentTheme.card} shadow-2xl`}>
-            <div className="flex items-center justify-between mb-4">
-              <div className="flex items-center gap-2">
-                <KeyRound className="w-5 h-5 text-cyan-400" />
-                <h3 className="font-bold text-lg">Anonymous Profile Token</h3>
-              </div>
-              <button
-                onClick={() => setIsProfileOpen(false)}
-                className="text-white/50 hover:text-white text-xs px-2.5 py-1 rounded-xl bg-white/10"
-              >
-                Close
-              </button>
-            </div>
-
-            <p className="text-xs text-white/60 mb-6 leading-relaxed">
-              No logins, emails, or personal data required. Your progress, coins, and themes are safely tied to this anonymous token on Supabase.
-            </p>
-
-            {/* Current Active Token Card */}
-            <div className="p-4 rounded-2xl bg-black/40 border border-white/15 flex items-center justify-between mb-6">
-              <div>
-                <span className="text-[10px] uppercase font-bold text-white/40 block">Your Active Token</span>
-                <span className="font-mono text-xl font-bold tracking-wider text-cyan-300">{accessCode}</span>
-              </div>
-              <button
-                onClick={handleCopyCode}
-                className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-medium transition active:scale-95"
-              >
-                {copiedCode ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
-                <span>{copiedCode ? 'Copied' : 'Copy'}</span>
-              </button>
-            </div>
-
-            {/* Connect existing code */}
-            <div className="space-y-3 mb-6">
-              <label className="text-xs font-semibold text-white/70 block">
-                Load Old Token or Sync Another Device
-              </label>
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  value={codeInput}
-                  onChange={(e) => setCodeInput(e.target.value.toUpperCase())}
-                  placeholder="e.g. STUDY-X9F2"
-                  className="flex-1 px-4 py-2.5 rounded-2xl bg-black/30 border border-white/15 text-white placeholder-white/30 font-mono text-sm uppercase focus:outline-none focus:ring-2 focus:ring-indigo-500/50"
-                />
-                <button
-                  onClick={handleConnectCode}
-                  disabled={isSyncing}
-                  className="px-4 py-2.5 rounded-2xl bg-indigo-600 hover:bg-indigo-500 font-semibold text-xs sm:text-sm text-white transition active:scale-95 flex items-center gap-1.5"
-                >
-                  <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
-                  <span>Sync</span>
-                </button>
-              </div>
-            </div>
-
-            {/* Generate Fresh Token */}
-            <div className="pt-4 border-t border-white/10 flex items-center justify-between">
-              <span className="text-xs text-white/50">Want a clean slate?</span>
-              <button
-                onClick={handleGenerateNewCode}
-                className="text-xs font-semibold text-rose-400 hover:text-rose-300 transition"
-              >
-                Create New Token
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Decoration Store Modal */}
-      {isStoreOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-md">
-          <div className={`w-full max-w-xl p-6 sm:p-8 rounded-3xl border ${currentTheme.card} shadow-2xl`}>
-            <div className="flex items-center justify-between mb-4">
-              <div className="flex items-center gap-2">
-                <ShoppingBag className="w-5 h-5 text-purple-400" />
-                <h3 className="font-bold text-lg">Decoration Store</h3>
-              </div>
-              <div className="flex items-center gap-3">
-                <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-300 font-semibold text-xs">
-                  <Coins className="w-3.5 h-3.5 text-amber-400" />
-                  <span>{coins} Coins Available</span>
                 </div>
-                <button
-                  onClick={() => setIsStoreOpen(false)}
-                  className="text-white/50 hover:text-white text-xs px-2.5 py-1 rounded-xl bg-white/10"
-                >
-                  Close
-                </button>
+
+                <div className="pt-4 border-t border-white/10 flex items-center justify-between">
+                  <span className="text-xs text-white/50">Want a clean slate?</span>
+                  <button
+                    onClick={handleGenerateNewCode}
+                    className="text-xs font-semibold text-rose-400 hover:text-rose-300 transition"
+                  >
+                    Create New Token
+                  </button>
+                </div>
               </div>
             </div>
+          )}
 
-            <p className="text-xs text-white/60 mb-6">
-              Use your hard-earned study coins to unlock aesthetic study room environments inspired by Roblox lo-fi spaces.
-            </p>
-
-            {/* Theme Card Grid */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-              {Object.values(THEMES).map((theme) => {
-                const isUnlocked = unlockedThemes.includes(theme.id);
-                const isEquipped = activeThemeId === theme.id;
-
-                return (
-                  <div
-                    key={theme.id}
-                    className={`p-4 rounded-2xl border flex flex-col justify-between transition-all ${
-                      isEquipped
-                        ? `${theme.accentBorder} bg-white/10 shadow-lg`
-                        : 'border-white/10 bg-black/25 hover:border-white/20'
-                    }`}
-                  >
-                    <div>
-                      <div className="flex items-center justify-between mb-2">
-                        <span className="font-bold text-sm tracking-tight">{theme.name}</span>
-                        {isEquipped && (
-                          <span className="p-1 rounded-full bg-emerald-500/20 text-emerald-400">
-                            <CheckCircle2 className="w-3.5 h-3.5" />
-                          </span>
-                        )}
-                      </div>
-                      <p className="text-[11px] text-white/50 leading-relaxed mb-4">{theme.subtitle}</p>
-                    </div>
-
-                    <div>
-                      {isUnlocked ? (
-                        <button
-                          onClick={() => handleBuyTheme(theme.id)}
-                          className={`w-full py-2 rounded-xl text-xs font-semibold transition active:scale-95 ${
-                            isEquipped
-                              ? 'bg-white/20 text-white/70 cursor-default'
-                              : `${theme.button}`
-                          }`}
-                        >
-                          {isEquipped ? 'Equipped' : 'Equip Theme'}
-                        </button>
-                      ) : (
-                        <button
-                          onClick={() => handleBuyTheme(theme.id)}
-                          disabled={coins < theme.price}
-                          className={`w-full py-2 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition active:scale-95 ${
-                            coins >= theme.price
-                              ? `${theme.button}`
-                              : 'bg-white/5 text-white/30 border border-white/5 cursor-not-allowed'
-                          }`}
-                        >
-                          <Lock className="w-3 h-3" />
-                          <span>{theme.price} Coins</span>
-                        </button>
-                      )}
-                    </div>
+          {/* Decoration Store Modal */}
+          {isStoreOpen && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-md">
+              <div className={`w-full max-w-xl p-6 sm:p-8 rounded-3xl border ${currentTheme.card} shadow-2xl`}>
+                <div className="flex items-center justify-between mb-4">
+                  <div className="flex items-center gap-2">
+                    <ShoppingBag className="w-5 h-5 text-purple-400" />
+                    <h3 className="font-bold text-lg">Decoration Store</h3>
                   </div>
-                );
-              })}
+                  <div className="flex items-center gap-3">
+                    <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-300 font-semibold text-xs">
+                      <Coins className="w-3.5 h-3.5 text-amber-400" />
+                      <span>{coins} Coins Available</span>
+                    </div>
+                    <button
+                      onClick={() => setIsStoreOpen(false)}
+                      className="text-white/50 hover:text-white text-xs px-2.5 py-1 rounded-xl bg-white/10"
+                    >
+                      Close
+                    </button>
+                  </div>
+                </div>
+
+                <p className="text-xs text-white/60 mb-6">
+                  Use your hard-earned study coins to unlock aesthetic study room environments inspired by
+                  Roblox lo-fi spaces.
+                </p>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                  {Object.values(THEMES).map((theme) => {
+                    const isUnlocked = unlockedThemes.includes(theme.id);
+                    const isEquipped = activeThemeId === theme.id;
+
+                    return (
+                      <div
+                        key={theme.id}
+                        className={`p-4 rounded-2xl border flex flex-col justify-between transition-all ${
+                          isEquipped
+                            ? `${theme.accentBorder} bg-white/10 shadow-lg`
+                            : 'border-white/10 bg-black/25 hover:border-white/20'
+                        }`}
+                      >
+                        <div>
+                          <div className="flex items-center justify-between mb-2">
+                            <span className="font-bold text-sm tracking-tight">{theme.name}</span>
+                            {isEquipped && (
+                              <span className="p-1 rounded-full bg-emerald-500/20 text-emerald-400">
+                                <CheckCircle2 className="w-3.5 h-3.5" />
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-[11px] text-white/50 leading-relaxed mb-4">{theme.subtitle}</p>
+                        </div>
+
+                        <div>
+                          {isUnlocked ? (
+                            <button
+                              onClick={() => handleBuyTheme(theme.id)}
+                              className={`w-full py-2 rounded-xl text-xs font-semibold transition active:scale-95 ${
+                                isEquipped ? 'bg-white/20 text-white/70 cursor-default' : `${theme.button}`
+                              }`}
+                            >
+                              {isEquipped ? 'Equipped' : 'Equip Theme'}
+                            </button>
+                          ) : (
+                            <button
+                              onClick={() => handleBuyTheme(theme.id)}
+                              disabled={coins < theme.price}
+                              className={`w-full py-2 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition active:scale-95 ${
+                                coins >= theme.price
+                                  ? `${theme.button}`
+                                  : 'bg-white/5 text-white/30 border border-white/5 cursor-not-allowed'
+                              }`}
+                            >
+                              <Lock className="w-3 h-3" />
+                              <span>{theme.price} Coins</span>
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
             </div>
-          </div>
+          )}
         </div>
       )}
 
-      {/* Hidden audio tags for ambient looping tracks */}
+      {/* Hidden audio tags for ambient looping tracks (persistent in both modes) */}
       {SOUND_TRACKS.map((track) => (
         <audio
           key={track.id}
@@ -965,6 +1260,6 @@ export default function StudySpace() {
           preload="none"
         />
       ))}
-    </div>
+    </>
   );
 }

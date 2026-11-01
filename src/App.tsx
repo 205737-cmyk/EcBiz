@@ -65,8 +65,31 @@ export default function App() {
 
   // Finance Exam Pop-up Modal State
   const [showFinanceExamModal, setShowFinanceExamModal] = useState<boolean>(false);
-  // Study Space Modal State
-  const [showStudySpaceModal, setShowStudySpaceModal] = useState<boolean>(false);
+  // Persistent Study Space State: Expanded (fullscreen) vs Minimized (movable floating widget)
+  const [isStudySpaceExpanded, setIsStudySpaceExpanded] = useState<boolean>(false);
+  const [isStudySpaceActive, setIsStudySpaceActive] = useState<boolean>(() => {
+    if (typeof window !== "undefined") {
+      return localStorage.getItem("ecbiz_studyspace_active") === "true";
+    }
+    return false;
+  });
+
+  const handleOpenStudySpace = () => {
+    setIsStudySpaceActive(true);
+    setIsStudySpaceExpanded(true);
+    if (typeof window !== "undefined") {
+      localStorage.setItem("ecbiz_studyspace_active", "true");
+    }
+  };
+
+  const handleCloseStudySpaceWidget = () => {
+    setIsStudySpaceActive(false);
+    setIsStudySpaceExpanded(false);
+    if (typeof window !== "undefined") {
+      localStorage.setItem("ecbiz_studyspace_active", "false");
+    }
+  };
+
   const [selectedPracticeSection, setSelectedPracticeSection] = useState<string>("1");
   const [selectedPracticeTopic, setSelectedPracticeTopic] = useState<string | undefined>("1.1");
 
@@ -96,17 +119,17 @@ export default function App() {
     setBookmarkedIds(loadBookmarkedQuestionIds());
   }, []);
 
-  // Listen for ESC to close modals
+  // Listen for ESC to close modals / shrink study space
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         if (showFinanceExamModal) setShowFinanceExamModal(false);
-        if (showStudySpaceModal) setShowStudySpaceModal(false);
+        if (isStudySpaceExpanded) setIsStudySpaceExpanded(false);
       }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [showFinanceExamModal, showStudySpaceModal]);
+  }, [showFinanceExamModal, isStudySpaceExpanded]);
 
   const handleToggleTheme = () => {
     setTheme((prev) => (prev === "light" ? "dark" : "light"));
@@ -179,78 +202,61 @@ export default function App() {
   // If no subject selected yet, show dedicated Subject Selection Start Page with SECTIONS FIRST
   if (!selectedSubject) {
     return (
-      <div className={`min-h-screen ${theme === "dark" ? "dark bg-black text-white" : "bg-[#FAF9F6] text-[#1C1917]"}`}>
-        <SubjectSelectionStartPage
-          onSelectBusiness={() => {
-            handleSelectSubject("business");
-            setBusinessTab("practice");
-            setPracticeMode("paper1_database");
-          }}
-          onSelectBusinessSection={handleSelectBusinessSection}
-          onSelectEconsSection={handleSelectEconsSection}
-          onOpenFinanceExam={() => setShowFinanceExamModal(true)}
-          onSelectOfficialPastPapers={() => {
-            handleSelectSubject("business");
-            setBusinessTab("practice");
-            setPracticeMode("verified_archive");
-          }}
-          onSelectPaper2={() => {
-            handleSelectSubject("business");
-            setBusinessTab("practice");
-            setPracticeMode("paper2_case_study");
-          }}
-          onOpenBusinessGlossary={() => {
-            handleSelectSubject("business");
-            setBusinessTab("glossary");
-          }}
-          onSelectEcons={() => {
-            handleSelectSubject("econs");
-            setEconsTab("econs-practice");
-          }}
-          onSelectEconsDiagrams={() => {
-            handleSelectSubject("econs");
-            setEconsTab("econs-diagrams");
-          }}
-          onSelectEconsGlossary={() => {
-            handleSelectSubject("econs");
-            setEconsTab("econs-glossary");
-          }}
-          onSelectEconsBranch={() => {
-            handleSelectSubject("econs");
-            setEconsTab("econs-branch");
-          }}
-          theme={theme}
-          onToggleTheme={handleToggleTheme}
-          onOpenStudySpace={() => setShowStudySpaceModal(true)}
-        />
+      <>
+        <div className={`min-h-screen ${theme === "dark" ? "dark bg-black text-white" : "bg-[#FAF9F6] text-[#1C1917]"}`}>
+          <SubjectSelectionStartPage
+            onSelectBusiness={() => {
+              handleSelectSubject("business");
+              setBusinessTab("practice");
+              setPracticeMode("paper1_database");
+            }}
+            onSelectBusinessSection={handleSelectBusinessSection}
+            onSelectEconsSection={handleSelectEconsSection}
+            onOpenFinanceExam={() => setShowFinanceExamModal(true)}
+            onSelectOfficialPastPapers={() => {
+              handleSelectSubject("business");
+              setBusinessTab("practice");
+              setPracticeMode("verified_archive");
+            }}
+            onSelectPaper2={() => {
+              handleSelectSubject("business");
+              setBusinessTab("practice");
+              setPracticeMode("paper2_case_study");
+            }}
+            onOpenBusinessGlossary={() => {
+              handleSelectSubject("business");
+              setBusinessTab("glossary");
+            }}
+            onSelectEcons={() => {
+              handleSelectSubject("econs");
+              setEconsTab("econs-practice");
+            }}
+            onSelectEconsDiagrams={() => {
+              handleSelectSubject("econs");
+              setEconsTab("econs-diagrams");
+            }}
+            onSelectEconsGlossary={() => {
+              handleSelectSubject("econs");
+              setEconsTab("econs-glossary");
+            }}
+            onSelectEconsBranch={() => {
+              handleSelectSubject("econs");
+              setEconsTab("econs-branch");
+            }}
+            theme={theme}
+            onToggleTheme={handleToggleTheme}
+            onOpenStudySpace={handleOpenStudySpace}
+          />
+        </div>
 
-        {/* Aesthetic Study Space Pop-up / Fullscreen Modal on Start Page */}
-        {showStudySpaceModal && (
-          <div
-            role="dialog"
-            aria-modal="true"
-            className="fixed inset-0 z-50 overflow-y-auto bg-black/85 backdrop-blur-md flex flex-col"
-          >
-            <div className="sticky top-0 z-50 bg-black/60 backdrop-blur-xl border-b border-white/10 px-4 sm:px-6 py-3 flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping" />
-                <span className="font-semibold text-xs sm:text-sm text-white/90">
-                  Aesthetic Study Space · Supabase Connected
-                </span>
-              </div>
-              <button
-                onClick={() => setShowStudySpaceModal(false)}
-                className="px-3.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-semibold border border-white/15 transition-all flex items-center gap-1.5 cursor-pointer active:scale-95"
-              >
-                <span>✕ Return to Revision</span>
-              </button>
-            </div>
-            <div className="flex-1">
-              <StudySpace />
-            </div>
-          </div>
-        )}
-      </div>
+        {/* Persistent Study Space Component (Fullscreen Realm or Movable Draggable Mini Widget) */}
+        <StudySpace
+          isExpanded={isStudySpaceExpanded}
+          onToggleExpand={setIsStudySpaceExpanded}
+          isVisible={isStudySpaceActive}
+          onClose={handleCloseStudySpaceWidget}
+        />
+      </>
     );
   }
 
@@ -274,7 +280,7 @@ export default function App() {
           theme={theme}
           onToggleTheme={handleToggleTheme}
           submissionCount={submissions.length}
-          onOpenStudySpace={() => setShowStudySpaceModal(true)}
+          onOpenStudySpace={handleOpenStudySpace}
         />
 
         {/* View Routing for Business Studies */}
@@ -483,35 +489,13 @@ export default function App() {
         </div>
       )}
 
-      {/* Aesthetic Study Space Pop-up / Fullscreen Modal */}
-      {showStudySpaceModal && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          className="fixed inset-0 z-50 overflow-y-auto bg-black/85 backdrop-blur-md flex flex-col"
-        >
-          {/* Top Bar to Return / Close */}
-          <div className="sticky top-0 z-50 bg-black/60 backdrop-blur-xl border-b border-white/10 px-4 sm:px-6 py-3 flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping" />
-              <span className="font-semibold text-xs sm:text-sm text-white/90">
-                Aesthetic Study Space · Supabase Connected
-              </span>
-            </div>
-            <button
-              onClick={() => setShowStudySpaceModal(false)}
-              className="px-3.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-semibold border border-white/15 transition-all flex items-center gap-1.5 cursor-pointer active:scale-95"
-            >
-              <span>✕ Return to Revision</span>
-            </button>
-          </div>
-
-          {/* Render Study Space */}
-          <div className="flex-1">
-            <StudySpace />
-          </div>
-        </div>
-      )}
+      {/* Persistent Aesthetic Study Space: Fullscreen Realm or Movable Draggable Mini Widget */}
+      <StudySpace
+        isExpanded={isStudySpaceExpanded}
+        onToggleExpand={setIsStudySpaceExpanded}
+        isVisible={isStudySpaceActive}
+        onClose={handleCloseStudySpaceWidget}
+      />
     </div>
   );
 }

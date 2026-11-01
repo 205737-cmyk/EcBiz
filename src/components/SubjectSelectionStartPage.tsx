@@ -42,11 +42,11 @@ export function SubjectSelectionStartPage({
           {onOpenStudySpace && (
             <button
               onClick={onOpenStudySpace}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white text-xs font-semibold shadow-xs transition-all active:scale-95 cursor-pointer"
               title="Open Aesthetic Study Space with Lo-Fi & Pomodoro"
             >
               <span>🎧</span>
-              <span className="hidden sm:inline">Study Space</span>
+              <span>Study Space</span>
             </button>
           )}
 

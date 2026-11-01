@@ -628,7 +628,8 @@ export default function StudySpace({
     showToast(`Unlocked and equipped ${theme.name}! 🎉`);
   };
 
-  if (!externalIsVisible) {
+  const isVisible = externalIsVisible || isExpanded;
+  if (!isVisible) {
     return null;
   }
 
@@ -648,7 +649,7 @@ export default function StudySpace({
             top: `${position.y}px`,
             touchAction: 'none',
           }}
-          className={`fixed z-50 w-[320px] sm:w-[350px] rounded-3xl border ${currentTheme.card} select-none shadow-[0_20px_50px_rgba(0,0,0,0.6)] backdrop-blur-2xl transition-shadow duration-300 animate-in fade-in zoom-in-95`}
+          className={`fixed z-[90] w-[320px] sm:w-[350px] rounded-3xl border ${currentTheme.card} select-none shadow-[0_20px_50px_rgba(0,0,0,0.6)] backdrop-blur-2xl transition-shadow duration-300 animate-in fade-in zoom-in-95`}
         >
           {/* Draggable Header Handle */}
           <div className="flex items-center justify-between px-3.5 py-2.5 border-b border-white/10 cursor-grab active:cursor-grabbing">
@@ -765,7 +766,7 @@ export default function StudySpace({
       {/* ========================================================================= */}
       {isExpanded && (
         <div
-          className={`min-h-screen fixed inset-0 z-50 overflow-y-auto transition-all duration-500 ${currentTheme.background} relative font-sans select-none animate-in fade-in zoom-in-95`}
+          className={`fixed inset-0 z-[100] w-full h-full min-h-screen overflow-y-auto transition-all duration-300 ${currentTheme.background} font-sans select-none animate-in fade-in zoom-in-95`}
         >
           {/* Background ambient lighting effects */}
           <div

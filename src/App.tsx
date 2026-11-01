@@ -297,6 +297,7 @@ export default function App() {
                 initialSectionCode={selectedPracticeSection}
                 initialTopicCode={selectedPracticeTopic}
                 initialPracticeMode={practiceMode}
+                onOpenStudySpace={handleOpenStudySpace}
               />
             )}
 

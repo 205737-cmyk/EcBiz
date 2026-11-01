@@ -26,7 +26,6 @@ import { VERIFIED_QUESTIONS, VerifiedQuestion } from "../lib/data/verified-quest
 import { evaluateStudentEssay, scanApplicationKeywords, scanEvaluationKeywords } from "../lib/engine/evaluator";
 import { checkWebGPUSupport, initializeWebLLM, WebLLMStatus } from "../lib/engine/webllm";
 import { formatTime } from "../lib/utils";
-import { FocusTimer } from "./FocusTimer";
 import {
   saveAnswerDraft,
   loadAnswerDraft,
@@ -42,6 +41,7 @@ interface PracticeStudioProps {
   onOpenFinanceTest?: () => void;
   onOpenQuickQuiz?: () => void;
   onOpenSections?: () => void;
+  onOpenStudySpace?: () => void;
   initialSectionCode?: string;
   initialTopicCode?: string;
   initialPracticeMode?: "paper1_database" | "paper2_case_study" | "verified_archive";
@@ -54,6 +54,7 @@ export function PracticeStudio({
   onOpenFinanceTest,
   onOpenQuickQuiz,
   onOpenSections,
+  onOpenStudySpace,
   initialSectionCode,
   initialPracticeMode,
 }: PracticeStudioProps) {
@@ -70,9 +71,6 @@ export function PracticeStudio({
       setPracticeMode(initialPracticeMode);
     }
   }, [initialPracticeMode]);
-
-  // Focus Timer toggle state
-  const [showFocusTimer, setShowFocusTimer] = useState<boolean>(true);
 
   // ==========================================
   // PAPER 1 AUTHENTIC DATABASE STATES
@@ -507,17 +505,15 @@ export function PracticeStudio({
 
         {/* Engine & Timer Controls */}
         <div className="flex flex-wrap items-center gap-2.5">
-          <button
-            onClick={() => setShowFocusTimer(!showFocusTimer)}
-            className={`px-3 py-1.5 rounded-lg border text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer ${
-              showFocusTimer
-                ? "bg-[#0F2042] dark:bg-white text-white dark:text-black border-[#0F2042] dark:border-white shadow-xs"
-                : "bg-white dark:bg-black text-[#1C1917] dark:text-white border-[#D6D3D1] dark:border-neutral-700 hover:bg-[#F5F5F4] dark:hover:bg-neutral-800"
-            }`}
-          >
-            <span>⏱ Countdown Timer</span>
-            <span className="text-[10px] opacity-80">{showFocusTimer ? "Hide" : "Show"}</span>
-          </button>
+          {onOpenStudySpace && (
+            <button
+              onClick={onOpenStudySpace}
+              className="px-3.5 py-1.5 rounded-lg border border-indigo-500/40 bg-gradient-to-r from-indigo-500/10 to-purple-500/10 hover:from-indigo-500/20 hover:to-purple-500/20 text-indigo-700 dark:text-indigo-300 text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer shadow-xs active:scale-95"
+              title="Launch Aesthetic Study Space & Focus Pomodoro Timer"
+            >
+              <span>🎧 Study Space & Timer</span>
+            </button>
+          )}
 
           {/* AI Engine Switcher */}
           <div className="flex items-center gap-1.5 bg-[#F5F5F4] dark:bg-neutral-900 p-1 rounded-lg border border-[#E7E5E4] dark:border-neutral-700 text-xs">
@@ -553,13 +549,6 @@ export function PracticeStudio({
           </div>
         </div>
       </div>
-
-      {/* Focus Timer */}
-      {showFocusTimer && (
-        <div className="mb-6">
-          <FocusTimer />
-        </div>
-      )}
 
       {/* Paper & Mode Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3 p-1.5 bg-[#F5F5F4] dark:bg-neutral-900 rounded-xl border border-[#E7E5E4] dark:border-neutral-800 mb-6 text-xs font-medium">

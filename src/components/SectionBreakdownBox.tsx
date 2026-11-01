@@ -1,7 +1,8 @@
 "use client";
 
-import React from "react";
+import React, { useState, useEffect } from "react";
 import { SYLLABUS_SECTIONS, SyllabusSection, SyllabusTopic } from "../lib/data/syllabus-topics";
+import { loadRevisedTopics, toggleRevisedTopic } from "../lib/cookies";
 
 interface SectionBreakdownBoxProps {
   activeSectionCode: string;
@@ -20,6 +21,18 @@ export function SectionBreakdownBox({
   onOpenFinanceExam,
   className = "",
 }: SectionBreakdownBoxProps) {
+  const [revisedCodes, setRevisedCodes] = useState<string[]>([]);
+
+  useEffect(() => {
+    setRevisedCodes(loadRevisedTopics());
+  }, []);
+
+  const handleToggleRevised = (code: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    const next = toggleRevisedTopic(code);
+    setRevisedCodes(next);
+  };
+
   const currentSection: SyllabusSection =
     SYLLABUS_SECTIONS.find((s) => s.code === activeSectionCode) || SYLLABUS_SECTIONS[0];
 
@@ -132,6 +145,7 @@ export function SectionBreakdownBox({
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
           {currentSection.topics.map((topic: SyllabusTopic) => {
             const isTopicActive = activeTopicCode === topic.code;
+            const isRevised = revisedCodes.includes(topic.code);
             return (
               <div
                 key={topic.code}
@@ -141,6 +155,8 @@ export function SectionBreakdownBox({
                 } ${
                   isTopicActive
                     ? "bg-slate-50 dark:bg-slate-900/70 border-[#0F2042] dark:border-[#38BDF8] shadow-sm ring-1 ring-[#0F2042] dark:ring-[#38BDF8]"
+                    : isRevised
+                    ? "bg-emerald-50/30 dark:bg-emerald-950/20 border-emerald-500/30 hover:border-emerald-500/60"
                     : "bg-[#FAF9F6] dark:bg-black border-[#E7E5E4] dark:border-neutral-700 hover:border-[#0F2042]/50 dark:hover:border-[#38BDF8]/50"
                 }`}
               >
@@ -149,14 +165,28 @@ export function SectionBreakdownBox({
                     <span className="px-2 py-0.5 rounded font-mono text-[11px] font-bold bg-white dark:bg-neutral-900 border border-[#E7E5E4] dark:border-neutral-700 text-[#0F2042] dark:text-[#38BDF8]">
                       Topic {topic.code}
                     </span>
-                    {isTopicActive && (
-                      <span className="text-[10px] font-bold text-[#0F2042] dark:text-[#38BDF8]">
-                        Active Selection ✓
+
+                    {/* Interactive Revision Checkbox */}
+                    <button
+                      type="button"
+                      onClick={(e) => handleToggleRevised(topic.code, e)}
+                      className={`px-2 py-0.5 rounded text-[10px] font-mono font-semibold transition-all flex items-center gap-1.5 border cursor-pointer ${
+                        isRevised
+                          ? "bg-emerald-600 text-white border-emerald-600 shadow-xs"
+                          : "bg-white dark:bg-neutral-800 border-[#D6D3D1] dark:border-neutral-700 text-[#78716C] dark:text-neutral-400 hover:border-emerald-500"
+                      }`}
+                      title={isRevised ? "Mark as unrevised" : "Mark as revised"}
+                    >
+                      <span className={`w-3.5 h-3.5 rounded flex items-center justify-center text-[9px] font-bold ${isRevised ? "bg-white text-emerald-700" : "border border-neutral-400"}`}>
+                        {isRevised ? "✓" : ""}
                       </span>
-                    )}
+                      <span>{isRevised ? "Revised" : "To Revise"}</span>
+                    </button>
                   </div>
 
-                  <h4 className="font-academic-serif text-sm font-bold text-[#1C1917] dark:text-white mb-2 leading-snug">
+                  <h4 className={`font-academic-serif text-sm font-bold mb-2 leading-snug transition-colors ${
+                    isRevised ? "text-emerald-900 dark:text-emerald-200 line-through opacity-80" : "text-[#1C1917] dark:text-white"
+                  }`}>
                     {topic.title}
                   </h4>
 

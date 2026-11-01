@@ -179,8 +179,8 @@ export function Header({
                     >
                       <Sparkles className="w-4 h-4 mt-0.5 shrink-0" />
                       <div>
-                        <div className="text-xs font-semibold">⚡ Quick Quiz</div>
-                        <div className="text-[10px] opacity-80">2-mark randomized active recall</div>
+                        <div className="text-xs font-semibold">⚡ Daily Challenge & Quick Quiz</div>
+                        <div className="text-[10px] opacity-80">1-min timed blitz & active recall drills</div>
                       </div>
                     </button>
 
@@ -510,7 +510,7 @@ export function Header({
                 }`}
               >
                 <Sparkles className="w-3.5 h-3.5" />
-                <span>⚡ Daily Quick Quiz</span>
+                <span>⚡ Daily Challenge & Quick Quiz</span>
               </button>
               <button
                 onClick={() => handleSelectTab("sections")}

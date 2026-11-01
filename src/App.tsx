@@ -112,11 +112,30 @@ export default function App() {
     saveTheme(theme);
   }, [theme]);
 
-  // Load records from cookies/storage on mount
+  // Load records from cookies/storage on mount and handle URL routing params
   useEffect(() => {
     setSubmissions(loadSubmissions());
     setMasteredTerms(loadMasteredTerms());
     setBookmarkedIds(loadBookmarkedQuestionIds());
+
+    if (typeof window !== "undefined") {
+      try {
+        const params = new URLSearchParams(window.location.search);
+        const openParam = params.get("open") || params.get("tab");
+        if (openParam === "practice") {
+          setSelectedSubject("business");
+          setBusinessTab("practice");
+        } else if (openParam === "glossary") {
+          setSelectedSubject("business");
+          setBusinessTab("glossary");
+        } else if (openParam === "studyspace") {
+          handleOpenStudySpace();
+        } else if (openParam === "quiz" || openParam === "challenge") {
+          setSelectedSubject("business");
+          setBusinessTab("quick-quiz");
+        }
+      } catch {}
+    }
   }, []);
 
   // Listen for ESC to close modals / shrink study space
@@ -345,7 +364,10 @@ export default function App() {
                   </div>
                 </div>
 
-                <DailyQuickQuiz onOpenFullGlossary={() => setBusinessTab("glossary")} />
+                <DailyQuickQuiz
+                  onOpenFullGlossary={() => setBusinessTab("glossary")}
+                  onOpenStudySpace={handleOpenStudySpace}
+                />
               </div>
             )}
 

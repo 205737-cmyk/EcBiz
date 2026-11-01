@@ -319,3 +319,88 @@ export function loadSelectedSubject(): "business" | "econs" | null {
   return null;
 }
 
+// ========================================================
+// SYLLABUS REVISION CHECKLIST (LOCAL STORAGE SYSTEM)
+// ========================================================
+const REVISED_TOPICS_KEY = "ecbiz_revised_topics";
+
+export function loadRevisedTopics(): string[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = localStorage.getItem(REVISED_TOPICS_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) return parsed;
+    }
+  } catch {}
+  return [];
+}
+
+export function saveRevisedTopics(topics: string[]): void {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.setItem(REVISED_TOPICS_KEY, JSON.stringify(topics));
+  } catch {}
+}
+
+export function toggleRevisedTopic(topicCode: string): string[] {
+  const current = loadRevisedTopics();
+  let next: string[];
+  if (current.includes(topicCode)) {
+    next = current.filter((t) => t !== topicCode);
+  } else {
+    next = [...current, topicCode];
+  }
+  saveRevisedTopics(next);
+  return next;
+}
+
+// ========================================================
+// DAILY & WEEKLY GLOBAL CHALLENGE PERSISTENCE
+// ========================================================
+const CHALLENGE_HISTORY_KEY = "ecbiz_challenge_history";
+
+export interface ChallengeCompletionRecord {
+  challengeId: string; // e.g. "daily-2026-11-01" or "weekly-2026-W44"
+  dateCompleted: string;
+  isCorrect: boolean;
+  timeRemainingSeconds: number;
+  bonusCoinsEarned: number;
+  selectedOption: string;
+}
+
+export function loadChallengeHistory(): Record<string, ChallengeCompletionRecord> {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = localStorage.getItem(CHALLENGE_HISTORY_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === "object") return parsed;
+    }
+  } catch {}
+  return {};
+}
+
+export function saveChallengeRecord(record: ChallengeCompletionRecord): void {
+  if (typeof window === "undefined") return;
+  try {
+    const history = loadChallengeHistory();
+    history[record.challengeId] = record;
+    localStorage.setItem(CHALLENGE_HISTORY_KEY, JSON.stringify(history));
+  } catch {}
+}
+
+export function awardBonusStudyCoins(amount: number): number {
+  if (typeof window === "undefined" || amount <= 0) return 0;
+  try {
+    const currentRaw = localStorage.getItem("ecbiz_study_coins");
+    const current = parseInt(currentRaw || "0", 10) || 0;
+    const updated = current + amount;
+    localStorage.setItem("ecbiz_study_coins", String(updated));
+    return updated;
+  } catch {
+    return 0;
+  }
+}
+
+

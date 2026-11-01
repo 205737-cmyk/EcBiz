@@ -1,4 +1,6 @@
 import React from "react";
+import { SyllabusRevisionChecklist } from "./SyllabusRevisionChecklist";
+import { DailyWeeklyChallenge } from "./DailyWeeklyChallenge";
 
 interface SubjectSelectionStartPageProps {
   onSelectBusiness: () => void;
@@ -21,6 +23,8 @@ export function SubjectSelectionStartPage({
   onSelectBusiness,
   onSelectEcons,
   onOpenBusinessGlossary,
+  onSelectBusinessSection,
+  onSelectEconsSection,
   theme,
   onToggleTheme,
   onOpenStudySpace,
@@ -215,6 +219,37 @@ export function SubjectSelectionStartPage({
               </button>
             </div>
           </div>
+        </div>
+
+        {/* ========================================================= */}
+        {/* WORLDWIDE SYNCHRONIZED DAILY & WEEKLY 1-MINUTE CHALLENGE  */}
+        {/* ========================================================= */}
+        <div className="mt-8">
+          <DailyWeeklyChallenge
+            onOpenStudySpace={onOpenStudySpace}
+            onNavigateToPractice={onSelectBusiness}
+          />
+        </div>
+
+        {/* ========================================================= */}
+        {/* INTERACTIVE SYLLABUS REVISION CHECKLIST (LOCAL STORAGE)   */}
+        {/* ========================================================= */}
+        <div className="mt-8">
+          <SyllabusRevisionChecklist
+            onSelectTopicForPractice={(subject, secCode, topCode) => {
+              if (subject === "business" && onSelectBusinessSection) {
+                onSelectBusinessSection(secCode, topCode);
+              } else if (subject === "econs" && onSelectEconsSection) {
+                onSelectEconsSection(secCode, topCode);
+              } else {
+                if (subject === "business") {
+                  onSelectBusiness();
+                } else {
+                  onSelectEcons();
+                }
+              }
+            }}
+          />
         </div>
 
         {/* Footer attribution & Feedback Link */}

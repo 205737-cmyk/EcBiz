@@ -6,9 +6,11 @@ import {
   loadQuickQuizDraft,
   clearQuickQuizDraft,
 } from "../lib/cookies";
+import { DailyWeeklyChallenge } from "./DailyWeeklyChallenge";
 
 interface DailyQuickQuizProps {
   onOpenFullGlossary?: () => void;
+  onOpenStudySpace?: () => void;
 }
 
 export interface QuizQuestionInstance {
@@ -79,7 +81,9 @@ function buildQuizSet(pool: MCQItem[], count: number): QuizQuestionInstance[] {
   });
 }
 
-export function DailyQuickQuiz({ onOpenFullGlossary }: DailyQuickQuizProps) {
+export function DailyQuickQuiz({ onOpenFullGlossary, onOpenStudySpace }: DailyQuickQuizProps) {
+  const [activeMode, setActiveMode] = useState<"challenge" | "drill">("challenge");
+
   // Extract all unique numbered chapters for filter dropdown
   const allChapters = useMemo(() => {
     const set = new Set<string>();
@@ -211,9 +215,46 @@ export function DailyQuickQuiz({ onOpenFullGlossary }: DailyQuickQuizProps) {
   const currentQ = questions[currentIndex];
 
   return (
-    <div className="bg-white dark:bg-neutral-900 border border-[#E7E5E4] dark:border-neutral-800 rounded-2xl p-6 sm:p-7 shadow-xs transition-colors">
-      {/* Quiz Header Deck */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-4 mb-6 border-b border-[#E7E5E4] dark:border-neutral-800">
+    <div className="space-y-6">
+      {/* Top Mode Selector Tabs */}
+      <div className="flex items-center gap-2 p-1.5 rounded-xl bg-white dark:bg-neutral-900 border border-[#E7E5E4] dark:border-neutral-800 shadow-xs">
+        <button
+          type="button"
+          onClick={() => setActiveMode("challenge")}
+          className={`flex-1 py-2.5 px-4 rounded-lg text-xs font-semibold transition-all flex items-center justify-center gap-2 cursor-pointer ${
+            activeMode === "challenge"
+              ? "bg-[#0F2042] dark:bg-white text-white dark:text-black shadow-xs font-bold"
+              : "text-[#57534E] dark:text-neutral-400 hover:text-black dark:hover:text-white"
+          }`}
+        >
+          <span>⚡ Global Daily & Weekly Challenge</span>
+          <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-amber-400 text-slate-950 font-bold">
+            1-Min Timed
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveMode("drill")}
+          className={`flex-1 py-2.5 px-4 rounded-lg text-xs font-semibold transition-all flex items-center justify-center gap-2 cursor-pointer ${
+            activeMode === "drill"
+              ? "bg-[#0F2042] dark:bg-white text-white dark:text-black shadow-xs font-bold"
+              : "text-[#57534E] dark:text-neutral-400 hover:text-black dark:hover:text-white"
+          }`}
+        >
+          <span>🎯 Chapter Active Recall Drills</span>
+          <span className="text-[10px] font-mono opacity-80">
+            ({MCQ_BANK.length} Questions)
+          </span>
+        </button>
+      </div>
+
+      {activeMode === "challenge" ? (
+        <DailyWeeklyChallenge onOpenStudySpace={onOpenStudySpace} />
+      ) : (
+        <div className="bg-white dark:bg-neutral-900 border border-[#E7E5E4] dark:border-neutral-800 rounded-2xl p-6 sm:p-7 shadow-xs transition-colors">
+          {/* Quiz Header Deck */}
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-4 mb-6 border-b border-[#E7E5E4] dark:border-neutral-800">
         <div className="flex items-center gap-2.5">
           <span className="w-2.5 h-2.5 rounded-full bg-[#8B1E1E] dark:bg-rose-500 animate-pulse"></span>
           <div>
@@ -520,6 +561,8 @@ export function DailyQuickQuiz({ onOpenFullGlossary }: DailyQuickQuizProps) {
               ))}
             </div>
           </div>
+        </div>
+      )}
         </div>
       )}
     </div>

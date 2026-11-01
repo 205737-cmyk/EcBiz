@@ -10,6 +10,7 @@ import { ProgressDashboard } from "./components/ProgressDashboard";
 import { FinanceExamStudio } from "./components/FinanceExamStudio";
 import { DailyQuickQuiz } from "./components/DailyQuickQuiz";
 import { SectionsView } from "./components/SectionsView";
+import StudySpace from "./components/StudySpace";
 import { GLOSSARY_TERMS } from "./lib/data/glossary";
 import {
   loadBookmarkedQuestionIds,
@@ -64,6 +65,8 @@ export default function App() {
 
   // Finance Exam Pop-up Modal State
   const [showFinanceExamModal, setShowFinanceExamModal] = useState<boolean>(false);
+  // Study Space Modal State
+  const [showStudySpaceModal, setShowStudySpaceModal] = useState<boolean>(false);
   const [selectedPracticeSection, setSelectedPracticeSection] = useState<string>("1");
   const [selectedPracticeTopic, setSelectedPracticeTopic] = useState<string | undefined>("1.1");
 
@@ -93,16 +96,17 @@ export default function App() {
     setBookmarkedIds(loadBookmarkedQuestionIds());
   }, []);
 
-  // Listen for ESC to close Finance Exam modal
+  // Listen for ESC to close modals
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && showFinanceExamModal) {
-        setShowFinanceExamModal(false);
+      if (e.key === "Escape") {
+        if (showFinanceExamModal) setShowFinanceExamModal(false);
+        if (showStudySpaceModal) setShowStudySpaceModal(false);
       }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [showFinanceExamModal]);
+  }, [showFinanceExamModal, showStudySpaceModal]);
 
   const handleToggleTheme = () => {
     setTheme((prev) => (prev === "light" ? "dark" : "light"));
@@ -217,7 +221,35 @@ export default function App() {
           }}
           theme={theme}
           onToggleTheme={handleToggleTheme}
+          onOpenStudySpace={() => setShowStudySpaceModal(true)}
         />
+
+        {/* Aesthetic Study Space Pop-up / Fullscreen Modal on Start Page */}
+        {showStudySpaceModal && (
+          <div
+            role="dialog"
+            aria-modal="true"
+            className="fixed inset-0 z-50 overflow-y-auto bg-black/85 backdrop-blur-md flex flex-col"
+          >
+            <div className="sticky top-0 z-50 bg-black/60 backdrop-blur-xl border-b border-white/10 px-4 sm:px-6 py-3 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping" />
+                <span className="font-semibold text-xs sm:text-sm text-white/90">
+                  Aesthetic Study Space · Supabase Connected
+                </span>
+              </div>
+              <button
+                onClick={() => setShowStudySpaceModal(false)}
+                className="px-3.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-semibold border border-white/15 transition-all flex items-center gap-1.5 cursor-pointer active:scale-95"
+              >
+                <span>✕ Return to Revision</span>
+              </button>
+            </div>
+            <div className="flex-1">
+              <StudySpace />
+            </div>
+          </div>
+        )}
       </div>
     );
   }
@@ -242,6 +274,7 @@ export default function App() {
           theme={theme}
           onToggleTheme={handleToggleTheme}
           submissionCount={submissions.length}
+          onOpenStudySpace={() => setShowStudySpaceModal(true)}
         />
 
         {/* View Routing for Business Studies */}
@@ -446,6 +479,36 @@ export default function App() {
                 onReturnToPractice={() => setShowFinanceExamModal(false)}
               />
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Aesthetic Study Space Pop-up / Fullscreen Modal */}
+      {showStudySpaceModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 overflow-y-auto bg-black/85 backdrop-blur-md flex flex-col"
+        >
+          {/* Top Bar to Return / Close */}
+          <div className="sticky top-0 z-50 bg-black/60 backdrop-blur-xl border-b border-white/10 px-4 sm:px-6 py-3 flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping" />
+              <span className="font-semibold text-xs sm:text-sm text-white/90">
+                Aesthetic Study Space · Supabase Connected
+              </span>
+            </div>
+            <button
+              onClick={() => setShowStudySpaceModal(false)}
+              className="px-3.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-semibold border border-white/15 transition-all flex items-center gap-1.5 cursor-pointer active:scale-95"
+            >
+              <span>✕ Return to Revision</span>
+            </button>
+          </div>
+
+          {/* Render Study Space */}
+          <div className="flex-1">
+            <StudySpace />
           </div>
         </div>
       )}

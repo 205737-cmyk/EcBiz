@@ -10,6 +10,7 @@ interface HeaderProps {
   theme: "light" | "dark";
   onToggleTheme: () => void;
   submissionCount: number;
+  onOpenStudySpace?: () => void;
 }
 
 export function Header({
@@ -20,6 +21,7 @@ export function Header({
   theme,
   onToggleTheme,
   submissionCount,
+  onOpenStudySpace,
 }: HeaderProps) {
   const isBusiness = currentSubject === "business";
 
@@ -152,8 +154,19 @@ export function Header({
         )}
       </nav>
 
-      {/* Zone 3: Actions (Feedback + Theme Toggle + Switch Subject) */}
+      {/* Zone 3: Actions (Study Space + Feedback + Theme Toggle + Switch Subject) */}
       <div className="flex items-center gap-2 shrink-0">
+        {onOpenStudySpace && (
+          <button
+            onClick={onOpenStudySpace}
+            className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-xs font-semibold rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white shadow-xs transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            title="Open Aesthetic Study Space with Lo-Fi & Pomodoro"
+          >
+            <span>🎧</span>
+            <span className="hidden sm:inline">Study Space</span>
+          </button>
+        )}
+
         <a
           href="https://forms.gle/6X2CAR1LkSQGRBx68"
           target="_blank"

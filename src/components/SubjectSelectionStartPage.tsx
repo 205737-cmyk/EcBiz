@@ -12,6 +12,7 @@ interface SubjectSelectionStartPageProps {
   onSelectBusinessSection?: (sectionCode: string, topicCode?: string) => void;
   onSelectEconsSection?: (sectionCode: string, topicCode?: string) => void;
   onOpenFinanceExam?: () => void;
+  onOpenStudySpace?: () => void;
   theme: "light" | "dark";
   onToggleTheme: () => void;
 }
@@ -22,6 +23,7 @@ export function SubjectSelectionStartPage({
   onOpenBusinessGlossary,
   theme,
   onToggleTheme,
+  onOpenStudySpace,
 }: SubjectSelectionStartPageProps) {
   return (
     <div className="min-h-screen bg-[#FAF9F6] dark:bg-black text-[#1C1917] dark:text-neutral-100 transition-colors flex flex-col justify-between">
@@ -37,6 +39,17 @@ export function SubjectSelectionStartPage({
         </div>
 
         <div className="flex items-center gap-2">
+          {onOpenStudySpace && (
+            <button
+              onClick={onOpenStudySpace}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer"
+              title="Open Aesthetic Study Space with Lo-Fi & Pomodoro"
+            >
+              <span>🎧</span>
+              <span className="hidden sm:inline">Study Space</span>
+            </button>
+          )}
+
           <a
             href="https://forms.gle/6X2CAR1LkSQGRBx68"
             target="_blank"

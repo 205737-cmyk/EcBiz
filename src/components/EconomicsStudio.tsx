@@ -6,6 +6,7 @@ import {
   saveEconomicsDraft,
   loadEconomicsDraft,
   removeEconomicsDraft,
+  awardBonusStudyCoins,
 } from "../lib/cookies";
 import { FactorsOfProductionDiagram } from "./FactorsOfProductionDiagram";
 
@@ -65,6 +66,8 @@ export function EconomicsStudio() {
     if (wordCount > 60 && score < max) score = Math.min(max, score + 1);
 
     setEvaluatedScore(score);
+    // Award study coins for economics answer evaluation
+    awardBonusStudyCoins(15 + score * 4);
     setEvaluationFeedback(
       score >= max * 0.75
         ? "Excellent application of economic theory and causal mechanisms."

@@ -13,6 +13,7 @@ import {
   saveFinanceExamDraft,
   loadFinanceExamDraft,
   clearFinanceExamDraft,
+  awardBonusStudyCoins,
 } from "../lib/cookies";
 
 interface FinanceExamStudioProps {
@@ -225,6 +226,10 @@ export function FinanceExamStudio({
       };
       onSaveSubmission(record);
       clearFinanceExamDraft();
+
+      // Award study coins for completing official Cambridge finance exam questions
+      const earnedCoins = 30 + Math.max(10, total * 4);
+      awardBonusStudyCoins(earnedCoins);
 
       if (overallPercent >= 70) {
         confetti({

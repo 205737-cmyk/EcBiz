@@ -425,17 +425,88 @@ export function saveChallengeRecord(record: ChallengeCompletionRecord): void {
   } catch {}
 }
 
-export function awardBonusStudyCoins(amount: number): number {
-  if (typeof window === "undefined" || amount <= 0) return 0;
+export function getStudyCoins(): number {
+  if (typeof window === "undefined") return 50;
   try {
     const currentRaw = localStorage.getItem("ecbiz_study_coins");
-    const current = parseInt(currentRaw || "0", 10) || 0;
+    return currentRaw !== null ? parseInt(currentRaw, 10) || 0 : 50;
+  } catch {
+    return 50;
+  }
+}
+
+export function awardBonusStudyCoins(amount: number): number {
+  if (typeof window === "undefined" || amount <= 0) return getStudyCoins();
+  try {
+    const current = getStudyCoins();
     const updated = current + amount;
     localStorage.setItem("ecbiz_study_coins", String(updated));
+    // Dispatch custom event so all active components update coin counter immediately
+    window.dispatchEvent(new CustomEvent("ecbiz_coins_updated", { detail: { coins: updated, delta: amount } }));
     return updated;
   } catch {
     return 0;
   }
+}
+
+export function deductStudyCoins(amount: number): boolean {
+  if (typeof window === "undefined" || amount <= 0) return false;
+  try {
+    const current = getStudyCoins();
+    if (current < amount) return false;
+    const updated = current - amount;
+    localStorage.setItem("ecbiz_study_coins", String(updated));
+    window.dispatchEvent(new CustomEvent("ecbiz_coins_updated", { detail: { coins: updated, delta: -amount } }));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// Character Customizer Persistence
+export interface CharacterCustomizationState {
+  skinToneId: string;
+  hairId: string;
+  topId: string;
+  bottomId: string;
+  shoeId: string;
+  unlockedItems: string[]; // List of item IDs unlocked by purchasing
+}
+
+export const DEFAULT_CUSTOMIZATION: CharacterCustomizationState = {
+  skinToneId: "skin-1",
+  hairId: "hair-1",
+  topId: "top-1",
+  bottomId: "bot-1",
+  shoeId: "shoe-1",
+  unlockedItems: ["skin-1", "skin-2", "hair-1", "top-1", "bot-1", "shoe-1"],
+};
+
+export function loadCustomizerState(): CharacterCustomizationState {
+  if (typeof window === "undefined") return DEFAULT_CUSTOMIZATION;
+  try {
+    const raw = localStorage.getItem("ecbiz_avatar_customization");
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === "object") {
+        return {
+          ...DEFAULT_CUSTOMIZATION,
+          ...parsed,
+          unlockedItems: Array.isArray(parsed.unlockedItems)
+            ? Array.from(new Set([...DEFAULT_CUSTOMIZATION.unlockedItems, ...parsed.unlockedItems]))
+            : DEFAULT_CUSTOMIZATION.unlockedItems,
+        };
+      }
+    }
+  } catch {}
+  return DEFAULT_CUSTOMIZATION;
+}
+
+export function saveCustomizerState(state: CharacterCustomizationState): void {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.setItem("ecbiz_avatar_customization", JSON.stringify(state));
+  } catch {}
 }
 
 

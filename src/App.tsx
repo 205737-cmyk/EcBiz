@@ -12,6 +12,7 @@ import { DailyQuickQuiz } from "./components/DailyQuickQuiz";
 import { SectionsView } from "./components/SectionsView";
 import { SyllabusRevisionChecklist } from "./components/SyllabusRevisionChecklist";
 import { BossBattleArena } from "./components/BossBattleArena";
+import { AvatarCustomizerModal } from "./components/AvatarCustomizerModal";
 import StudySpace from "./components/StudySpace";
 import { GLOSSARY_TERMS } from "./lib/data/glossary";
 import {
@@ -67,6 +68,8 @@ export default function App() {
 
   // Finance Exam Pop-up Modal State
   const [showFinanceExamModal, setShowFinanceExamModal] = useState<boolean>(false);
+  // Scholar Avatar Wardrobe & Customizer Modal State
+  const [showAvatarCustomizerModal, setShowAvatarCustomizerModal] = useState<boolean>(false);
   // Persistent Study Space State: Expanded (fullscreen) vs Minimized (movable floating widget)
   const [isStudySpaceExpanded, setIsStudySpaceExpanded] = useState<boolean>(false);
   const [isStudySpaceActive, setIsStudySpaceActive] = useState<boolean>(() => {
@@ -145,12 +148,13 @@ export default function App() {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         if (showFinanceExamModal) setShowFinanceExamModal(false);
+        if (showAvatarCustomizerModal) setShowAvatarCustomizerModal(false);
         if (isStudySpaceExpanded) setIsStudySpaceExpanded(false);
       }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [showFinanceExamModal, isStudySpaceExpanded]);
+  }, [showFinanceExamModal, showAvatarCustomizerModal, isStudySpaceExpanded]);
 
   const handleToggleTheme = () => {
     setTheme((prev) => (prev === "light" ? "dark" : "light"));
@@ -309,6 +313,7 @@ export default function App() {
           onToggleTheme={handleToggleTheme}
           submissionCount={submissions.length}
           onOpenStudySpace={handleOpenStudySpace}
+          onOpenAvatarCustomizer={() => setShowAvatarCustomizerModal(true)}
         />
 
         {/* View Routing for Business Studies */}
@@ -550,6 +555,12 @@ export default function App() {
         onToggleExpand={setIsStudySpaceExpanded}
         isVisible={isStudySpaceActive}
         onClose={handleCloseStudySpaceWidget}
+      />
+
+      {/* Global Scholar Avatar Wardrobe & Customizer Modal */}
+      <AvatarCustomizerModal
+        isOpen={showAvatarCustomizerModal}
+        onClose={() => setShowAvatarCustomizerModal(false)}
       />
     </div>
   );

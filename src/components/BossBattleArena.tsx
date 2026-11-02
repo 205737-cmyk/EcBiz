@@ -1,127 +1,35 @@
 import React, { useState, useEffect, useRef, useMemo } from "react";
-import { awardBonusStudyCoins, loadSubmissions } from "../lib/cookies";
-import { ArrowLeft, Shield, Zap, Sparkles, Heart, Award, RefreshCw, Volume2, VolumeX, Crosshair, ShoppingBag } from "lucide-react";
-
-interface BossQuestion {
-  id: string;
-  syllabus: "0264" | "0450" | "0455";
-  topic: string;
-  question: string;
-  options: string[];
-  correctIndex: number;
-  explanation: string;
-}
-
-const BOSS_QUESTIONS: BossQuestion[] = [
-  {
-    id: "bq_1",
-    syllabus: "0455",
-    topic: "Factors of Production",
-    question: "What is the factor reward earned by owners of Capital?",
-    options: ["Rent", "Wages", "Interest", "Profit"],
-    correctIndex: 2,
-    explanation: "Capital earns Interest as its factor reward (Land earns Rent, Labour earns Wages, Enterprise earns Profit).",
-  },
-  {
-    id: "bq_2",
-    syllabus: "0264",
-    topic: "Cash Flow vs Profit",
-    question: "Which of the following is an immediate cash outflow that does NOT appear in the Income Statement?",
-    options: ["Purchase of non-current asset with cash", "Cost of sales", "Staff salaries", "Depreciation expense"],
-    correctIndex: 0,
-    explanation: "Purchasing a capital machine with cash is a cash outflow immediately, but appears on the Balance Sheet, not Income Statement.",
-  },
-  {
-    id: "bq_3",
-    syllabus: "0455",
-    topic: "Opportunity Cost",
-    question: "A government chooses to build a new airport instead of five modern hospitals. What is the opportunity cost?",
-    options: ["The money cost of the airport", "The five modern hospitals forgone", "The taxes paid by citizens", "Future inflation"],
-    correctIndex: 1,
-    explanation: "Opportunity cost is the next best alternative forgone when making an economic decision.",
-  },
-  {
-    id: "bq_4",
-    syllabus: "0264",
-    topic: "Marketing Mix (4Ps)",
-    question: "Which pricing strategy sets a high initial price to target early adopters before lowering it later?",
-    options: ["Penetration pricing", "Price skimming", "Cost-plus pricing", "Competitive pricing"],
-    correctIndex: 1,
-    explanation: "Price skimming skims high profit margins from enthusiastic early adopters before lowering price for mass market.",
-  },
-  {
-    id: "bq_5",
-    syllabus: "0455",
-    topic: "Fiscal Policy",
-    question: "If an economy enters recession with high unemployment, which fiscal policy intervention stimulates aggregate demand?",
-    options: ["Increasing income tax rates", "Decreasing public spending", "Lowering taxes and increasing government spending", "Raising interest rates"],
-    correctIndex: 2,
-    explanation: "Expansionary fiscal policy involves lowering tax rates and raising government infrastructure/healthcare spending.",
-  },
-  {
-    id: "bq_6",
-    syllabus: "0264",
-    topic: "Economies of Scale",
-    question: "Purchasing materials in bulk at significant supplier discounts is an example of which economy of scale?",
-    options: ["Financial economy", "Purchasing / Commercial economy", "Managerial economy", "Risk-bearing economy"],
-    correctIndex: 1,
-    explanation: "Bulk-buying discounts reduce the average cost per unit, forming a Purchasing / Commercial economy of scale.",
-  },
-  {
-    id: "bq_7",
-    syllabus: "0455",
-    topic: "Price Elasticity of Demand",
-    question: "If PED for petrol is -0.3, demand is classified as:",
-    options: ["Price elastic", "Unitary elastic", "Price inelastic", "Perfectly elastic"],
-    correctIndex: 2,
-    explanation: "Since |PED| < 1 (0.3 < 1), quantity demanded changes by a smaller proportion than price, so demand is price inelastic.",
-  },
-  {
-    id: "bq_8",
-    syllabus: "0264",
-    topic: "Working Capital",
-    question: "What is the formula for Working Capital?",
-    options: ["Total Assets - Total Liabilities", "Current Assets - Current Liabilities", "Gross Profit - Overheads", "Sales Revenue - Cost of Sales"],
-    correctIndex: 1,
-    explanation: "Working Capital = Current Assets minus Current Liabilities, measuring day-to-day liquidity.",
-  },
-  {
-    id: "bq_9",
-    syllabus: "0455",
-    topic: "Monetary Policy",
-    question: "To combat high inflation of 12%, a Central Bank will typically:",
-    options: ["Lower the base interest rate", "Raise the base interest rate", "Print more money", "Reduce bank reserve ratios"],
-    correctIndex: 1,
-    explanation: "Raising base interest rates increases borrowing costs and encourages saving, dampening consumer expenditure and inflation.",
-  },
-  {
-    id: "bq_10",
-    syllabus: "0264",
-    topic: "Organisational Structure",
-    question: "A wide span of control typically leads to:",
-    options: ["Many hierarchical layers", "A flat organisational structure with fewer management tiers", "Tighter individual supervision", "Slower communication"],
-    correctIndex: 1,
-    explanation: "When managers supervise many subordinates (wide span), the organisation requires fewer layers, creating a flat structure.",
-  },
-  {
-    id: "bq_11",
-    syllabus: "0455",
-    topic: "Trade Balance",
-    question: "A trade deficit occurs when a nation's:",
-    options: ["Exports of goods and services exceed imports", "Imports of goods and services exceed exports", "Tax receipts exceed expenditure", "Currency appreciates"],
-    correctIndex: 1,
-    explanation: "When visible and invisible imports exceed export earnings, the current account experiences a trade deficit.",
-  },
-  {
-    id: "bq_12",
-    syllabus: "0264",
-    topic: "Production Methods",
-    question: "Which production method produces one unique product specifically to customer specifications from start to finish?",
-    options: ["Flow production", "Batch production", "Job production", "Mass customisation"],
-    correctIndex: 2,
-    explanation: "Job production produces single, bespoke, or customized items from start to completion before starting another.",
-  },
-];
+import {
+  awardBonusStudyCoins,
+  loadSubmissions,
+  getStudyCoins,
+  loadCustomizerState,
+  saveCustomizerState,
+  CharacterCustomizationState,
+} from "../lib/cookies";
+import { MCQ_BANK, MCQItem } from "../lib/data/mcq-bank";
+import {
+  SKIN_TONES,
+  HAIR_DESIGNS,
+  TOP_DESIGNS,
+  BOTTOM_DESIGNS,
+  SHOE_DESIGNS,
+} from "../lib/data/customizer-items";
+import { AvatarCustomizerModal } from "./AvatarCustomizerModal";
+import {
+  ArrowLeft,
+  Shield,
+  Sparkles,
+  Award,
+  RefreshCw,
+  Volume2,
+  VolumeX,
+  Crosshair,
+  ShoppingBag,
+  Palette,
+  Flame,
+  AlertTriangle,
+} from "lucide-react";
 
 interface ArmourItem {
   id: string;
@@ -134,8 +42,8 @@ interface ArmourItem {
 
 const ARMOUR_TIERS: ArmourItem[] = [
   { id: "starter", name: "Candidate Uniform", icon: "🥋", damagePerHit: 30, cost: 0, description: "Standard exam uniform. Takes 30 damage per hit." },
-  { id: "bronze", name: "Prefect Blazer", icon: "🛡️", damagePerHit: 22, cost: 40, description: "Sturdy woven polyester. Takes 22 damage per hit." },
-  { id: "iron", name: "Kevlar Formula Sheet", icon: "📜", damagePerHit: 14, cost: 100, description: "Laminated syllabus equations absorb kinetic impact. Takes 14 damage." },
+  { id: "bronze", name: "Prefect Blazer", icon: "🛡️", damagePerHit: 22, cost: 40, description: "Sturdy woven blazer. Takes 22 damage per hit." },
+  { id: "iron", name: "Kevlar Formula Sheet", icon: "📜", damagePerHit: 14, cost: 100, description: "Laminated business ratios absorb kinetic impact. Takes 14 damage." },
   { id: "diamond", name: "Cambridge Diamond Robe", icon: "💎", damagePerHit: 6, cost: 220, description: "Mythic examiner regalia. Deflects almost all damage (6 damage)." },
 ];
 
@@ -144,13 +52,16 @@ interface CharacterSkin {
   name: string;
   icon: string;
   cost: number;
+  flipSprite: boolean;
+  isCustomAvatar?: boolean;
 }
 
 const CHARACTERS: CharacterSkin[] = [
-  { id: "dino", name: "Dino Scholar", icon: "🦖", cost: 0 },
-  { id: "knight", name: "Adam Smith Knight", icon: "🤺", cost: 30 },
-  { id: "wizard", name: "Keynesian Mage", icon: "🧙‍♂️", cost: 80 },
-  { id: "cyber", name: "Audit Cyborg", icon: "🤖", cost: 150 },
+  { id: "custom", name: "Custom Scholar", icon: "🧑‍🎓", cost: 0, flipSprite: false, isCustomAvatar: true },
+  { id: "dino", name: "Dino Scholar", icon: "🦖", cost: 0, flipSprite: true },
+  { id: "knight", name: "Business Knight", icon: "🤺", cost: 30, flipSprite: true },
+  { id: "analyst", name: "Chief Financial Mage", icon: "🧙‍♂️", cost: 80, flipSprite: true },
+  { id: "cyber", name: "Audit Cyborg", icon: "🤖", cost: 150, flipSprite: false },
 ];
 
 interface BossConfig {
@@ -161,51 +72,116 @@ interface BossConfig {
   color: string;
   maxHp: number;
   attackIntervalMs: number;
+  projectileSpeed: number;
+  projectileIcon: string;
   bgGradient: string;
 }
 
 const BOSSES: BossConfig[] = [
   {
-    id: "tariff_troll",
-    name: "Tariff Troll",
-    title: "Guardian of Protectionism",
-    icon: "🧌",
-    color: "#e11d48",
-    maxHp: 200,
-    attackIntervalMs: 12000,
-    bgGradient: "from-rose-950/60 via-neutral-900 to-black",
-  },
-  {
-    id: "cashflow_kraken",
+    id: "cash_flow_crisis",
     name: "Cash-Flow Kraken",
-    title: "Terror of Insolvency",
+    title: "Level 1 · Terror of Insolvency & Liquidity",
     icon: "🐙",
     color: "#0284c7",
-    maxHp: 320,
-    attackIntervalMs: 10500,
+    maxHp: 220,
+    attackIntervalMs: 12000,
+    projectileSpeed: 5.5,
+    projectileIcon: "💸",
     bgGradient: "from-cyan-950/60 via-neutral-900 to-black",
   },
   {
-    id: "inflation_behemoth",
-    name: "Inflation Behemoth",
-    title: "Double-Digit Price Spiral",
-    icon: "👹",
+    id: "hostile_takeover",
+    name: "Takeover Titan",
+    title: "Level 2 · Predatory Buyouts & Shareholder Clashes",
+    icon: "🦈",
+    color: "#e11d48",
+    maxHp: 340,
+    attackIntervalMs: 10500,
+    projectileSpeed: 6.2,
+    projectileIcon: "📉",
+    bgGradient: "from-rose-950/60 via-neutral-900 to-black",
+  },
+  {
+    id: "diseconomy_dragon",
+    name: "Diseconomy Dragon",
+    title: "Level 3 · Bureaucracy & Communication Breakdown",
+    icon: "🐉",
     color: "#ea580c",
-    maxHp: 450,
-    attackIntervalMs: 9000,
+    maxHp: 480,
+    attackIntervalMs: 9500,
+    projectileSpeed: 7.0,
+    projectileIcon: "🔥",
     bgGradient: "from-amber-950/60 via-neutral-900 to-black",
   },
   {
     id: "grand_examiner",
     name: "Cambridge Grand Examiner",
-    title: "Final Boss · Grade Boundary 9",
+    title: "Final Boss · Grade Boundary 9 Standard",
     icon: "👑",
     color: "#9333ea",
-    maxHp: 600,
+    maxHp: 650,
     attackIntervalMs: 8000,
+    projectileSpeed: 7.8,
+    projectileIcon: "⚡",
     bgGradient: "from-purple-950/60 via-neutral-900 to-black",
   },
 ];
+
+export interface BossActiveQuestion {
+  id: string;
+  questionNumber: string;
+  chapter: string;
+  question: string;
+  options: string[];
+  correctIndex: number;
+  explanation: string;
+}
+
+function getBusinessBossQuestion(): BossActiveQuestion {
+  const target: MCQItem = MCQ_BANK[Math.floor(Math.random() * MCQ_BANK.length)];
+  const otherItems = MCQ_BANK.filter((item) => item.id !== target.id && item.correctAnswer !== target.correctAnswer);
+
+  const sameChapter = otherItems.filter((item) => item.chapter === target.chapter);
+  const diffChapter = otherItems.filter((item) => item.chapter !== target.chapter);
+
+  const distractors: string[] = [];
+
+  const shuffledSame = [...sameChapter].sort(() => 0.5 - Math.random());
+  for (let i = 0; i < Math.min(2, shuffledSame.length); i++) {
+    if (!distractors.includes(shuffledSame[i].correctAnswer)) {
+      distractors.push(shuffledSame[i].correctAnswer);
+    }
+  }
+
+  const shuffledDiff = [...diffChapter].sort(() => 0.5 - Math.random());
+  for (let i = 0; i < shuffledDiff.length && distractors.length < 3; i++) {
+    if (!distractors.includes(shuffledDiff[i].correctAnswer)) {
+      distractors.push(shuffledDiff[i].correctAnswer);
+    }
+  }
+
+  while (distractors.length < 3) {
+    const randomPick = otherItems[Math.floor(Math.random() * otherItems.length)];
+    if (!distractors.includes(randomPick.correctAnswer)) {
+      distractors.push(randomPick.correctAnswer);
+    }
+  }
+
+  const options = [target.correctAnswer, ...distractors.slice(0, 3)];
+  const shuffledOptions = [...options].sort(() => 0.5 - Math.random());
+  const correctIndex = shuffledOptions.indexOf(target.correctAnswer);
+
+  return {
+    id: target.id,
+    questionNumber: target.questionNumber,
+    chapter: target.chapter,
+    question: target.question,
+    options: shuffledOptions,
+    correctIndex,
+    explanation: `Cambridge Mark Scheme: "${target.correctAnswer}"`,
+  };
+}
 
 interface BossBattleArenaProps {
   onBackToStudio: () => void;
@@ -215,7 +191,7 @@ interface BossBattleArenaProps {
 export const BossBattleArena: React.FC<BossBattleArenaProps> = ({
   onBackToStudio,
 }) => {
-  // Sound synthesizer using Web Audio API
+  // Web Audio Synthesizer
   const audioCtxRef = useRef<AudioContext | null>(null);
   const [soundEnabled, setSoundEnabled] = useState<boolean>(true);
 
@@ -243,31 +219,37 @@ export const BossBattleArena: React.FC<BossBattleArenaProps> = ({
     } catch {}
   };
 
-  const playJumpSound = () => playTone(340, "square", 0.15, 0.1);
-  const playShootSound = () => playTone(600, "sawtooth", 0.12, 0.1);
-  const playHitSound = () => playTone(140, "triangle", 0.25, 0.2);
-  const playCorrectSound = () => {
-    playTone(523, "sine", 0.1, 0.2);
-    setTimeout(() => playTone(659, "sine", 0.1, 0.2), 100);
-    setTimeout(() => playTone(784, "sine", 0.25, 0.2), 200);
+  const playJumpSound = () => playTone(360, "square", 0.15, 0.12);
+  const playShootSound = () => playTone(650, "sawtooth", 0.12, 0.1);
+  const playHitSound = () => playTone(130, "triangle", 0.25, 0.25);
+  const playBossAttackSound = () => playTone(220, "sawtooth", 0.3, 0.15);
+  const playCritSound = () => {
+    playTone(523, "sine", 0.1, 0.25);
+    setTimeout(() => playTone(659, "sine", 0.1, 0.25), 90);
+    setTimeout(() => playTone(784, "sine", 0.15, 0.25), 180);
+    setTimeout(() => playTone(1046, "square", 0.3, 0.3), 270);
   };
-  const playBossHurtSound = () => playTone(180, "sawtooth", 0.2, 0.15);
+  const playBossHurtSound = () => playTone(170, "sawtooth", 0.2, 0.15);
 
-  // Coins persistent state
-  const [coins, setCoins] = useState<number>(() => {
-    if (typeof window !== "undefined") {
-      const saved = localStorage.getItem("ecbiz_study_coins");
-      return saved ? parseInt(saved, 10) || 50 : 50;
-    }
-    return 50;
-  });
+  // Coins persistent state & real-time sync with other tabs
+  const [coins, setCoins] = useState<number>(() => getStudyCoins());
 
-  // Calculate real study time to calculate Pokemon-style Scholar Level
+  useEffect(() => {
+    const handleCoinsUpdated = (e: any) => {
+      if (e?.detail?.coins !== undefined) {
+        setCoins(e.detail.coins);
+      }
+    };
+    window.addEventListener("ecbiz_coins_updated", handleCoinsUpdated);
+    return () => window.removeEventListener("ecbiz_coins_updated", handleCoinsUpdated);
+  }, []);
+
+  // Calculate real study time to determine Pokemon-style Scholar Level
   const studyStats = useMemo(() => {
     const subs = loadSubmissions();
     const totalSubSeconds = subs.reduce((acc, s) => acc + (s.timeSpentSeconds || 60), 0);
     const scholarLevel = Math.max(1, Math.min(50, 1 + Math.floor(totalSubSeconds / 180)));
-    const damageMultiplier = 1 + (scholarLevel - 1) * 0.1; // +10% attack power per level
+    const damageMultiplier = 1 + (scholarLevel - 1) * 0.1;
     const maxHpBonus = (scholarLevel - 1) * 10;
     return {
       totalSubmissions: subs.length,
@@ -277,6 +259,10 @@ export const BossBattleArena: React.FC<BossBattleArenaProps> = ({
       maxHpBonus,
     };
   }, []);
+
+  // Character Customization State
+  const [customization, setCustomization] = useState<CharacterCustomizationState>(() => loadCustomizerState());
+  const [showCustomizerModal, setShowCustomizerModal] = useState<boolean>(false);
 
   // Mod Upgrades
   const [equippedArmourId, setEquippedArmourId] = useState<string>(() => {
@@ -288,9 +274,9 @@ export const BossBattleArena: React.FC<BossBattleArenaProps> = ({
 
   const [equippedCharId, setEquippedCharId] = useState<string>(() => {
     if (typeof window !== "undefined") {
-      return localStorage.getItem("ecbiz_char_id") || "dino";
+      return localStorage.getItem("ecbiz_char_id") || "custom";
     }
-    return "dino";
+    return "custom";
   });
 
   const [maxAmmo, setMaxAmmo] = useState<number>(() => {
@@ -315,15 +301,21 @@ export const BossBattleArena: React.FC<BossBattleArenaProps> = ({
     if (typeof window !== "undefined") {
       try {
         const saved = localStorage.getItem("ecbiz_unlocked_chars");
-        return saved ? JSON.parse(saved) : ["dino"];
+        return saved ? JSON.parse(saved) : ["custom", "dino"];
       } catch {}
     }
-    return ["dino"];
+    return ["custom", "dino"];
   });
 
-  // Active equipped items
   const currentArmour = ARMOUR_TIERS.find((a) => a.id === equippedArmourId) || ARMOUR_TIERS[0];
   const currentChar = CHARACTERS.find((c) => c.id === equippedCharId) || CHARACTERS[0];
+
+  // Equipped Cosmetics Details for Canvas Drawing
+  const activeSkin = SKIN_TONES.find((s) => s.id === customization.skinToneId) || SKIN_TONES[0];
+  const activeHair = HAIR_DESIGNS.find((h) => h.id === customization.hairId) || HAIR_DESIGNS[0];
+  const activeTop = TOP_DESIGNS.find((t) => t.id === customization.topId) || TOP_DESIGNS[0];
+  const activeBottom = BOTTOM_DESIGNS.find((b) => b.id === customization.bottomId) || BOTTOM_DESIGNS[0];
+  const activeShoe = SHOE_DESIGNS.find((s) => s.id === customization.shoeId) || SHOE_DESIGNS[0];
 
   // Battle State
   const [currentBossIndex, setCurrentBossIndex] = useState<number>(0);
@@ -331,16 +323,27 @@ export const BossBattleArena: React.FC<BossBattleArenaProps> = ({
 
   const maxPlayerHp = 100 + studyStats.maxHpBonus;
   const [playerHp, setPlayerHp] = useState<number>(maxPlayerHp);
+
+  // Dynamic Boss Health with Animated Ghost Bar (Delayed trailing recoil)
   const [bossHp, setBossHp] = useState<number>(activeBoss.maxHp);
+  const [bossGhostHp, setBossGhostHp] = useState<number>(activeBoss.maxHp);
   const [ammo, setAmmo] = useState<number>(maxAmmo);
 
-  // Live Tokens mechanic: 3 Tokens = +1 Extra Life/Continue
+  // Smoothly catch up ghost bar when boss takes damage
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setBossGhostHp(bossHp);
+    }, 450);
+    return () => clearTimeout(timer);
+  }, [bossHp]);
+
+  // Live Tokens: 3 Tokens = 1 Continue Life
   const [liveTokens, setLiveTokens] = useState<number>(0);
   const [extraLives, setExtraLives] = useState<number>(1);
 
   // Game flow states
   const [gameState, setGameState] = useState<"idle" | "playing" | "question_attack" | "game_over" | "boss_defeated" | "shop">("idle");
-  const [activeQuestion, setActiveQuestion] = useState<BossQuestion | null>(null);
+  const [activeQuestion, setActiveQuestion] = useState<BossActiveQuestion | null>(null);
   const [questionTimer, setQuestionTimer] = useState<number>(15);
   const [questionFeedback, setQuestionFeedback] = useState<{ isCorrect: boolean; text: string } | null>(null);
   const [score, setScore] = useState<number>(0);
@@ -356,21 +359,27 @@ export const BossBattleArena: React.FC<BossBattleArenaProps> = ({
     isJumping: false,
     width: 38,
     height: 48,
-    frame: 0,
+    rotation: 0,
   });
 
-  const projectilesRef = useRef<{ x: number; y: number; vx: number; isPlayer: boolean; color: string; id: number }[]>([]);
+  // Projectiles
+  const playerProjectilesRef = useRef<{ x: number; y: number; vx: number; color: string; id: number }[]>([]);
+  const bossAttacksRef = useRef<{ x: number; y: number; vx: number; width: number; height: number; icon: string; id: number; rotation: number }[]>([]);
   const obstaclesRef = useRef<{ x: number; y: number; width: number; height: number; speed: number; id: number }[]>([]);
-  const animationFrameRef = useRef<number | null>(null);
-  const lastBossAttackTimeRef = useRef<number>(Date.now());
 
-  // Trigger floating damage text
+  const animationFrameRef = useRef<number | null>(null);
+  const lastQuestionAttackTimeRef = useRef<number>(Date.now());
+  const lastBossNormalAttackTimeRef = useRef<number>(Date.now());
+  const screenShakeRef = useRef<number>(0); // Screen shake intensity (in pixels)
+  const bossHitFlashRef = useRef<number>(0); // Boss flash counter
+
+  // Floating text
   const addFloatingText = (text: string, x: number, y: number, color: string = "#ef4444") => {
     const id = Date.now() + Math.random();
     setFloatingDamage((prev) => [...prev, { id, text, x, y, color }]);
     setTimeout(() => {
       setFloatingDamage((prev) => prev.filter((item) => item.id !== id));
-    }, 1200);
+    }, 1300);
   };
 
   // Start / Restart Battle
@@ -379,18 +388,21 @@ export const BossBattleArena: React.FC<BossBattleArenaProps> = ({
     const b = BOSSES[bossIdx % BOSSES.length];
     setPlayerHp(maxPlayerHp);
     setBossHp(b.maxHp);
+    setBossGhostHp(b.maxHp);
     setAmmo(maxAmmo);
     setGameState("playing");
     setQuestionFeedback(null);
     setBossAttackCharging(false);
-    projectilesRef.current = [];
+    playerProjectilesRef.current = [];
+    bossAttacksRef.current = [];
     obstaclesRef.current = [];
     playerRef.current.y = 190;
     playerRef.current.vy = 0;
-    lastBossAttackTimeRef.current = Date.now();
+    lastQuestionAttackTimeRef.current = Date.now();
+    lastBossNormalAttackTimeRef.current = Date.now();
   };
 
-  // Handle jump
+  // Player Jump
   const handleJump = () => {
     if (gameState !== "playing") return;
     if (!playerRef.current.isJumping) {
@@ -400,7 +412,7 @@ export const BossBattleArena: React.FC<BossBattleArenaProps> = ({
     }
   };
 
-  // Handle shoot
+  // Player Shoot
   const handleShoot = () => {
     if (gameState !== "playing") return;
     if (ammo <= 0) {
@@ -410,17 +422,16 @@ export const BossBattleArena: React.FC<BossBattleArenaProps> = ({
     setAmmo((prev) => prev - 1);
     playShootSound();
 
-    projectilesRef.current.push({
+    playerProjectilesRef.current.push({
       x: playerRef.current.x + playerRef.current.width,
-      y: playerRef.current.y + 16,
-      vx: 12,
-      isPlayer: true,
+      y: playerRef.current.y + 20,
+      vx: 13,
       color: "#38bdf8",
       id: Math.random(),
     });
   };
 
-  // Handle Refill Ammo using coins
+  // Refill Ammo with Coins
   const handleRefillAmmo = () => {
     const refillCost = 15;
     if (coins < refillCost) {
@@ -431,18 +442,18 @@ export const BossBattleArena: React.FC<BossBattleArenaProps> = ({
     setCoins(newCoins);
     localStorage.setItem("ecbiz_study_coins", String(newCoins));
     setAmmo(maxAmmo);
-    playCorrectSound();
+    playCritSound();
     addFloatingText(`+${maxAmmo} Ammo Refilled! 🎯`, 100, 120, "#10b981");
   };
 
-  // Trigger Prodigy Question Attack
+  // Trigger Prodigy Question Attack (strictly from 129 Business Studies question bank!)
   const triggerQuestionAttack = () => {
     setGameState("question_attack");
     setQuestionFeedback(null);
     setQuestionTimer(15);
-    const randomQ = BOSS_QUESTIONS[Math.floor(Math.random() * BOSS_QUESTIONS.length)];
-    setActiveQuestion(randomQ);
-    playTone(400, "square", 0.3, 0.2);
+    const businessQ = getBusinessBossQuestion();
+    setActiveQuestion(businessQ);
+    playTone(380, "square", 0.35, 0.2);
   };
 
   // Answer question attack
@@ -450,8 +461,11 @@ export const BossBattleArena: React.FC<BossBattleArenaProps> = ({
     if (!activeQuestion || questionFeedback) return;
 
     if (selectedIndex === activeQuestion.correctIndex) {
-      // Correct! Massive counter attack + 1 Live Token + coins
-      playCorrectSound();
+      // Correct answer! Screen shake + massive boss hit + Live Token
+      playCritSound();
+      screenShakeRef.current = 10; // Trigger dramatic screen shake
+      bossHitFlashRef.current = 8; // Flash boss white
+
       const critDamage = Math.round(55 * studyStats.damageMultiplier);
       const newBossHp = Math.max(0, bossHp - critDamage);
       setBossHp(newBossHp);
@@ -465,15 +479,14 @@ export const BossBattleArena: React.FC<BossBattleArenaProps> = ({
         extraLivesAdded = Math.floor(updatedTokens / 3);
         finalTokens = updatedTokens % 3;
         setExtraLives((prev) => prev + extraLivesAdded);
-        playCorrectSound();
+        playCritSound();
       }
       setLiveTokens(finalTokens);
 
-      // Earn coins & score
-      const earnedCoins = 30;
+      const earnedCoins = 35;
       const updatedTotalCoins = awardBonusStudyCoins(earnedCoins);
       setCoins(updatedTotalCoins);
-      setScore((prev) => prev + 250);
+      setScore((prev) => prev + 300);
 
       setQuestionFeedback({
         isCorrect: true,
@@ -487,11 +500,12 @@ export const BossBattleArena: React.FC<BossBattleArenaProps> = ({
           setGameState("boss_defeated");
         } else {
           setGameState("playing");
-          lastBossAttackTimeRef.current = Date.now();
+          lastQuestionAttackTimeRef.current = Date.now();
+          lastBossNormalAttackTimeRef.current = Date.now();
         }
       }, 1800);
     } else {
-      // Incorrect! Boss unleashes unmitigated blast
+      // Incorrect answer or timeout
       playHitSound();
       const rawDamage = 40;
       const mitigatedDamage = Math.max(5, rawDamage - (30 - currentArmour.damagePerHit));
@@ -517,9 +531,10 @@ export const BossBattleArena: React.FC<BossBattleArenaProps> = ({
           }
         } else {
           setGameState("playing");
-          lastBossAttackTimeRef.current = Date.now();
+          lastQuestionAttackTimeRef.current = Date.now();
+          lastBossNormalAttackTimeRef.current = Date.now();
         }
-      }, 2500);
+      }, 2600);
     }
   };
 
@@ -546,7 +561,6 @@ export const BossBattleArena: React.FC<BossBattleArenaProps> = ({
         setQuestionTimer((prev) => {
           if (prev <= 1) {
             clearInterval(timer);
-            // Timeout counts as incorrect
             handleSelectQuestionOption(-1);
             return 0;
           }
@@ -577,25 +591,36 @@ export const BossBattleArena: React.FC<BossBattleArenaProps> = ({
     const gameLoop = () => {
       if (!running) return;
 
-      // Clear Canvas
+      // Handle screen shake
+      ctx.save();
+      if (screenShakeRef.current > 0) {
+        const shakeX = (Math.random() - 0.5) * screenShakeRef.current;
+        const shakeY = (Math.random() - 0.5) * screenShakeRef.current;
+        ctx.translate(shakeX, shakeY);
+        screenShakeRef.current *= 0.85;
+        if (screenShakeRef.current < 0.5) screenShakeRef.current = 0;
+      }
+
+      // 1. Clear Canvas
       ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-      // Draw Grid / Arena Background
-      ctx.fillStyle = "#0c1322";
+      // 2. Arena Background
+      ctx.fillStyle = "#070b14";
       ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-      // Scrolling Grid Floor lines
-      ctx.strokeStyle = "rgba(56, 189, 248, 0.15)";
+      // Grid Floor Lines with movement
+      ctx.strokeStyle = "rgba(56, 189, 248, 0.12)";
       ctx.lineWidth = 1;
-      for (let x = 0; x < canvas.width; x += 30) {
+      const scrollOffset = (Date.now() / 20) % 30;
+      for (let x = -30; x < canvas.width + 30; x += 30) {
         ctx.beginPath();
-        ctx.moveTo(x, groundY);
-        ctx.lineTo(x - 20, canvas.height);
+        ctx.moveTo(x - scrollOffset, groundY);
+        ctx.lineTo(x - scrollOffset - 25, canvas.height);
         ctx.stroke();
       }
 
       // Ground Line
-      ctx.fillStyle = "#1e293b";
+      ctx.fillStyle = "#111827";
       ctx.fillRect(0, groundY, canvas.width, canvas.height - groundY);
       ctx.strokeStyle = "#38bdf8";
       ctx.lineWidth = 3;
@@ -604,7 +629,7 @@ export const BossBattleArena: React.FC<BossBattleArenaProps> = ({
       ctx.lineTo(canvas.width, groundY);
       ctx.stroke();
 
-      // Update Player Physics
+      // 3. Update Player Physics
       const p = playerRef.current;
       p.vy += 0.65; // Gravity
       p.y += p.vy;
@@ -613,78 +638,197 @@ export const BossBattleArena: React.FC<BossBattleArenaProps> = ({
         p.y = groundY - p.height;
         p.vy = 0;
         p.isJumping = false;
+        p.rotation = 0;
+      } else {
+        p.rotation = p.vy * 0.03;
       }
 
-      // Draw Player Character (Sprite / Icon)
+      // 4. DRAW PLAYER CHARACTER (FACING RIGHT TOWARDS BOSS)
       ctx.save();
-      ctx.font = "34px sans-serif";
-      ctx.textAlign = "center";
-      ctx.fillText(currentChar.icon, p.x + p.width / 2, p.y + p.height - 4);
+      ctx.translate(p.x + p.width / 2, p.y + p.height / 2);
+      ctx.rotate(p.rotation);
+
+      const runBob = p.isJumping ? 0 : Math.sin(Date.now() / 80) * 2;
+
+      if (currentChar.isCustomAvatar) {
+        // Render Full Modular Custom Character
+        // Body: Legs/Pants
+        ctx.fillStyle = activeBottom.previewColor;
+        ctx.fillRect(-8, 6 + runBob, 6, 14);
+        ctx.fillRect(2, 6 + runBob, 6, 14);
+
+        // Shoes
+        ctx.fillStyle = activeShoe.previewColor;
+        ctx.fillRect(-9, 18 + runBob, 8, 4);
+        ctx.fillRect(1, 18 + runBob, 8, 4);
+
+        // Shirt / Torso
+        ctx.fillStyle = activeTop.previewColor;
+        ctx.beginPath();
+        ctx.roundRect(-10, -8 + runBob, 20, 16, [4]);
+        ctx.fill();
+
+        // Head / Face
+        ctx.fillStyle = activeSkin.color;
+        ctx.beginPath();
+        ctx.arc(0, -14 + runBob, 9, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Eye looking right towards boss
+        ctx.fillStyle = "#0F172A";
+        ctx.beginPath();
+        ctx.arc(3, -15 + runBob, 1.6, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Hair Design
+        ctx.fillStyle = activeHair.previewColor;
+        ctx.beginPath();
+        ctx.arc(0, -17 + runBob, 9, Math.PI, Math.PI * 2);
+        ctx.fill();
+        // Hair fringe
+        ctx.fillRect(-2, -21 + runBob, 10, 4);
+      } else {
+        // Emoji Sprite Character (Flipped to face right)
+        if (currentChar.flipSprite) {
+          ctx.scale(-1, 1);
+        }
+        ctx.font = "38px sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(currentChar.icon, 0, runBob);
+      }
+      ctx.restore();
 
       // Player Shadow
-      ctx.fillStyle = "rgba(0,0,0,0.3)";
+      ctx.save();
+      ctx.fillStyle = "rgba(0,0,0,0.35)";
       ctx.beginPath();
       ctx.ellipse(p.x + p.width / 2, groundY + 4, 16, 5, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
 
-      // Draw Boss on the Right
-      const bossX = canvas.width - 90;
-      const bossY = groundY - 80 + Math.sin(Date.now() / 250) * 8; // Floating animation
+      // 5. Draw Boss on the Right
+      const bossX = canvas.width - 95;
+      const bossY = groundY - 85 + Math.sin(Date.now() / 250) * 8;
 
       ctx.save();
-      ctx.font = "64px sans-serif";
+      ctx.font = "68px sans-serif";
       ctx.textAlign = "center";
-      ctx.fillText(activeBoss.icon, bossX, bossY + 40);
+      ctx.textBaseline = "middle";
 
-      // Boss HP Mini Bar
-      const bossBarWidth = 90;
-      const bossBarX = bossX - bossBarWidth / 2;
-      ctx.fillStyle = "rgba(0,0,0,0.6)";
-      ctx.fillRect(bossBarX, bossY - 30, bossBarWidth, 8);
-      ctx.fillStyle = activeBoss.color;
-      const bossHpPct = Math.max(0, bossHp / activeBoss.maxHp);
-      ctx.fillRect(bossBarX, bossY - 30, bossBarWidth * bossHpPct, 8);
-      ctx.strokeStyle = "#ffffff";
-      ctx.lineWidth = 1;
-      ctx.strokeRect(bossBarX, bossY - 30, bossBarWidth, 8);
+      // Boss Hit Flash
+      if (bossHitFlashRef.current > 0) {
+        ctx.shadowColor = "#ffffff";
+        ctx.shadowBlur = 25;
+        bossHitFlashRef.current--;
+      }
+
+      ctx.fillText(activeBoss.icon, bossX, bossY + 30);
       ctx.restore();
 
-      // Spawn Obstacles (Exam Traps / Audit Missiles)
-      if (Math.random() < 0.015 && obstaclesRef.current.length < 3) {
+      // 6. BOSS FIRES MOVING ATTACK PROJECTILES
+      const timeSinceNormalAttack = Date.now() - lastBossNormalAttackTimeRef.current;
+      if (timeSinceNormalAttack >= 2400) {
+        lastBossNormalAttackTimeRef.current = Date.now();
+        playBossAttackSound();
+
+        const isGroundAttack = Math.random() < 0.65;
+        const projectileY = isGroundAttack ? groundY - 26 : groundY - 56;
+
+        bossAttacksRef.current.push({
+          x: bossX - 25,
+          y: projectileY,
+          vx: -activeBoss.projectileSpeed,
+          width: 28,
+          height: 28,
+          icon: activeBoss.projectileIcon,
+          id: Math.random(),
+          rotation: 0,
+        });
+      }
+
+      // 7. Update & Draw Boss Attacks
+      for (let i = bossAttacksRef.current.length - 1; i >= 0; i--) {
+        const ba = bossAttacksRef.current[i];
+        ba.x += ba.vx;
+        ba.rotation += 0.15;
+
+        ctx.save();
+        ctx.translate(ba.x + ba.width / 2, ba.y + ba.height / 2);
+        ctx.rotate(ba.rotation);
+        ctx.shadowColor = activeBoss.color;
+        ctx.shadowBlur = 12;
+        ctx.font = "24px sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(ba.icon, 0, 0);
+        ctx.restore();
+
+        // Collision with Player
+        if (
+          p.x < ba.x + ba.width &&
+          p.x + p.width > ba.x &&
+          p.y < ba.y + ba.height &&
+          p.y + p.height > ba.y
+        ) {
+          bossAttacksRef.current.splice(i, 1);
+          playHitSound();
+
+          const dmg = currentArmour.damagePerHit;
+          setPlayerHp((prev) => {
+            const next = Math.max(0, prev - dmg);
+            if (next <= 0) {
+              if (extraLives > 0) {
+                setExtraLives((el) => el - 1);
+                addFloatingText("REVIVED BY EXTRA LIFE! ❤️", 150, 100, "#10b981");
+                return maxPlayerHp;
+              } else {
+                setGameState("game_over");
+              }
+            }
+            return next;
+          });
+          addFloatingText(`-${dmg} HP! (Armour: ${currentArmour.name})`, p.x, p.y - 12, "#ef4444");
+          continue;
+        }
+
+        if (ba.x + ba.width < 0) {
+          bossAttacksRef.current.splice(i, 1);
+          setScore((s) => s + 15);
+        }
+      }
+
+      // 8. Ground Obstacle Hazards
+      if (Math.random() < 0.012 && obstaclesRef.current.length < 2) {
         obstaclesRef.current.push({
           x: canvas.width,
-          y: groundY - 32,
+          y: groundY - 30,
           width: 24,
-          height: 32,
-          speed: 4.5,
+          height: 30,
+          speed: 4.8,
           id: Math.random(),
         });
       }
 
-      // Update & Draw Obstacles
       for (let i = obstaclesRef.current.length - 1; i >= 0; i--) {
         const obs = obstaclesRef.current[i];
         obs.x -= obs.speed;
 
-        // Draw Obstacle (Red Exam Paper / Trap)
         ctx.save();
         ctx.fillStyle = "#ef4444";
         ctx.fillRect(obs.x, obs.y, obs.width, obs.height);
         ctx.strokeStyle = "#fca5a5";
         ctx.strokeRect(obs.x, obs.y, obs.width, obs.height);
         ctx.font = "14px sans-serif";
-        ctx.fillText("⚠️", obs.x + 3, obs.y + 20);
+        ctx.fillText("⚠️", obs.x + 2, obs.y + 20);
         ctx.restore();
 
-        // Collision with Player
         if (
           p.x < obs.x + obs.width &&
           p.x + p.width > obs.x &&
           p.y < obs.y + obs.height &&
           p.y + p.height > obs.y
         ) {
-          // Obstacle Hit! Takes armour-reduced damage
           obstaclesRef.current.splice(i, 1);
           playHitSound();
           const dmg = currentArmour.damagePerHit;
@@ -701,36 +845,34 @@ export const BossBattleArena: React.FC<BossBattleArenaProps> = ({
             }
             return next;
           });
-          addFloatingText(`-${dmg} HP! (Armour: ${currentArmour.name})`, p.x, p.y - 10, "#ef4444");
+          addFloatingText(`-${dmg} HP!`, p.x, p.y - 10, "#ef4444");
           continue;
         }
 
-        // Remove offscreen
         if (obs.x + obs.width < 0) {
           obstaclesRef.current.splice(i, 1);
-          setScore((s) => s + 10);
         }
       }
 
-      // Update & Draw Projectiles
-      for (let i = projectilesRef.current.length - 1; i >= 0; i--) {
-        const proj = projectilesRef.current[i];
+      // 9. Update & Draw Player Projectiles (Ink Darts)
+      for (let i = playerProjectilesRef.current.length - 1; i >= 0; i--) {
+        const proj = playerProjectilesRef.current[i];
         proj.x += proj.vx;
 
-        // Draw projectile
         ctx.save();
         ctx.fillStyle = proj.color;
         ctx.shadowColor = proj.color;
-        ctx.shadowBlur = 8;
+        ctx.shadowBlur = 10;
         ctx.beginPath();
         ctx.arc(proj.x, proj.y, 6, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
 
-        // Hit Boss
-        if (proj.isPlayer && proj.x >= bossX - 30) {
-          projectilesRef.current.splice(i, 1);
+        // Hit Boss!
+        if (proj.x >= bossX - 25) {
+          playerProjectilesRef.current.splice(i, 1);
           playBossHurtSound();
+          bossHitFlashRef.current = 3;
           const baseDamage = Math.round(18 * studyStats.damageMultiplier);
           const nextBossHp = Math.max(0, bossHp - baseDamage);
           setBossHp(nextBossHp);
@@ -744,27 +886,26 @@ export const BossBattleArena: React.FC<BossBattleArenaProps> = ({
           continue;
         }
 
-        // Remove offscreen
-        if (proj.x > canvas.width || proj.x < 0) {
-          projectilesRef.current.splice(i, 1);
+        if (proj.x > canvas.width) {
+          playerProjectilesRef.current.splice(i, 1);
         }
       }
 
-      // Check Boss Attack Interval -> Triggers Prodigy Question Attack!
-      const timeSinceLastBossAttack = Date.now() - lastBossAttackTimeRef.current;
-      if (timeSinceLastBossAttack >= activeBoss.attackIntervalMs) {
-        lastBossAttackTimeRef.current = Date.now();
+      // 10. Check Boss Special Attack Interval -> Triggers Question Attack
+      const timeSinceLastQuestion = Date.now() - lastQuestionAttackTimeRef.current;
+      if (timeSinceLastQuestion >= activeBoss.attackIntervalMs) {
+        lastQuestionAttackTimeRef.current = Date.now();
         triggerQuestionAttack();
         return;
       }
 
-      // Show charging aura if question attack is approaching (within 2s)
-      if (timeSinceLastBossAttack >= activeBoss.attackIntervalMs - 2000) {
+      if (timeSinceLastQuestion >= activeBoss.attackIntervalMs - 2200) {
         setBossAttackCharging(true);
       } else {
         setBossAttackCharging(false);
       }
 
+      ctx.restore(); // Restore screen shake transform
       animationFrameRef.current = requestAnimationFrame(gameLoop);
     };
 
@@ -775,7 +916,7 @@ export const BossBattleArena: React.FC<BossBattleArenaProps> = ({
         cancelAnimationFrame(animationFrameRef.current);
       }
     };
-  }, [gameState, bossHp, currentArmour, currentChar, activeBoss, studyStats, extraLives, maxPlayerHp]);
+  }, [gameState, bossHp, currentArmour, currentChar, activeBoss, studyStats, extraLives, maxPlayerHp, activeSkin, activeHair, activeTop, activeBottom, activeShoe]);
 
   // Mod Purchase Handlers
   const handleBuyArmour = (armour: ArmourItem) => {
@@ -790,7 +931,7 @@ export const BossBattleArena: React.FC<BossBattleArenaProps> = ({
 
     setEquippedArmourId(armour.id);
     localStorage.setItem("ecbiz_armour_id", armour.id);
-    playCorrectSound();
+    playCritSound();
   };
 
   const handleEquipArmour = (id: string) => {
@@ -811,7 +952,7 @@ export const BossBattleArena: React.FC<BossBattleArenaProps> = ({
 
     setEquippedCharId(char.id);
     localStorage.setItem("ecbiz_char_id", char.id);
-    playCorrectSound();
+    playCritSound();
   };
 
   const handleEquipChar = (id: string) => {
@@ -831,8 +972,14 @@ export const BossBattleArena: React.FC<BossBattleArenaProps> = ({
     setMaxAmmo(newMax);
     localStorage.setItem("ecbiz_max_ammo", String(newMax));
     setAmmo(newMax);
-    playCorrectSound();
+    playCritSound();
   };
+
+  // Boss HP percentages for visual health bar
+  const bossHpPercent = Math.max(0, Math.min(100, (bossHp / activeBoss.maxHp) * 100));
+  const bossGhostHpPercent = Math.max(0, Math.min(100, (bossGhostHp / activeBoss.maxHp) * 100));
+  const isEnraged = bossHpPercent <= 60 && bossHpPercent > 30;
+  const isCritical = bossHpPercent <= 30;
 
   return (
     <div className="max-w-6xl mx-auto px-3 sm:px-6 py-6 font-sans">
@@ -849,9 +996,9 @@ export const BossBattleArena: React.FC<BossBattleArenaProps> = ({
           <div>
             <div className="flex items-center gap-2">
               <span className="px-2 py-0.5 rounded bg-rose-500/20 text-rose-600 dark:text-rose-400 text-[10px] font-mono font-bold uppercase tracking-wider">
-                Cambridge Retro Arena
+                Cambridge 0264 / 0450 Arena
               </span>
-              <span className="text-xs text-neutral-500 font-mono">Pokemon & Prodigy Study Battler</span>
+              <span className="text-xs text-neutral-500 font-mono">129 Business Questions Bank</span>
             </div>
             <h1 className="font-academic-serif text-2xl sm:text-3xl font-extrabold text-[#0F2042] dark:text-white">
               Boss Battle Arena ⚔️
@@ -859,7 +1006,7 @@ export const BossBattleArena: React.FC<BossBattleArenaProps> = ({
           </div>
         </div>
 
-        {/* Player Stats Pills */}
+        {/* Player Stats Pills & Studio Buttons */}
         <div className="flex flex-wrap items-center gap-2">
           {/* Study XP Pokemon Level Boost */}
           <div
@@ -872,14 +1019,14 @@ export const BossBattleArena: React.FC<BossBattleArenaProps> = ({
           </div>
 
           {/* Study Coins */}
-          <div className="px-3 py-1.5 rounded-xl bg-amber-500/20 border border-amber-500/40 text-amber-700 dark:text-amber-300 text-xs font-bold font-mono flex items-center gap-1.5">
+          <div className="px-3 py-1.5 rounded-xl bg-amber-500/20 border border-amber-500/40 text-amber-700 dark:text-amber-300 text-xs font-bold font-mono flex items-center gap-1.5 shadow-xs">
             <span>🪙 {coins} Coins</span>
           </div>
 
           {/* Live Tokens (3 Tokens = 1 Life) */}
           <div
             className="px-3 py-1.5 rounded-xl bg-purple-500/15 border border-purple-500/30 text-purple-700 dark:text-purple-300 text-xs font-semibold flex items-center gap-1.5"
-            title="Answer question attacks to earn Live Tokens! 3 tokens = 1 Extra Life"
+            title="Answer Cambridge Business questions to earn Live Tokens! 3 tokens = 1 Extra Life"
           >
             <Award className="w-4 h-4 text-purple-500" />
             <span>Tokens: {liveTokens}/3</span>
@@ -888,10 +1035,20 @@ export const BossBattleArena: React.FC<BossBattleArenaProps> = ({
             </span>
           </div>
 
+          {/* Character Avatar Customizer Button */}
+          <button
+            onClick={() => setShowCustomizerModal(true)}
+            className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white text-xs font-bold transition flex items-center gap-1.5 shadow-md active:scale-95 cursor-pointer"
+            title="Open Scholar Avatar Wardrobe & Customizer"
+          >
+            <Palette className="w-3.5 h-3.5" />
+            <span>Avatar Wardrobe</span>
+          </button>
+
           {/* Sound Toggle */}
           <button
             onClick={() => setSoundEnabled(!soundEnabled)}
-            className="p-2 rounded-xl bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 hover:bg-neutral-100 dark:hover:bg-neutral-700 text-neutral-600 dark:text-neutral-300 transition"
+            className="p-2 rounded-xl bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 hover:bg-neutral-100 dark:hover:bg-neutral-700 text-neutral-600 dark:text-neutral-300 transition cursor-pointer"
             title={soundEnabled ? "Mute Game Audio" : "Unmute Game Audio"}
           >
             {soundEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
@@ -900,15 +1057,15 @@ export const BossBattleArena: React.FC<BossBattleArenaProps> = ({
           {/* Mod Shop Toggle */}
           <button
             onClick={() => setGameState(gameState === "shop" ? "idle" : "shop")}
-            className="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition flex items-center gap-1.5 shadow-sm"
+            className="px-3 py-1.5 rounded-xl bg-neutral-900 dark:bg-white text-white dark:text-black text-xs font-bold transition flex items-center gap-1.5 shadow-sm cursor-pointer"
           >
             <ShoppingBag className="w-3.5 h-3.5" />
-            <span>Mod Shop</span>
+            <span>Armour Shop</span>
           </button>
         </div>
       </div>
 
-      {/* MOD UPGRADE SHOP MODAL / VIEW */}
+      {/* MOD UPGRADE SHOP VIEW */}
       {gameState === "shop" ? (
         <div className="bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-2xl p-6 shadow-xl space-y-6 animate-fade-in">
           <div className="flex items-center justify-between border-b border-neutral-200 dark:border-neutral-800 pb-4">
@@ -920,12 +1077,12 @@ export const BossBattleArena: React.FC<BossBattleArenaProps> = ({
                 </span>
               </h2>
               <p className="text-xs text-neutral-500 dark:text-neutral-400">
-                Better armour reduces hit damage taken from boss strikes and traps. Upgrade max ammo and skins!
+                Better armour reduces hit damage taken from boss strikes and moving projectiles.
               </p>
             </div>
             <button
               onClick={() => setGameState("idle")}
-              className="px-4 py-2 bg-neutral-100 dark:bg-neutral-800 hover:bg-neutral-200 dark:hover:bg-neutral-700 rounded-xl text-xs font-semibold text-neutral-800 dark:text-white"
+              className="px-4 py-2 bg-neutral-100 dark:bg-neutral-800 hover:bg-neutral-200 dark:hover:bg-neutral-700 rounded-xl text-xs font-semibold text-neutral-800 dark:text-white cursor-pointer"
             >
               Exit Shop
             </button>
@@ -934,7 +1091,7 @@ export const BossBattleArena: React.FC<BossBattleArenaProps> = ({
           {/* Armour Shop */}
           <div className="space-y-3">
             <h3 className="text-xs font-mono font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">
-              🛡️ Protection Armour (Hit Damage Reduction)
+              🛡️ Protection Armour (Reduces Hit Damage)
             </h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
               {ARMOUR_TIERS.map((armour) => {
@@ -970,7 +1127,7 @@ export const BossBattleArena: React.FC<BossBattleArenaProps> = ({
                       ) : isUnlocked ? (
                         <button
                           onClick={() => handleEquipArmour(armour.id)}
-                          className="px-3 py-1.5 bg-neutral-200 dark:bg-neutral-700 hover:bg-neutral-300 dark:hover:bg-neutral-600 text-xs font-semibold rounded-lg text-neutral-900 dark:text-white transition"
+                          className="px-3 py-1 bg-neutral-200 dark:bg-neutral-700 hover:bg-neutral-300 dark:hover:bg-neutral-600 text-xs font-semibold rounded-lg text-neutral-900 dark:text-white transition cursor-pointer"
                         >
                           Equip
                         </button>
@@ -978,7 +1135,7 @@ export const BossBattleArena: React.FC<BossBattleArenaProps> = ({
                         <button
                           disabled={!canAfford}
                           onClick={() => handleBuyArmour(armour)}
-                          className={`px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1 ${
+                          className={`px-3 py-1 rounded-lg text-xs font-bold transition flex items-center gap-1 cursor-pointer ${
                             canAfford
                               ? "bg-amber-500 hover:bg-amber-600 text-white shadow-xs"
                               : "bg-neutral-200 dark:bg-neutral-800 text-neutral-400 cursor-not-allowed"
@@ -1015,7 +1172,7 @@ export const BossBattleArena: React.FC<BossBattleArenaProps> = ({
                 <button
                   disabled={coins < (maxAmmo === 20 ? 60 : 140)}
                   onClick={handleUpgradeMaxAmmo}
-                  className="px-4 py-2 bg-sky-600 hover:bg-sky-700 disabled:opacity-40 text-white rounded-xl text-xs font-bold transition shrink-0 ml-4"
+                  className="px-4 py-2 bg-sky-600 hover:bg-sky-700 disabled:opacity-40 text-white rounded-xl text-xs font-bold transition shrink-0 ml-4 cursor-pointer"
                 >
                   Upgrade (+15) · {maxAmmo === 20 ? 60 : 140} 🪙
                 </button>
@@ -1033,59 +1190,11 @@ export const BossBattleArena: React.FC<BossBattleArenaProps> = ({
                 <button
                   disabled={coins < 15 || ammo >= maxAmmo}
                   onClick={handleRefillAmmo}
-                  className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white rounded-xl text-xs font-bold transition shrink-0 ml-4"
+                  className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white rounded-xl text-xs font-bold transition shrink-0 ml-4 cursor-pointer"
                 >
                   Refill Ammo · 15 🪙
                 </button>
               </div>
-            </div>
-          </div>
-
-          {/* Character Skins */}
-          <div className="space-y-3 pt-2">
-            <h3 className="text-xs font-mono font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">
-              🦖 Scholar Character Skins
-            </h3>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              {CHARACTERS.map((char) => {
-                const isUnlocked = unlockedChars.includes(char.id);
-                const isEquipped = equippedCharId === char.id;
-                const canAfford = coins >= char.cost;
-
-                return (
-                  <div
-                    key={char.id}
-                    className={`p-3.5 rounded-xl border text-center transition ${
-                      isEquipped
-                        ? "border-indigo-500 bg-indigo-50/50 dark:bg-indigo-950/20 ring-2 ring-indigo-500/20"
-                        : "border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900"
-                    }`}
-                  >
-                    <div className="text-4xl mb-1">{char.icon}</div>
-                    <div className="font-bold text-xs text-neutral-900 dark:text-white">{char.name}</div>
-                    <div className="mt-3">
-                      {isEquipped ? (
-                        <span className="text-[11px] font-bold text-indigo-600 dark:text-indigo-400">Equipped</span>
-                      ) : isUnlocked ? (
-                        <button
-                          onClick={() => handleEquipChar(char.id)}
-                          className="px-2.5 py-1 bg-neutral-200 dark:bg-neutral-700 hover:bg-neutral-300 text-[11px] font-semibold rounded-lg text-neutral-900 dark:text-white"
-                        >
-                          Select
-                        </button>
-                      ) : (
-                        <button
-                          disabled={!canAfford}
-                          onClick={() => handleBuyCharacter(char)}
-                          className="px-2.5 py-1 bg-amber-500 hover:bg-amber-600 disabled:opacity-40 text-white text-[11px] font-bold rounded-lg"
-                        >
-                          {char.cost} 🪙
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
             </div>
           </div>
         </div>
@@ -1114,88 +1223,146 @@ export const BossBattleArena: React.FC<BossBattleArenaProps> = ({
             })}
           </div>
 
-          {/* HUD Status Bar: Player HP vs Boss HP */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-2xl p-4 shadow-sm">
-            {/* Player Status */}
-            <div>
-              <div className="flex items-center justify-between text-xs font-bold mb-1.5">
-                <span className="flex items-center gap-1.5 text-neutral-900 dark:text-white">
-                  <span>{currentChar.icon}</span>
-                  <span>{currentChar.name}</span>
-                  <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-mono">
-                    ({currentArmour.name} · -{30 - currentArmour.damagePerHit} Dmg Def)
-                  </span>
-                </span>
-                <span className="font-mono text-emerald-600 dark:text-emerald-400">
-                  {playerHp} / {maxPlayerHp} HP
-                </span>
-              </div>
-              <div className="w-full h-3.5 bg-neutral-100 dark:bg-neutral-800 rounded-full overflow-hidden border border-neutral-200 dark:border-neutral-700">
-                <div
-                  className="h-full bg-emerald-500 transition-all duration-300 rounded-full"
-                  style={{ width: `${Math.max(0, (playerHp / maxPlayerHp) * 100)}%` }}
-                />
-              </div>
+          {/* ============================================================ */}
+          {/* PROMINENT VISUAL BOSS HEALTH BAR (DECREASES DYNAMICALLY)      */}
+          {/* ============================================================ */}
+          <div className="relative bg-gradient-to-r from-neutral-900 via-neutral-950 to-neutral-900 border-2 border-rose-500/40 rounded-3xl p-4 sm:p-5 shadow-2xl overflow-hidden text-white">
+            {/* Background animated boss aura */}
+            <div
+              className="absolute -right-10 -bottom-10 w-48 h-48 rounded-full blur-3xl opacity-20 pointer-events-none transition-all duration-500"
+              style={{ backgroundColor: activeBoss.color }}
+            />
 
-              {/* Ammo and Lives Under HP */}
-              <div className="flex items-center justify-between text-xs mt-2 text-neutral-500 font-mono">
-                <div className="flex items-center gap-2">
-                  <span>Ammo:</span>
-                  <div className="flex items-center gap-0.5">
-                    {Array.from({ length: Math.min(10, ammo) }).map((_, i) => (
-                      <span key={i} className="text-sky-500 font-bold">|</span>
-                    ))}
-                    {ammo > 10 && <span className="text-[10px] font-bold text-sky-600 dark:text-sky-400">+{ammo - 10}</span>}
+            {/* Boss Top Header */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2.5">
+              <div className="flex items-center gap-3">
+                <span className="text-3xl sm:text-4xl filter drop-shadow-[0_0_12px_rgba(255,255,255,0.3)]">
+                  {activeBoss.icon}
+                </span>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="font-extrabold text-base sm:text-lg tracking-wide uppercase font-academic-serif">
+                      {activeBoss.name}
+                    </span>
+                    {/* Phase indicator badge */}
+                    {isCritical ? (
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold font-mono bg-rose-500/20 text-rose-400 border border-rose-500/40 flex items-center gap-1 animate-pulse">
+                        <Flame className="w-3 h-3 text-rose-500" />
+                        CRITICAL DESPERATION PHASE
+                      </span>
+                    ) : isEnraged ? (
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold font-mono bg-amber-500/20 text-amber-400 border border-amber-500/40 flex items-center gap-1">
+                        <AlertTriangle className="w-3 h-3 text-amber-400" />
+                        ENRAGED PHASE
+                      </span>
+                    ) : (
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold font-mono bg-emerald-500/20 text-emerald-400 border border-emerald-500/40">
+                        PHASE 1
+                      </span>
+                    )}
                   </div>
-                  <span className="text-neutral-700 dark:text-neutral-300">({ammo}/{maxAmmo})</span>
-                  {ammo <= 3 && (
-                    <button
-                      onClick={handleRefillAmmo}
-                      className="px-2 py-0.5 bg-amber-500 text-white rounded text-[10px] font-bold hover:bg-amber-600"
-                    >
-                      Refill 15🪙
-                    </button>
-                  )}
+                  <div className="text-[11px] text-neutral-400 font-mono">
+                    {activeBoss.title}
+                  </div>
                 </div>
+              </div>
 
-                <div className="flex items-center gap-1 text-purple-600 dark:text-purple-400 font-bold">
-                  <span>❤️ x{extraLives}</span>
-                  <span className="text-[10px] text-neutral-400">({liveTokens}/3 tokens)</span>
+              {/* Dynamic Health Text Display */}
+              <div className="text-right sm:text-right font-mono">
+                <div className="text-xl sm:text-2xl font-black text-rose-400 tracking-tight">
+                  {bossHp} <span className="text-xs font-normal text-neutral-400">/ {activeBoss.maxHp} HP</span>
+                </div>
+                <div className="text-[10px] text-neutral-400 uppercase tracking-widest font-bold">
+                  {Math.round(bossHpPercent)}% Health Remaining
                 </div>
               </div>
             </div>
 
-            {/* Boss Status */}
-            <div>
-              <div className="flex items-center justify-between text-xs font-bold mb-1.5">
-                <span className="flex items-center gap-1.5 text-neutral-900 dark:text-white">
-                  <span>{activeBoss.icon}</span>
-                  <span>{activeBoss.name}</span>
-                  <span className="text-[10px] text-neutral-400 font-normal">{activeBoss.title}</span>
-                </span>
-                <span className="font-mono text-rose-600 dark:text-rose-400">
-                  {bossHp} / {activeBoss.maxHp} HP
-                </span>
+            {/* DUAL-LAYER VISUAL BOSS HEALTH BAR */}
+            <div className="relative w-full h-6 sm:h-7 bg-neutral-950 rounded-2xl overflow-hidden border border-neutral-700/80 shadow-inner p-0.5">
+              {/* Segment markers (25%, 50%, 75%) */}
+              <div className="absolute inset-0 pointer-events-none z-20 flex justify-between px-[25%] opacity-40">
+                <div className="w-0.5 h-full bg-white/40 shadow-xs" />
+                <div className="w-0.5 h-full bg-white/40 shadow-xs" />
               </div>
-              <div className="w-full h-3.5 bg-neutral-100 dark:bg-neutral-800 rounded-full overflow-hidden border border-neutral-200 dark:border-neutral-700">
+
+              {/* 1. Trailing Ghost Health Bar (Smoothly catches up after damage strike) */}
+              <div
+                className="absolute top-0.5 bottom-0.5 left-0.5 rounded-xl transition-all duration-700 ease-out bg-gradient-to-r from-amber-500 via-orange-500 to-rose-400 opacity-70"
+                style={{ width: `${bossGhostHpPercent}%` }}
+              />
+
+              {/* 2. Main Foreground Dynamic Health Bar (Drops immediately on question hit) */}
+              <div
+                className={`relative h-full rounded-xl transition-all duration-150 ease-out z-10 shadow-lg ${
+                  isCritical
+                    ? "bg-gradient-to-r from-rose-600 via-red-500 to-rose-400 animate-pulse"
+                    : isEnraged
+                    ? "bg-gradient-to-r from-amber-600 via-orange-500 to-amber-400"
+                    : "bg-gradient-to-r from-cyan-600 via-blue-500 to-sky-400"
+                }`}
+                style={{ width: `${bossHpPercent}%` }}
+              >
+                {/* Shiny diagonal gloss */}
+                <div className="absolute inset-0 bg-[linear-gradient(45deg,rgba(255,255,255,0.25)_25%,transparent_25%,transparent_50%,rgba(255,255,255,0.25)_50%,rgba(255,255,255,0.25)_75%,transparent_75%,transparent)] bg-[length:24px_24px] opacity-40" />
+              </div>
+            </div>
+
+            {/* Boss Attack Status Notification */}
+            <div className="flex items-center justify-between text-xs mt-2 text-neutral-400 font-mono">
+              <span className="text-[11px]">
+                {bossAttackCharging ? (
+                  <span className="text-amber-400 font-bold animate-pulse flex items-center gap-1">
+                    ⚡ 129-QUESTION SPECIAL STRIKE CHARGING!
+                  </span>
+                ) : (
+                  <span>Next Special Strike: Timed Business Question</span>
+                )}
+              </span>
+              <span className="text-[11px] text-neutral-400">Score: {score}</span>
+            </div>
+          </div>
+
+          {/* Player Mini Status */}
+          <div className="bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-2xl p-3.5 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+            <div className="flex items-center gap-2">
+              <span className="text-xl">{currentChar.icon}</span>
+              <div>
+                <div className="font-bold text-neutral-900 dark:text-white flex items-center gap-2">
+                  <span>{currentChar.name}</span>
+                  <span className="text-[10px] font-mono text-emerald-600 dark:text-emerald-400">
+                    ({currentArmour.name} · takes {currentArmour.damagePerHit} dmg)
+                  </span>
+                </div>
+                <div className="text-[11px] text-neutral-500">
+                  HP: {playerHp} / {maxPlayerHp}
+                </div>
+              </div>
+            </div>
+
+            {/* Player Mini Bar & Ammo */}
+            <div className="flex items-center gap-4">
+              <div className="w-32 h-2.5 bg-neutral-200 dark:bg-neutral-800 rounded-full overflow-hidden border border-neutral-300 dark:border-neutral-700">
                 <div
-                  className="h-full bg-rose-500 transition-all duration-300 rounded-full"
-                  style={{ width: `${Math.max(0, (bossHp / activeBoss.maxHp) * 100)}%` }}
+                  className="h-full bg-emerald-500 transition-all duration-300"
+                  style={{ width: `${Math.max(0, (playerHp / maxPlayerHp) * 100)}%` }}
                 />
               </div>
 
-              {/* Boss Attack countdown / special alert */}
-              <div className="flex items-center justify-between text-xs mt-2 text-neutral-500">
-                <span className="text-[11px] font-mono">
-                  {bossAttackCharging ? (
-                    <span className="text-amber-500 font-bold animate-pulse">
-                      ⚠️ BOSS SPECIAL ATTACK CHARGING!
-                    </span>
-                  ) : (
-                    <span>Special Attack: Timed Exam Question Strike</span>
-                  )}
-                </span>
-                <span className="font-mono text-neutral-400 text-[11px]">Score: {score}</span>
+              <div className="flex items-center gap-2 font-mono">
+                <span>Ammo: {ammo}/{maxAmmo}</span>
+                {ammo <= 4 && (
+                  <button
+                    onClick={handleRefillAmmo}
+                    className="px-2 py-0.5 bg-amber-500 hover:bg-amber-600 text-white rounded text-[10px] font-bold cursor-pointer"
+                  >
+                    Refill 15🪙
+                  </button>
+                )}
+              </div>
+
+              <div className="text-purple-600 dark:text-purple-400 font-bold font-mono">
+                ❤️ x{extraLives}
               </div>
             </div>
           </div>
@@ -1228,11 +1395,11 @@ export const BossBattleArena: React.FC<BossBattleArenaProps> = ({
                 <div className="text-5xl mb-3">{activeBoss.icon}</div>
                 <h3 className="text-2xl font-black mb-1">{activeBoss.name}</h3>
                 <p className="text-xs text-neutral-300 max-w-md mb-4">
-                  Boss attacks are timed Cambridge questions! Answer correctly to parry, earn Live Tokens (3 = 1 Life), and deal critical damage.
+                  Dodge moving boss attacks! Answer authentic Cambridge questions from the 129 Business Questions Bank to deplete the boss health bar!
                 </p>
                 <button
                   onClick={() => handleStartGame()}
-                  className="px-6 py-3 bg-gradient-to-r from-rose-600 to-amber-600 hover:from-rose-500 hover:to-amber-500 text-white font-black text-sm rounded-xl shadow-lg transform active:scale-95 transition"
+                  className="px-6 py-3 bg-gradient-to-r from-rose-600 to-amber-600 hover:from-rose-500 hover:to-amber-500 text-white font-black text-sm rounded-xl shadow-lg transform active:scale-95 transition cursor-pointer"
                 >
                   START BOSS FIGHT ⚔️
                 </button>
@@ -1248,20 +1415,20 @@ export const BossBattleArena: React.FC<BossBattleArenaProps> = ({
                 <div className="text-5xl mb-2">💀</div>
                 <h3 className="text-2xl font-black text-rose-500 mb-1">DEFEATED BY {activeBoss.name.toUpperCase()}</h3>
                 <p className="text-xs text-neutral-300 max-w-md mb-4">
-                  Your knowledge barrier broke! Review the mark schemes, upgrade your armour in the Mod Shop, or answer questions to revive.
+                  Your business barrier broke! Upgrade your armour or wardrobe using study points to conquer the boss.
                 </p>
                 <div className="flex items-center gap-3">
                   <button
                     onClick={() => handleStartGame()}
-                    className="px-5 py-2.5 bg-white text-black hover:bg-neutral-200 font-bold text-xs rounded-xl transition"
+                    className="px-5 py-2.5 bg-white text-black hover:bg-neutral-200 font-bold text-xs rounded-xl transition cursor-pointer"
                   >
                     ↺ Retry Boss Fight
                   </button>
                   <button
-                    onClick={() => setGameState("shop")}
-                    className="px-5 py-2.5 bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs rounded-xl transition"
+                    onClick={() => setShowCustomizerModal(true)}
+                    className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs rounded-xl transition cursor-pointer"
                   >
-                    🛒 Upgrade Armour ({coins} Coins)
+                    🎨 Wardrobe & Cosmetics
                   </button>
                 </div>
               </div>
@@ -1273,27 +1440,27 @@ export const BossBattleArena: React.FC<BossBattleArenaProps> = ({
                 <div className="text-5xl mb-2">🏆</div>
                 <h3 className="text-2xl font-black text-emerald-400 mb-1">BOSS VANQUISHED!</h3>
                 <p className="text-xs text-emerald-200 max-w-md mb-4">
-                  Brilliant economic deduction! You defeated {activeBoss.name} and proved full Cambridge mastery.
+                  Outstanding mastery! You fully drained {activeBoss.name}'s health bar with verified Cambridge 0264 acumen!
                 </p>
                 <div className="flex items-center gap-3">
                   <button
                     onClick={() => handleStartGame((currentBossIndex + 1) % BOSSES.length)}
-                    className="px-5 py-2.5 bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-xs rounded-xl shadow-lg transition"
+                    className="px-5 py-2.5 bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-xs rounded-xl shadow-lg transition cursor-pointer"
                   >
                     Next Boss Challenge →
                   </button>
                   <button
-                    onClick={() => setGameState("shop")}
-                    className="px-5 py-2.5 bg-white text-black hover:bg-neutral-200 font-bold text-xs rounded-xl transition"
+                    onClick={() => setShowCustomizerModal(true)}
+                    className="px-5 py-2.5 bg-white text-black hover:bg-neutral-200 font-bold text-xs rounded-xl transition cursor-pointer"
                   >
-                    Spend Coins in Shop 🛒
+                    Spend Coins in Wardrobe 🎨
                   </button>
                 </div>
               </div>
             )}
           </div>
 
-          {/* TIMED PRODIGY QUESTION ATTACK MODAL / OVERLAY */}
+          {/* TIMED PRODIGY QUESTION ATTACK MODAL / OVERLAY (FROM 129 BUSINESS BANK) */}
           {gameState === "question_attack" && activeQuestion && (
             <div className="bg-gradient-to-br from-neutral-900 via-neutral-950 to-black border-2 border-rose-500 rounded-2xl p-5 sm:p-6 text-white shadow-2xl animate-in zoom-in-95 duration-150">
               <div className="flex items-center justify-between pb-3 border-b border-neutral-800">
@@ -1301,10 +1468,10 @@ export const BossBattleArena: React.FC<BossBattleArenaProps> = ({
                   <span className="text-2xl animate-bounce">⚡</span>
                   <div>
                     <div className="text-[10px] font-mono text-rose-400 font-bold uppercase tracking-wider">
-                      PRODIGY BATTLE ENCOUNTER · BOSS ATTACK INCOMING
+                      CAMBRIDGE BUSINESS QUESTION ATTACK · #{activeQuestion.questionNumber} / 129
                     </div>
                     <div className="text-xs font-semibold text-neutral-300">
-                      Answer correctly to execute Critical Counter-Strike & Earn 1 Live Token!
+                      Answer correctly to deplete the boss health bar & earn +35 Coins + 1 Live Token!
                     </div>
                   </div>
                 </div>
@@ -1324,8 +1491,11 @@ export const BossBattleArena: React.FC<BossBattleArenaProps> = ({
 
               {/* Question Text */}
               <div className="py-4">
-                <div className="text-xs font-mono text-sky-400 mb-1">
-                  [{activeQuestion.syllabus} · {activeQuestion.topic}]
+                <div className="text-xs font-mono text-sky-400 mb-1 flex items-center gap-2">
+                  <span className="px-2 py-0.5 rounded bg-sky-950 text-sky-300 border border-sky-800 font-bold">
+                    0264 / 0450 Business
+                  </span>
+                  <span>{activeQuestion.chapter}</span>
                 </div>
                 <h3 className="font-academic-serif text-base sm:text-lg font-bold text-white leading-snug">
                   {activeQuestion.question}
@@ -1371,7 +1541,7 @@ export const BossBattleArena: React.FC<BossBattleArenaProps> = ({
                   }`}
                 >
                   <strong className="block font-bold mb-0.5">
-                    {questionFeedback.isCorrect ? "🎯 CRITICAL PARRY SUCCESS!" : "💥 ATTACK CONNECTED!"}
+                    {questionFeedback.isCorrect ? "🎯 CRITICAL PARRY SUCCESS! BOSS HP STRUCK!" : "💥 ATTACK CONNECTED!"}
                   </strong>
                   <span>{questionFeedback.text}</span>
                 </div>
@@ -1379,7 +1549,7 @@ export const BossBattleArena: React.FC<BossBattleArenaProps> = ({
             </div>
           )}
 
-          {/* ONSCREEN CONTROLS (Ideal for Touch / Mobile / Tablet) */}
+          {/* ONSCREEN CONTROLS */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
             <button
               onClick={handleJump}
@@ -1405,15 +1575,31 @@ export const BossBattleArena: React.FC<BossBattleArenaProps> = ({
             </button>
 
             <button
-              onClick={() => setGameState("shop")}
-              className="py-3 bg-purple-700 hover:bg-purple-800 text-white rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 shadow-sm"
+              onClick={() => setShowCustomizerModal(true)}
+              className="py-3 bg-gradient-to-r from-indigo-700 to-purple-700 hover:from-indigo-600 hover:to-purple-600 text-white rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 shadow-sm"
             >
-              <Shield className="w-3.5 h-3.5" />
-              <span>Armour & Mods</span>
+              <Palette className="w-3.5 h-3.5" />
+              <span>Customize Avatar</span>
             </button>
           </div>
         </div>
       )}
+
+      {/* AVATAR WARDROBE & COSMETICS CUSTOMIZER MODAL */}
+      <AvatarCustomizerModal
+        isOpen={showCustomizerModal}
+        onClose={() => setShowCustomizerModal(false)}
+        customization={customization}
+        onUpdateCustomization={(updated) => {
+          setCustomization(updated);
+          saveCustomizerState(updated);
+        }}
+        coins={coins}
+        onCoinsUpdated={(newCoins) => {
+          setCoins(newCoins);
+          localStorage.setItem("ecbiz_study_coins", String(newCoins));
+        }}
+      />
     </div>
   );
 };

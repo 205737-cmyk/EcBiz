@@ -20,6 +20,7 @@ import {
   saveSyllabusRatings,
   SyllabusPointRating,
   SyllabusRatingsMap,
+  awardBonusStudyCoins,
 } from "../lib/cookies";
 import { GLOSSARY_TERMS } from "../lib/data/glossary";
 import {
@@ -167,6 +168,8 @@ export function SyllabusRevisionChecklist({
       delete nextRatings[pointId]; // Toggle off
     } else {
       nextRatings[pointId] = rating;
+      // Award study coins for active syllabus evaluation
+      awardBonusStudyCoins(5);
     }
     setRatings(nextRatings);
     saveSyllabusRatings(nextRatings);
@@ -179,6 +182,8 @@ export function SyllabusRevisionChecklist({
       const isChecking = !prev.includes(topicCode);
       if (isChecking) {
         next = [...prev, topicCode];
+        // Award bonus coins for completing a syllabus topic revision
+        awardBonusStudyCoins(10);
       } else {
         next = prev.filter((c) => c !== topicCode);
       }

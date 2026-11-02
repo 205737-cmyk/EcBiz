@@ -36,6 +36,7 @@ import {
   removeAnswerDraft,
   savePracticeSessionState,
   loadPracticeSessionState,
+  awardBonusStudyCoins,
 } from "../lib/cookies";
 
 interface PracticeStudioProps {
@@ -182,6 +183,7 @@ export function PracticeStudio({
   const [showFactorsDiagramModal, setShowFactorsDiagramModal] = useState<boolean>(false);
   const [showLiveStudentAoHighlight, setShowLiveStudentAoHighlight] = useState<boolean>(false);
   const [latestSubmissionId, setLatestSubmissionId] = useState<string | null>(null);
+  const [lastCoinsEarned, setLastCoinsEarned] = useState<number | null>(null);
 
   const handleApplyOverride = (override: ManualOverrideData) => {
     if (!evaluationResult) return;
@@ -550,6 +552,11 @@ export function PracticeStudio({
       };
       setLatestSubmissionId(record.id);
       onSaveSubmission(record);
+
+      // Award study points/coins for answering this question!
+      const earnedCoins = 20 + Math.max(5, result.totalScore * 5);
+      awardBonusStudyCoins(earnedCoins);
+      setLastCoinsEarned(earnedCoins);
 
       if (result.percentage >= 70) {
         confetti({
@@ -1262,10 +1269,15 @@ export function PracticeStudio({
           {/* Top Score Summary */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-[#E7E5E4] dark:border-neutral-800">
             <div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <span className="text-xs font-mono font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
                   Cambridge Assessment Score Result
                 </span>
+                {lastCoinsEarned && (
+                  <span className="px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-700 dark:text-amber-300 text-[10px] font-bold font-mono border border-amber-500/30 flex items-center gap-1 shadow-xs animate-bounce">
+                    <span>🪙 +{lastCoinsEarned} Coins Earned!</span>
+                  </span>
+                )}
                 {evaluationResult.manualOverride?.isOverridden && (
                   <span className="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-700 dark:text-amber-300 text-[10px] font-bold font-mono border border-amber-500/30">
                     ⚖️ Manual Override Applied {evaluationResult.manualOverride.bodApplied ? "(+BOD)" : ""}

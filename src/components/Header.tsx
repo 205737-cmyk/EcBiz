@@ -18,7 +18,9 @@ import {
   ArrowLeftRight,
   CheckSquare,
   Swords,
+  Palette,
 } from "lucide-react";
+import { getStudyCoins } from "../lib/cookies";
 
 interface HeaderProps {
   currentSubject: "business" | "econs";
@@ -29,6 +31,7 @@ interface HeaderProps {
   onToggleTheme: () => void;
   submissionCount: number;
   onOpenStudySpace?: () => void;
+  onOpenAvatarCustomizer?: () => void;
 }
 
 export function Header({
@@ -40,6 +43,7 @@ export function Header({
   onToggleTheme,
   submissionCount,
   onOpenStudySpace,
+  onOpenAvatarCustomizer,
 }: HeaderProps) {
   const isBusiness = currentSubject === "business";
 
@@ -48,6 +52,22 @@ export function Header({
   const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false);
   const navRef = useRef<HTMLDivElement>(null);
   const closeTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+
+  // Live coins balance across all activities
+  const [studyCoins, setStudyCoins] = useState<number>(() => {
+    if (typeof window !== "undefined") {
+      return getStudyCoins();
+    }
+    return 100;
+  });
+
+  useEffect(() => {
+    const handleCoinsChange = () => {
+      setStudyCoins(getStudyCoins());
+    };
+    window.addEventListener("ecbiz_coins_updated", handleCoinsChange);
+    return () => window.removeEventListener("ecbiz_coins_updated", handleCoinsChange);
+  }, []);
 
   // Close dropdowns when clicking outside
   useEffect(() => {
@@ -460,6 +480,19 @@ export function Header({
         {/* ZONE 3: ACTIONS (FEEDBACK, THEME, SWITCH, MOBILE MENU) */}
         {/* ========================================================= */}
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          {/* Avatar Wardrobe & Coins Pill */}
+          {onOpenAvatarCustomizer && (
+            <button
+              onClick={onOpenAvatarCustomizer}
+              className="flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-lg border border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-300 text-xs font-bold font-mono transition cursor-pointer shadow-xs active:scale-95"
+              title="Customise Scholar Avatar (Hair, Tops, Pants, Shoes) & Spend Coins"
+            >
+              <span>🪙 {studyCoins}</span>
+              <Palette className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+              <span className="hidden sm:inline font-sans text-[11px] font-semibold">Avatar</span>
+            </button>
+          )}
+
           {/* Quick Study Space Button for mobile/compact headers */}
           {onOpenStudySpace && (
             <button
@@ -530,6 +563,23 @@ export function Header({
             >
               <Headphones className="w-4 h-4" />
               <span>Launch Aesthetic Study Space & Pomodoro</span>
+            </button>
+          )}
+
+          {/* Avatar Wardrobe Banner for Mobile */}
+          {onOpenAvatarCustomizer && (
+            <button
+              onClick={() => {
+                setMobileMenuOpen(false);
+                onOpenAvatarCustomizer();
+              }}
+              className="w-full py-2 px-3 rounded-xl bg-gradient-to-r from-amber-500/20 to-orange-500/20 border border-amber-500/40 text-amber-800 dark:text-amber-200 text-xs font-bold flex items-center justify-between gap-2 shadow-xs cursor-pointer"
+            >
+              <div className="flex items-center gap-2">
+                <Palette className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                <span>Customize Scholar Avatar & Wardrobe</span>
+              </div>
+              <span className="font-mono text-[11px] bg-amber-500/30 px-2 py-0.5 rounded-full">🪙 {studyCoins}</span>
             </button>
           )}
 

@@ -5,6 +5,7 @@ import {
   saveQuickQuizDraft,
   loadQuickQuizDraft,
   clearQuickQuizDraft,
+  awardBonusStudyCoins,
 } from "../lib/cookies";
 import { DailyWeeklyChallenge } from "./DailyWeeklyChallenge";
 
@@ -178,8 +179,12 @@ export function DailyQuickQuiz({ onOpenFullGlossary, onOpenStudySpace }: DailyQu
         if (next > maxStreak) setMaxStreak(next);
         return next;
       });
+      // Award study coins for answering correctly
+      awardBonusStudyCoins(15);
     } else {
       setStreak(0);
+      // Effort reward for revision attempts
+      awardBonusStudyCoins(5);
     }
 
     setAnswersHistory((h) => [
@@ -200,6 +205,8 @@ export function DailyQuickQuiz({ onOpenFullGlossary, onOpenStudySpace }: DailyQu
     } else {
       setQuizCompleted(true);
       clearQuickQuizDraft();
+      // Quiz completion bonus coins
+      awardBonusStudyCoins(25);
       const finalScore = score + (selectedOption === questions[currentIndex]?.correctAnswer ? 0 : 0);
       const pct = (finalScore / questions.length) * 100;
       if (pct >= 70) {

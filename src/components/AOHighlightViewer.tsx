@@ -20,7 +20,11 @@ const ANALYSIS_CONNECTIVES = [
   "consequently",
   "therefore",
   "this means that",
+  "meaning that",
   "which enables",
+  "enabling the business to",
+  "enabling them to",
+  "enables the business to",
   "resulting in",
   "because of this",
   "leading to",
@@ -35,37 +39,77 @@ const ANALYSIS_CONNECTIVES = [
   "subsequently",
   "due to this",
   "thereby",
+  "because",
+  "due to",
+  "in order to",
+  "allowing",
+  "which impacts",
+  "which lowers",
+  "impact on profit",
+  "affects cash flow",
+  "loss of customers",
+  "lower costs",
+  "higher revenue",
+  "higher profit",
+  "reduces financial risk",
+  "delays operations",
+  "lowers unit costs",
+  "increased productivity",
+  "improves cash flow",
+  "competitive advantage",
+  "loss of reputation",
 ];
 
 // Common evaluation connectives used for AO4 judgment
 const EVALUATION_CONNECTIVES = [
   "on balance",
   "in conclusion",
+  "to conclude",
   "overall",
   "however",
+  "weighing up",
   "weighing",
   "depends on",
+  "depends upon",
   "it depends on",
-  "most critical factor",
-  "most important factor",
+  "the deciding factor",
+  "deciding factor",
+  "greater than",
+  "outweigh",
+  "outweighs",
   "short run",
   "long run",
   "in the short term",
   "in the long term",
+  "in the short run",
+  "in the long run",
   "ultimately",
-  "to conclude",
   "despite this",
   "nevertheless",
   "on the other hand",
   "in contrast",
   "although",
   "vital that",
+  "crucial factor",
+  "vital factor",
+  "most important factor",
+  "most critical factor",
+  "best option",
+  "recommend",
+  "justified because",
+  "advantages are greater",
+  "disadvantages are greater",
+  "preferable",
+  "superior",
+  "decisive",
 ];
 
 // Core business knowledge terms to flag as AO1
 const KNOWLEDGE_TERMS = [
   "fixed costs",
   "variable costs",
+  "fixed cost",
+  "variable cost",
   "revenue",
   "profit",
   "break-even",
@@ -81,16 +125,29 @@ const KNOWLEDGE_TERMS = [
   "supply",
   "equilibrium",
   "sole trader",
+  "unlimited liability",
+  "limited liability",
   "partnership",
   "private limited company",
   "public limited company",
+  "plc",
+  "ltd",
+  "joint venture",
+  "franchise",
+  "franchisee",
+  "franchisor",
   "quality control",
   "quality assurance",
   "total quality management",
+  "tqm",
   "just-in-time",
+  "jit",
   "batch production",
   "flow production",
   "job production",
+  "lean production",
+  "kaizen",
+  "buffer stock",
   "boston matrix",
   "cash cow",
   "cash dog",
@@ -100,11 +157,98 @@ const KNOWLEDGE_TERMS = [
   "factors of production",
   "land",
   "labour",
+  "labor",
   "capital",
   "enterprise",
   "rent",
   "wages",
   "interest",
+  "salary",
+  "commission",
+  "piece rate",
+  "bonus",
+  "fringe benefits",
+  "profit sharing",
+  "motivation",
+  "maslow",
+  "taylor",
+  "herzberg",
+  "hierarchy of needs",
+  "hygiene factors",
+  "job rotation",
+  "job enrichment",
+  "span of control",
+  "chain of command",
+  "delegation",
+  "centralised",
+  "decentralised",
+  "autocratic",
+  "democratic",
+  "paternalistic",
+  "laissez-faire",
+  "trade union",
+  "industrial action",
+  "strike",
+  "overtime",
+  "recruitment",
+  "redundancy",
+  "dismissal",
+  "contract of employment",
+  "market research",
+  "primary research",
+  "secondary research",
+  "sampling",
+  "random sample",
+  "quota sample",
+  "market share",
+  "marketing mix",
+  "product",
+  "price",
+  "promotion",
+  "place",
+  "penetration pricing",
+  "price skimming",
+  "cost-plus pricing",
+  "competitive pricing",
+  "promotional mix",
+  "branding",
+  "brand image",
+  "e-commerce",
+  "distribution channel",
+  "wholesaler",
+  "retailer",
+  "cash flow",
+  "cash flow forecast",
+  "working capital",
+  "liquidity",
+  "overdraft",
+  "bank loan",
+  "retained profit",
+  "share capital",
+  "income statement",
+  "gross profit",
+  "net profit",
+  "balance sheet",
+  "current ratio",
+  "acid test ratio",
+  "return on capital employed",
+  "roce",
+  "inflation",
+  "unemployment",
+  "economic growth",
+  "gross domestic product",
+  "gdp",
+  "exchange rate",
+  "appreciation",
+  "depreciation",
+  "tariff",
+  "quota",
+  "added value",
+  "specialisation",
+  "division of labour",
+  "primary sector",
+  "secondary sector",
+  "tertiary sector",
 ];
 
 export function AOHighlightViewer({
@@ -124,27 +268,29 @@ export function AOHighlightViewer({
   const [showAO3, setShowAO3] = useState(true);
   const [showAO4, setShowAO4] = useState(true);
 
-  // If text is model answer with bracket annotations: [k], [app], [an], [eval], [1], [2], [4]
+  // If text contains bracket annotations: [k], [app], [an], [eval], [1], [2], [4]
+  const hasBracketAnnotations = /\[(?:k|app|an|eval|ao1|ao2|ao3|ao4|1|2|3|4|6|8)\]/i.test(text);
+
   const parsedModelChunks = useMemo(() => {
-    if (!isModel) return null;
+    if (!hasBracketAnnotations && !isModel) return null;
 
     // Split text by bracket annotations while keeping them
-    const regex = /(\[(?:k|app|an|eval|1|2|3|4|6|8)\])/gi;
+    const regex = /(\[(?:k|app|an|eval|ao1|ao2|ao3|ao4|1|2|3|4|6|8)\])/gi;
     const parts = text.split(regex);
     const chunks: Array<{ text: string; ao: "ao1" | "ao2" | "ao3" | "ao4" | "none"; tag?: string }> = [];
 
     let currentText = "";
     for (let i = 0; i < parts.length; i++) {
       const part = parts[i];
-      const match = part.match(/^\[(k|app|an|eval|1|2|3|4|6|8)\]$/i);
+      const match = part.match(/^\[(k|app|an|eval|ao1|ao2|ao3|ao4|1|2|3|4|6|8)\]$/i);
 
       if (match) {
         const tag = match[1].toLowerCase();
         let ao: "ao1" | "ao2" | "ao3" | "ao4" | "none" = "none";
-        if (tag === "k" || tag === "1" || tag === "2") ao = "ao1";
-        else if (tag === "app") ao = "ao2";
-        else if (tag === "an") ao = "ao3";
-        else if (tag === "eval") ao = "ao4";
+        if (tag === "k" || tag === "ao1" || tag === "1" || tag === "2") ao = "ao1";
+        else if (tag === "app" || tag === "ao2") ao = "ao2";
+        else if (tag === "an" || tag === "ao3") ao = "ao3";
+        else if (tag === "eval" || tag === "ao4") ao = "ao4";
 
         if (currentText) {
           chunks.push({ text: currentText, ao, tag: `[${tag.toUpperCase()}]` });
@@ -160,7 +306,7 @@ export function AOHighlightViewer({
     }
 
     return chunks;
-  }, [text, isModel]);
+  }, [text, isModel, hasBracketAnnotations]);
 
   // For student answers: identify detected keywords and causal links
   const studentHighlights = useMemo(() => {
@@ -312,8 +458,8 @@ export function AOHighlightViewer({
 
       {/* Render Text Content */}
       <div className="text-sm leading-relaxed font-sans font-normal text-[#1C1917] dark:text-neutral-200">
-        {isModelAnswer && parsedModelChunks ? (
-          // MODEL ANSWER RENDER
+        {parsedModelChunks ? (
+          // ANNOTATED BRACKET RENDER (AO1, AO2, AO3, AO4)
           <div className="space-y-1.5">
             {parsedModelChunks.map((chunk, idx) => {
               if (chunk.ao === "ao1" && showAO1) {

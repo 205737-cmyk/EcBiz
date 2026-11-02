@@ -44,6 +44,11 @@ export const MarkOverrideModal: React.FC<MarkOverrideModalProps> = ({
 
   if (!isOpen) return null;
 
+  const max1 = result.aoBreakdown.ao1.max;
+  const max2 = result.aoBreakdown.ao2.max;
+  const max3 = result.aoBreakdown.ao3.max;
+  const max4 = result.aoBreakdown.ao4.max;
+
   const quickReasons = [
     { label: "BOD (Benefit of Doubt)", desc: "Plausible contextual phrasing that AI didn't catch" },
     { label: "Valid Alternative", desc: "Mark scheme explicitly accepts 'other valid answers'" },
@@ -51,11 +56,86 @@ export const MarkOverrideModal: React.FC<MarkOverrideModalProps> = ({
     { label: "Clear Cause & Effect", desc: "Analysis link (AO3) is coherent despite non-standard wording" },
   ];
 
+  // Helper to rebalance AOs whenever a total score is set directly
+  const distributeScoreToAOs = (newTotal: number) => {
+    if (newTotal >= maxMarks) {
+      setAo1Score(max1);
+      setAo2Score(max2);
+      setAo3Score(max3);
+      setAo4Score(max4);
+      return;
+    }
+    if (newTotal <= 0) {
+      setAo1Score(0);
+      setAo2Score(0);
+      setAo3Score(0);
+      setAo4Score(0);
+      return;
+    }
+
+    // Start with current scores, and adjust step-by-step
+    let a1 = Math.min(max1, ao1Score);
+    let a2 = Math.min(max2, ao2Score);
+    let a3 = Math.min(max3, ao3Score);
+    let a4 = Math.min(max4, ao4Score);
+
+    let currentSum = a1 + a2 + a3 + a4;
+
+    // Need to add marks? Priority: AO3 (Analysis) -> AO2 (Application) -> AO1 (Knowledge) -> AO4 (Evaluation)
+    while (currentSum < newTotal) {
+      if (a3 < max3) { a3++; currentSum++; }
+      else if (a2 < max2) { a2++; currentSum++; }
+      else if (a1 < max1) { a1++; currentSum++; }
+      else if (a4 < max4) { a4++; currentSum++; }
+      else break;
+    }
+
+    // Need to subtract marks?
+    while (currentSum > newTotal) {
+      if (a4 > 0) { a4--; currentSum--; }
+      else if (a3 > 0) { a3--; currentSum--; }
+      else if (a2 > 0) { a2--; currentSum--; }
+      else if (a1 > 0) { a1--; currentSum--; }
+      else break;
+    }
+
+    setAo1Score(a1);
+    setAo2Score(a2);
+    setAo3Score(a3);
+    setAo4Score(a4);
+  };
+
   const handleApplyBOD = () => {
     const newScore = Math.min(maxMarks, score + 1);
     setScore(newScore);
     setBodApplied(true);
     setReason("BOD (Benefit of the Doubt) awarded: Candidate's explanation is valid in Cambridge examiner discretion.");
+
+    // Increment an AO with remaining room, prioritizing Analysis (AO3), then Application (AO2), Knowledge (AO1), Evaluation (AO4)
+    if (ao3Score < max3) {
+      setAo3Score(ao3Score + 1);
+    } else if (ao2Score < max2) {
+      setAo2Score(ao2Score + 1);
+    } else if (ao1Score < max1) {
+      setAo1Score(ao1Score + 1);
+    } else if (ao4Score < max4) {
+      setAo4Score(ao4Score + 1);
+    }
+  };
+
+  const handleAwardFullMarks = () => {
+    setScore(maxMarks);
+    setAo1Score(max1);
+    setAo2Score(max2);
+    setAo3Score(max3);
+    setAo4Score(max4);
+    setReason("Candidate full credit awarded: thorough answer covering all assessment objectives (AO1, AO2, AO3, AO4).");
+  };
+
+  const handleScoreChange = (val: number) => {
+    const clamped = Math.max(0, Math.min(maxMarks, val));
+    setScore(clamped);
+    distributeScoreToAOs(clamped);
   };
 
   const handleDetailedAoChange = (ao: "ao1" | "ao2" | "ao3" | "ao4", val: number) => {
@@ -75,6 +155,7 @@ export const MarkOverrideModal: React.FC<MarkOverrideModalProps> = ({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    // Always provide customBreakdown so table marks (AO1, AO2, AO3, AO4) update immediately
     const overrideData: ManualOverrideData = {
       isOverridden: true,
       originalScore,
@@ -82,14 +163,12 @@ export const MarkOverrideModal: React.FC<MarkOverrideModalProps> = ({
       reason,
       bodApplied,
       overriddenAt: new Date().toISOString(),
-      customBreakdown: useDetailedAO
-        ? {
-            ao1: ao1Score,
-            ao2: ao2Score,
-            ao3: ao3Score,
-            ao4: ao4Score,
-          }
-        : undefined,
+      customBreakdown: {
+        ao1: ao1Score,
+        ao2: ao2Score,
+        ao3: ao3Score,
+        ao4: ao4Score,
+      },
     };
     onApplyOverride(overrideData);
     onClose();
@@ -161,10 +240,7 @@ export const MarkOverrideModal: React.FC<MarkOverrideModalProps> = ({
 
               <button
                 type="button"
-                onClick={() => {
-                  setScore(maxMarks);
-                  setReason("Candidate full credit awarded: thorough answer covering all assessment objectives.");
-                }}
+                onClick={handleAwardFullMarks}
                 className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold shadow-sm transition-transform active:scale-95"
               >
                 💯 Award Full Marks ({maxMarks}/{maxMarks})
@@ -197,7 +273,7 @@ export const MarkOverrideModal: React.FC<MarkOverrideModalProps> = ({
                   min="0"
                   max={maxMarks}
                   value={score}
-                  onChange={(e) => setScore(Math.max(0, Math.min(maxMarks, Number(e.target.value) || 0)))}
+                  onChange={(e) => handleScoreChange(Number(e.target.value) || 0)}
                   className="w-16 px-2 py-1 text-center font-bold text-neutral-900 dark:text-white bg-neutral-100 dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 rounded-lg focus:ring-2 focus:ring-amber-500 focus:outline-none"
                 />
                 <span className="text-neutral-500">/ {maxMarks}</span>
@@ -208,7 +284,7 @@ export const MarkOverrideModal: React.FC<MarkOverrideModalProps> = ({
               min="0"
               max={maxMarks}
               value={score}
-              onChange={(e) => setScore(Number(e.target.value))}
+              onChange={(e) => handleScoreChange(Number(e.target.value))}
               className="w-full accent-amber-500 cursor-pointer"
             />
           </div>

@@ -23,6 +23,8 @@ export function SubjectSelectionStartPage({
   onSelectBusiness,
   onSelectEcons,
   onOpenBusinessGlossary,
+  onSelectEconsGlossary,
+  onSelectEconsDiagrams,
   onSelectBusinessSection,
   onSelectEconsSection,
   theme,
@@ -148,7 +150,7 @@ export function SubjectSelectionStartPage({
               </div>
             </div>
 
-            {/* Straight Vertical Stack of 2 Buttons: Enter Business -> Glossary */}
+            {/* Straight Vertical Stack of 3 Flat Buttons: Enter Business -> Glossary -> Quizlet */}
             <div className="flex flex-col gap-2.5 pt-3.5 border-t border-[#E7E5E4] dark:border-neutral-800">
               {/* Button 1: Enter Business (Primary) */}
               <button
@@ -168,6 +170,18 @@ export function SubjectSelectionStartPage({
               >
                 <span>📖 0264 Syllabus Glossary & Definitions</span>
               </button>
+
+              {/* Button 3: Quizlet Flashcards (Below Glossary) */}
+              <a
+                href="https://quizlet.com/user/Jayden_TAN53/folders/business-studies-0264"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full py-2.5 px-5 rounded-lg bg-[#FAF9F6] dark:bg-black border border-slate-300 dark:border-neutral-700 text-[#0F2042] dark:text-white font-academic-serif text-xs font-semibold hover:border-indigo-600 dark:hover:border-indigo-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition-all flex items-center justify-center gap-2 cursor-pointer"
+                title="Open Jayden_TAN53 official Quizlet Business Studies 0264 folder"
+              >
+                <span>🗂️ Quizlet 0264 Flashcards & Folder</span>
+                <span className="text-[10px] opacity-70">↗</span>
+              </a>
             </div>
           </div>
 
@@ -207,15 +221,34 @@ export function SubjectSelectionStartPage({
               </div>
             </div>
 
-            {/* Simple Button for Economics */}
-            <div className="pt-3.5 border-t border-[#E7E5E4] dark:border-neutral-800">
+            {/* Straight Vertical Stack of 3 Flat Buttons for Economics */}
+            <div className="flex flex-col gap-2.5 pt-3.5 border-t border-[#E7E5E4] dark:border-neutral-800">
+              {/* Button 1: Enter Economics */}
               <button
                 type="button"
                 onClick={onSelectEcons}
-                className="w-full py-2.5 px-5 rounded-lg border border-slate-300 dark:border-neutral-700 bg-white dark:bg-black text-[#0F2042] dark:text-white font-academic-serif text-xs font-semibold hover:bg-slate-100 dark:hover:bg-neutral-800 transition-colors cursor-pointer flex items-center justify-center gap-2"
+                className="w-full py-2.5 px-5 rounded-lg bg-[#0F2042] dark:bg-white text-white dark:text-black font-academic-serif text-sm font-bold shadow-xs hover:bg-[#1E3A8A] dark:hover:bg-neutral-200 transition-all flex items-center justify-center gap-2 cursor-pointer group"
               >
                 <span>Enter Economics</span>
-                <span>→</span>
+                <span className="group-hover:translate-x-1 transition-transform">→</span>
+              </button>
+
+              {/* Button 2: Economics Glossary */}
+              <button
+                type="button"
+                onClick={onSelectEconsGlossary || onSelectEcons}
+                className="w-full py-2.5 px-5 rounded-lg bg-[#FAF9F6] dark:bg-black border border-slate-300 dark:border-neutral-700 text-[#0F2042] dark:text-white font-academic-serif text-xs font-semibold hover:border-[#0F2042] dark:hover:border-white transition-all flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <span>📖 0455 Economics Glossary & Formulas</span>
+              </button>
+
+              {/* Button 3: Interactive Diagrams */}
+              <button
+                type="button"
+                onClick={onSelectEconsDiagrams || onSelectEcons}
+                className="w-full py-2.5 px-5 rounded-lg bg-[#FAF9F6] dark:bg-black border border-slate-300 dark:border-neutral-700 text-[#0F2042] dark:text-white font-academic-serif text-xs font-semibold hover:border-[#0F2042] dark:hover:border-white transition-all flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <span>📈 Interactive Economic Curves & Blueprints</span>
               </button>
             </div>
           </div>

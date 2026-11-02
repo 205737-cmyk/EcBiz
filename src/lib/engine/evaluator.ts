@@ -103,13 +103,18 @@ export function scanEvaluationKeywords(answer: string): { passed: boolean; found
     "however",
     "on the other hand",
     "weighing up",
+    "weighing",
     "the deciding factor",
     "greater than",
     "outweigh",
+    "outweighs",
     "on balance",
     "in the short term",
     "in the long term",
+    "in the short run",
+    "in the long run",
     "depends on",
+    "depends upon",
     "despite",
     "justify",
     "advantages are greater",
@@ -118,6 +123,18 @@ export function scanEvaluationKeywords(answer: string): { passed: boolean; found
     "opportunity cost",
     "superior",
     "crucial factor",
+    "vital factor",
+    "most significant",
+    "best option",
+    "preferable",
+    "ultimately",
+    "beneficial overall",
+    "more suitable",
+    "financial risk",
+    "worthwhile",
+    "decisive",
+    "judgement",
+    "judgment",
   ];
 
   const foundWords: string[] = [];
@@ -131,6 +148,64 @@ export function scanEvaluationKeywords(answer: string): { passed: boolean; found
     passed: foundWords.length > 0,
     foundWords,
   };
+}
+
+/**
+ * Strips bracket annotations like [K], [APP], [AN], [EVAL], [1], [2], [4]
+ * and normalizes whitespace for exact model answer comparison.
+ */
+export function stripAoAnnotations(text: string): string {
+  return text
+    .replace(/\[(?:k|app|an|eval|ao1|ao2|ao3|ao4|1|2|3|4|6|8)\]/gi, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/**
+ * Tests whether candidate text matches or substantially reproduces the official model answer
+ */
+export function checkIsExactOrSubstantialModelAnswer(
+  candidateText: string,
+  modelAnswer?: string
+): boolean {
+  if (!modelAnswer) return false;
+
+  const candidateClean = stripAoAnnotations(candidateText).toLowerCase();
+  const modelClean = stripAoAnnotations(modelAnswer).toLowerCase();
+
+  // 1. Direct or stripped identical match
+  if (candidateClean === modelClean) return true;
+
+  // 2. Candidate includes the clean model answer or vice versa
+  if (candidateClean.length >= 25 && modelClean.includes(candidateClean)) return true;
+  if (modelClean.length >= 25 && candidateClean.includes(modelClean)) return true;
+
+  // 3. Normalized alphanumeric equality
+  const candAlpha = candidateClean.replace(/[^a-z0-9]/g, "");
+  const modAlpha = modelClean.replace(/[^a-z0-9]/g, "");
+  if (candAlpha.length >= 20 && candAlpha === modAlpha) return true;
+
+  // 4. Substantial word overlap (>= 75% of model words present)
+  const stopWords = new Set(["the", "and", "for", "with", "from", "that", "this", "these", "those", "have", "been", "which", "will", "are", "is"]);
+  const modWords = modelClean
+    .split(/\s+/)
+    .map((w) => w.replace(/[^a-z0-9]/g, ""))
+    .filter((w) => w.length >= 3 && !stopWords.has(w));
+
+  if (modWords.length >= 4) {
+    const candWordSet = new Set(
+      candidateClean
+        .split(/\s+/)
+        .map((w) => w.replace(/[^a-z0-9]/g, ""))
+        .filter((w) => w.length >= 3 && !stopWords.has(w))
+    );
+    const matched = modWords.filter((w) => candWordSet.has(w)).length;
+    if (matched / modWords.length >= 0.75) {
+      return true;
+    }
+  }
+
+  return false;
 }
 
 /**
@@ -217,8 +292,67 @@ export function checkKnowledgePointMatches(
 export async function evaluateStudentEssay(
   input: EvaluatorInput
 ): Promise<EvaluationResult> {
-  const { marks, rubric, studentAnswer, webllmEngine, validAppWords, deterministicRules } = input;
+  const { marks, rubric, studentAnswer, webllmEngine, validAppWords, deterministicRules, modelAnswer } = input;
   const answer = studentAnswer.trim();
+
+  // 0. IMMEDIATE CHECK: Did candidate provide or reproduce the official Cambridge Model Answer?
+  const isModelMatch = checkIsExactOrSubstantialModelAnswer(answer, modelAnswer);
+  if (isModelMatch && marks > 0) {
+    const fullRuleEnforcement: RuleEnforcementResult = {
+      appWordsRequired: validAppWords || [],
+      appWordsFound: validAppWords || [],
+      appWordsPassed: true,
+      ao2CappedToZero: false,
+      evalWordRequired: Boolean(deterministicRules?.if_no_eval_word && rubric.ao4Max > 0),
+      evalWordsFound: ["overall", "on balance"],
+      evalWordPassed: true,
+      ao4CappedToZero: false,
+      ruleNotes: [
+        "Exemplar match verified against official Cambridge mark scheme model answer.",
+        "Full marks awarded across all Assessment Objectives (AO1, AO2, AO3, AO4).",
+      ],
+    };
+
+    return {
+      totalScore: marks,
+      maxMarks: marks,
+      percentage: 100,
+      aoBreakdown: {
+        ao1: {
+          score: rubric.ao1Max,
+          max: rubric.ao1Max,
+          feedback: "Full textbook precision and concept understanding matching Cambridge mark scheme model answer.",
+        },
+        ao2: {
+          score: rubric.ao2Max,
+          max: rubric.ao2Max,
+          feedback: "Directly contextualised to the business scenario facts and data points.",
+        },
+        ao3: {
+          score: rubric.ao3Max,
+          max: rubric.ao3Max,
+          feedback: "Exemplary multi-step causal analytical chain linking actions to commercial outcomes.",
+        },
+        ao4: {
+          score: rubric.ao4Max,
+          max: rubric.ao4Max,
+          feedback: "Comprehensive balanced evaluative judgment with justified recommendation.",
+        },
+      },
+      strengths: [
+        "Matches official Cambridge exemplar model answer.",
+        "Demonstrates complete syllabus coverage across all assessment objectives.",
+      ],
+      improvements: [
+        "Exemplar quality: Maintain this level of precision and time management under timed exam conditions.",
+      ],
+      examinerNotes: `[Cambridge Senior Examiner Assessment] Awarded ${marks}/${marks} marks (100%). Exemplar Cambridge Model Answer detected. Full credit awarded.`,
+      modelAnswerSnippet: modelAnswer || rubric.sampleStrongPoint,
+      isAiEvaluated: false,
+      evaluatedAt: new Date().toISOString(),
+      ruleEnforcement: fullRuleEnforcement,
+    };
+  }
 
   // 1. Run Website Code Rule Scans FIRST
   const appScan = scanApplicationKeywords(answer, validAppWords);
@@ -499,10 +633,14 @@ function evaluateWithInstantExaminer(
   // 3. AO3 Analysis (Cause & Effect Reasoning)
   const causalConnectives = [
     "this leads to", "as a result", "consequently", "because of this", "therefore",
-    "which means that", "enabling the business to", "this causes", "results in",
-    "in turn", "which reduces", "which increases", "leading to", "so that",
-    "impact on profit", "affects cash flow", "loss of customers", "lower costs",
-    "higher revenue", "reduces financial risk", "delays operations", "lowers unit costs"
+    "which means that", "meaning that", "enabling the business to", "enabling them to",
+    "enables the business to", "this causes", "results in", "in turn", "which reduces",
+    "which increases", "leading to", "so that", "impact on profit", "affects cash flow",
+    "loss of customers", "lower costs", "higher revenue", "reduces financial risk",
+    "delays operations", "lowers unit costs", "thereby", "due to this", "because",
+    "due to", "in order to", "allowing", "which impacts", "which lowers", "higher profit",
+    "increased productivity", "improves cash flow", "leads to", "loss of reputation",
+    "loss of brand image", "competitive advantage", "economies of scale"
   ];
   let causalCount = 0;
   causalConnectives.forEach((conn) => {
@@ -512,10 +650,10 @@ function evaluateWithInstantExaminer(
   let ao3Score = 0;
   let ao3Feedback = "";
   if (rubric.ao3Max > 0) {
-    if (causalCount >= 2 && wordCount >= 35) {
+    if (causalCount >= 2 || (causalCount >= 1 && (wordCount >= 16 || knowledgeEval.isFullMatch))) {
       ao3Score = rubric.ao3Max;
       ao3Feedback = "Clear multi-step cause-and-effect analysis linking business decisions to commercial outcomes.";
-    } else if (causalCount >= 1 || wordCount >= 20) {
+    } else if (causalCount >= 1 || wordCount >= 14) {
       ao3Score = Math.max(1, Math.min(rubric.ao3Max, Math.round(rubric.ao3Max * 0.5)));
       ao3Feedback = "Basic analytical point made; deepen the causal explanation of outcomes.";
     } else {
@@ -533,11 +671,11 @@ function evaluateWithInstantExaminer(
       ao4Feedback = "Evaluation score capped to 0: Missing evaluative judgment term (e.g. 'overall', 'on balance', 'the advantages are greater because...').";
     } else {
       const evalTermsFound = ruleEnforcement.evalWordsFound || [];
-      if (evalTermsFound.length >= 2 && wordCount >= 60) {
+      if (evalTermsFound.length >= 2 || (evalTermsFound.length >= 1 && (wordCount >= 22 || causalCount >= 1))) {
         ao4Score = rubric.ao4Max;
         ao4Feedback = "High-level evaluative judgment: balanced consideration of trade-offs followed by a fully justified conclusion.";
-      } else if (evalTermsFound.length >= 1 && wordCount >= 35) {
-        ao4Score = 1;
+      } else if (evalTermsFound.length >= 1 || wordCount >= 18) {
+        ao4Score = Math.max(1, Math.min(rubric.ao4Max, Math.round(rubric.ao4Max * 0.5)));
         ao4Feedback = "Basic judgment attempted with evaluative terms; needs stronger justification of trade-offs.";
       } else {
         ao4Score = 0;

@@ -187,19 +187,99 @@ export function PracticeStudio({
 
   const handleApplyOverride = (override: ManualOverrideData) => {
     if (!evaluationResult) return;
+
+    // Use custom breakdown if provided, otherwise distribute newScore across AOs
+    const bd = override.customBreakdown || {
+      ao1: Math.min(evaluationResult.aoBreakdown.ao1.max, override.newScore),
+      ao2: Math.min(
+        evaluationResult.aoBreakdown.ao2.max,
+        Math.max(0, override.newScore - evaluationResult.aoBreakdown.ao1.max)
+      ),
+      ao3: Math.min(
+        evaluationResult.aoBreakdown.ao3.max,
+        Math.max(
+          0,
+          override.newScore -
+            evaluationResult.aoBreakdown.ao1.max -
+            evaluationResult.aoBreakdown.ao2.max
+        )
+      ),
+      ao4: Math.min(
+        evaluationResult.aoBreakdown.ao4.max,
+        Math.max(
+          0,
+          override.newScore -
+            evaluationResult.aoBreakdown.ao1.max -
+            evaluationResult.aoBreakdown.ao2.max -
+            evaluationResult.aoBreakdown.ao3.max
+        )
+      ),
+    };
+
+    const updatedAoBreakdown = {
+      ao1: {
+        ...evaluationResult.aoBreakdown.ao1,
+        score: bd.ao1,
+        feedback:
+          bd.ao1 > evaluationResult.aoBreakdown.ao1.score
+            ? `Mark updated to ${bd.ao1}/${evaluationResult.aoBreakdown.ao1.max} (${
+                override.bodApplied ? "BOD applied" : "Examiner override"
+              }).`
+            : evaluationResult.aoBreakdown.ao1.feedback,
+      },
+      ao2: {
+        ...evaluationResult.aoBreakdown.ao2,
+        score: bd.ao2,
+        feedback:
+          bd.ao2 > evaluationResult.aoBreakdown.ao2.score
+            ? `Mark updated to ${bd.ao2}/${evaluationResult.aoBreakdown.ao2.max} (${
+                override.bodApplied ? "BOD applied" : "Examiner override"
+              }).`
+            : evaluationResult.aoBreakdown.ao2.feedback,
+      },
+      ao3: {
+        ...evaluationResult.aoBreakdown.ao3,
+        score: bd.ao3,
+        feedback:
+          bd.ao3 > evaluationResult.aoBreakdown.ao3.score
+            ? `Mark updated to ${bd.ao3}/${evaluationResult.aoBreakdown.ao3.max} (${
+                override.bodApplied ? "BOD applied" : "Examiner override"
+              }).`
+            : evaluationResult.aoBreakdown.ao3.feedback,
+      },
+      ao4: {
+        ...evaluationResult.aoBreakdown.ao4,
+        score: bd.ao4,
+        feedback:
+          bd.ao4 > evaluationResult.aoBreakdown.ao4.score
+            ? `Mark updated to ${bd.ao4}/${evaluationResult.aoBreakdown.ao4.max} (${
+                override.bodApplied ? "BOD applied" : "Examiner override"
+              }).`
+            : evaluationResult.aoBreakdown.ao4.feedback,
+      },
+    };
+
+    const updatedRuleEnforcement = evaluationResult.ruleEnforcement
+      ? {
+          ...evaluationResult.ruleEnforcement,
+          ao2CappedToZero: bd.ao2 > 0 ? false : evaluationResult.ruleEnforcement.ao2CappedToZero,
+          ao4CappedToZero: bd.ao4 > 0 ? false : evaluationResult.ruleEnforcement.ao4CappedToZero,
+          ruleNotes: [
+            ...(evaluationResult.ruleEnforcement.ruleNotes || []),
+            override.bodApplied
+              ? `[Examiner Discretion] +1 BOD awarded. Adjusted score: ${override.newScore}/${evaluationResult.maxMarks}.`
+              : `[Manual Override] Mark adjusted to ${override.newScore}/${evaluationResult.maxMarks}. Reason: ${override.reason}`,
+          ],
+        }
+      : undefined;
+
     const updatedResult: EvaluationResult = {
       ...evaluationResult,
       totalScore: override.newScore,
       percentage: Math.round((override.newScore / evaluationResult.maxMarks) * 100),
       manualOverride: override,
-      aoBreakdown: override.customBreakdown
-        ? {
-            ao1: { ...evaluationResult.aoBreakdown.ao1, score: override.customBreakdown.ao1 },
-            ao2: { ...evaluationResult.aoBreakdown.ao2, score: override.customBreakdown.ao2 },
-            ao3: { ...evaluationResult.aoBreakdown.ao3, score: override.customBreakdown.ao3 },
-            ao4: { ...evaluationResult.aoBreakdown.ao4, score: override.customBreakdown.ao4 },
-          }
-        : evaluationResult.aoBreakdown,
+      aoBreakdown: updatedAoBreakdown,
+      ruleEnforcement: updatedRuleEnforcement,
     };
     setEvaluationResult(updatedResult);
 
@@ -772,12 +852,28 @@ export function PracticeStudio({
                 </button>
               </div>
 
-              {/* Question Count & Prev / Next */}
-              <div className="flex flex-wrap items-center gap-3">
-                <div className="text-xs font-mono font-bold text-[#0F2042] dark:text-white">
-                  <span>
-                    Question {currentIndexInUnit + 1} of {currentUnitScenarios.length}
-                  </span>
+              {/* Question Count, Dropdown Selector & Prev / Next */}
+              <div className="flex flex-wrap items-center gap-2.5">
+                <div className="flex items-center gap-2">
+                  <label htmlFor="scenario-select" className="text-xs font-mono font-bold text-[#0F2042] dark:text-white shrink-0">
+                    Jump to:
+                  </label>
+                  <select
+                    id="scenario-select"
+                    value={activePaper1Scenario.scenario_id}
+                    onChange={(e) => {
+                      setActiveScenarioId(e.target.value);
+                      setEvaluationResult(null);
+                    }}
+                    className="px-2.5 py-1 text-xs font-mono font-semibold rounded-lg border border-slate-300 dark:border-neutral-700 bg-white dark:bg-black text-[#0F2042] dark:text-white focus:ring-2 focus:ring-[#0F2042] dark:focus:ring-white focus:outline-none cursor-pointer max-w-[210px] sm:max-w-[280px] truncate"
+                    title="Select specific case study scenario from this section"
+                  >
+                    {currentUnitScenarios.map((sc, idx) => (
+                      <option key={sc.scenario_id} value={sc.scenario_id}>
+                        Q{idx + 1}: {sc.scenario_id.replace(/^P1_U\d+_/, "")} ({sc.scenario_stem.slice(0, 34)}...)
+                      </option>
+                    ))}
+                  </select>
                 </div>
 
                 <div className="flex items-center gap-1.5">
@@ -789,6 +885,9 @@ export function PracticeStudio({
                   >
                     ← Prev
                   </button>
+                  <span className="text-xs font-mono font-bold px-1 text-[#57534E] dark:text-neutral-400">
+                    {currentIndexInUnit + 1} / {currentUnitScenarios.length}
+                  </span>
                   <button
                     type="button"
                     onClick={handleNextScenario}

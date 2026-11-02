@@ -12,6 +12,7 @@ import { ProgressDashboard } from "../components/ProgressDashboard";
 import { FinanceExamStudio } from "../components/FinanceExamStudio";
 import { DailyQuickQuiz } from "../components/DailyQuickQuiz";
 import { SectionsView } from "../components/SectionsView";
+import { SyllabusRevisionChecklist } from "../components/SyllabusRevisionChecklist";
 import { GLOSSARY_TERMS } from "../lib/data/glossary";
 import {
   loadBookmarkedQuestionIds,
@@ -39,7 +40,7 @@ export default function Home() {
   // Tab state within active subject
   // Business tabs: "practice" | "quick-quiz" | "sections" | "glossary" | "archive" | "progress"
   // Economics tabs: "econs-practice" | "econs-diagrams" | "econs-glossary" | "econs-branch"
-  const [businessTab, setBusinessTab] = useState<"practice" | "quick-quiz" | "sections" | "glossary" | "archive" | "progress">("practice");
+  const [businessTab, setBusinessTab] = useState<"practice" | "quick-quiz" | "sections" | "checklist" | "glossary" | "archive" | "progress">("practice");
   const [econsTab, setEconsTab] = useState<"econs-practice" | "econs-diagrams" | "econs-glossary" | "econs-branch">("econs-practice");
 
   // Practice Studio initial mode: "paper1_database" (topical) | "verified_archive" (official past papers) | "paper2_case_study"
@@ -282,6 +283,15 @@ export default function Home() {
 
                 <DailyQuickQuiz onOpenFullGlossary={() => setBusinessTab("glossary")} />
               </div>
+            )}
+
+            {businessTab === "checklist" && (
+              <SyllabusRevisionChecklist
+                initialSubject="business"
+                onSelectTopicForPractice={(subject, secCode, topCode) => {
+                  handleSelectBusinessSection(secCode, topCode);
+                }}
+              />
             )}
 
             {businessTab === "glossary" && (

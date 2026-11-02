@@ -355,6 +355,41 @@ export function toggleRevisedTopic(topicCode: string): string[] {
   return next;
 }
 
+export type SyllabusPointRating = "easy" | "moderate" | "hard";
+export type SyllabusRatingsMap = Record<string, SyllabusPointRating>;
+
+const SYLLABUS_RATINGS_KEY = "ecbiz_subpoint_ratings_v2";
+
+export function loadSyllabusRatings(): SyllabusRatingsMap {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = localStorage.getItem(SYLLABUS_RATINGS_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === "object") return parsed;
+    }
+  } catch {}
+  return {};
+}
+
+export function saveSyllabusRatings(ratings: SyllabusRatingsMap): void {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.setItem(SYLLABUS_RATINGS_KEY, JSON.stringify(ratings));
+  } catch {}
+}
+
+export function setSyllabusRating(pointId: string, rating: SyllabusPointRating | null): SyllabusRatingsMap {
+  const current = loadSyllabusRatings();
+  if (rating === null) {
+    delete current[pointId];
+  } else {
+    current[pointId] = rating;
+  }
+  saveSyllabusRatings(current);
+  return current;
+}
+
 // ========================================================
 // DAILY & WEEKLY GLOBAL CHALLENGE PERSISTENCE
 // ========================================================

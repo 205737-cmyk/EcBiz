@@ -10,6 +10,7 @@ import { ProgressDashboard } from "./components/ProgressDashboard";
 import { FinanceExamStudio } from "./components/FinanceExamStudio";
 import { DailyQuickQuiz } from "./components/DailyQuickQuiz";
 import { SectionsView } from "./components/SectionsView";
+import { SyllabusRevisionChecklist } from "./components/SyllabusRevisionChecklist";
 import StudySpace from "./components/StudySpace";
 import { GLOSSARY_TERMS } from "./lib/data/glossary";
 import {
@@ -41,12 +42,12 @@ export default function App() {
   });
 
   // Tab state within active subject
-  // Business tabs: "practice" | "quick-quiz" | "sections" | "glossary" | "archive" | "progress"
+  // Business tabs: "practice" | "quick-quiz" | "sections" | "checklist" | "glossary" | "archive" | "progress"
   // Economics tabs: "econs-practice" | "econs-diagrams" | "econs-glossary" | "econs-branch"
-  const [businessTab, setBusinessTab] = useState<"practice" | "quick-quiz" | "sections" | "glossary" | "archive" | "progress">(() => {
+  const [businessTab, setBusinessTab] = useState<"practice" | "quick-quiz" | "sections" | "checklist" | "glossary" | "archive" | "progress">(() => {
     if (typeof window !== "undefined") {
       const saved = localStorage.getItem("ecbiz_business_tab");
-      if (saved && ["practice", "quick-quiz", "sections", "glossary", "archive", "progress"].includes(saved)) {
+      if (saved && ["practice", "quick-quiz", "sections", "checklist", "glossary", "archive", "progress"].includes(saved)) {
         return saved as any;
       }
     }
@@ -369,6 +370,17 @@ export default function App() {
                   onOpenStudySpace={handleOpenStudySpace}
                 />
               </div>
+            )}
+
+            {businessTab === "checklist" && (
+              <SyllabusRevisionChecklist
+                initialSubject="business"
+                onSelectTopicForPractice={(subject, secCode, topCode) => {
+                  setSelectedPracticeSection(secCode);
+                  setSelectedPracticeTopic(topCode);
+                  setBusinessTab("practice");
+                }}
+              />
             )}
 
             {businessTab === "glossary" && (

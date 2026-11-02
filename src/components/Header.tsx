@@ -15,7 +15,8 @@ import {
   Sun,
   Moon,
   ExternalLink,
-  ArrowLeftRight
+  ArrowLeftRight,
+  CheckSquare
 } from "lucide-react";
 
 interface HeaderProps {
@@ -201,6 +202,21 @@ export function Header({
                   </div>
                 )}
               </div>
+
+              {/* TOP TAB BUTTON: 0264 Syllabus Checklist */}
+              <button
+                type="button"
+                onClick={() => handleSelectTab("checklist")}
+                className={`px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition-colors cursor-pointer text-xs sm:text-sm font-medium ${
+                  activeTab === "checklist"
+                    ? "bg-[#0F2042] text-white dark:bg-white dark:text-black font-semibold shadow-xs"
+                    : "text-[#57534E] dark:text-neutral-300 hover:text-[#0F2042] dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/5"
+                }`}
+                title="Syllabus Checklist: Rate Easy, Moderate, Hard and Answer Practice Points"
+              >
+                <CheckSquare className="w-3.5 h-3.5" />
+                <span>0264 Checklist</span>
+              </button>
 
               {/* DROPDOWN 2: Resources & Records */}
               <div
@@ -425,16 +441,17 @@ export function Header({
             </button>
           )}
 
-          {/* Feedback link */}
+          {/* Feedback & Bug Report Link */}
           <a
             href="https://forms.gle/6X2CAR1LkSQGRBx68"
             target="_blank"
             rel="noopener noreferrer"
-            className="hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg border border-[#D6D3D1] dark:border-neutral-700 bg-white dark:bg-neutral-900 text-[#0F2042] dark:text-neutral-200 hover:bg-[#F5F5F4] dark:hover:bg-neutral-800 transition-colors"
-            title="Report Bug / Suggestion"
+            className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-[#D6D3D1] dark:border-neutral-700 bg-white dark:bg-neutral-900 text-[#0F2042] dark:text-neutral-200 hover:bg-[#F5F5F4] dark:hover:bg-neutral-800 transition-colors shadow-xs"
+            title="Report a bug or suggest an improvement"
           >
             <span className="text-amber-500 text-xs">💡</span>
-            <span className="hidden lg:inline">Feedback</span>
+            <span className="hidden sm:inline">Report Bug / Suggestion</span>
+            <span className="sm:hidden">Feedback</span>
             <ExternalLink className="w-3 h-3 opacity-60" />
           </a>
 
@@ -522,6 +539,17 @@ export function Header({
               >
                 <BookOpen className="w-3.5 h-3.5" />
                 <span>Sections & Chapters</span>
+              </button>
+              <button
+                onClick={() => handleSelectTab("checklist")}
+                className={`w-full text-left px-3 py-2 rounded-lg flex items-center gap-2 ${
+                  activeTab === "checklist"
+                    ? "bg-[#0F2042] text-white font-semibold"
+                    : "text-slate-800 dark:text-neutral-200 hover:bg-slate-100 dark:hover:bg-neutral-800"
+                }`}
+              >
+                <CheckSquare className="w-3.5 h-3.5" />
+                <span>✓ 0264 Syllabus Checklist</span>
               </button>
 
               <div className="text-[10px] font-mono uppercase font-bold text-slate-400 px-2 pt-2">

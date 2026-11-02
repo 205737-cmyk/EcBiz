@@ -670,7 +670,7 @@ export function PracticeStudio({
             Paper 1 Examination Studio
           </h1>
           <p className="text-xs sm:text-sm text-[#57534E] dark:text-neutral-400">
-            Full Sections 1, 2, 3 & 4 Database (80 Scenarios) · Visible Case Studies · 2, 4, 6, 8 Mark Prompts · Rule-Based Application & Qwen 0.5B Interpretation
+            Paper 1 Topical Case Studies · 2, 4, 6, 8 Mark Prompts · Rule-Based Application & Qwen 0.5B Interpretation
           </p>
         </div>
 
@@ -741,9 +741,9 @@ export function PracticeStudio({
                 : "text-[#57534E] dark:text-neutral-400 hover:text-[#1C1917] dark:hover:text-white"
             }`}
           >
-            <span>🔍 Topical Questions (Database Sections 1 & 2)</span>
+            <span>🔍 Topical Questions</span>
             <span className="px-1.5 py-0.5 rounded text-[10px] bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 font-bold">
-              40 Scenarios · 160 Prompts
+              Topical Case Studies
             </span>
           </button>
 
@@ -852,51 +852,27 @@ export function PracticeStudio({
                 </button>
               </div>
 
-              {/* Question Count, Dropdown Selector & Prev / Next */}
-              <div className="flex flex-wrap items-center gap-2.5">
-                <div className="flex items-center gap-2">
-                  <label htmlFor="scenario-select" className="text-xs font-mono font-bold text-[#0F2042] dark:text-white shrink-0">
-                    Jump to:
-                  </label>
-                  <select
-                    id="scenario-select"
-                    value={activePaper1Scenario.scenario_id}
-                    onChange={(e) => {
-                      setActiveScenarioId(e.target.value);
-                      setEvaluationResult(null);
-                    }}
-                    className="px-2.5 py-1 text-xs font-mono font-semibold rounded-lg border border-slate-300 dark:border-neutral-700 bg-white dark:bg-black text-[#0F2042] dark:text-white focus:ring-2 focus:ring-[#0F2042] dark:focus:ring-white focus:outline-none cursor-pointer max-w-[210px] sm:max-w-[280px] truncate"
-                    title="Select specific case study scenario from this section"
-                  >
-                    {currentUnitScenarios.map((sc, idx) => (
-                      <option key={sc.scenario_id} value={sc.scenario_id}>
-                        Q{idx + 1}: {sc.scenario_id.replace(/^P1_U\d+_/, "")} ({sc.scenario_stem.slice(0, 34)}...)
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={handlePrevScenario}
-                    className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-neutral-700 bg-white dark:bg-black text-xs font-semibold hover:bg-[#F5F5F4] dark:hover:bg-neutral-800 text-[#1C1917] dark:text-white cursor-pointer"
-                    title="Previous question (wraps from 1 back to 20 within this section)"
-                  >
-                    ← Prev
-                  </button>
-                  <span className="text-xs font-mono font-bold px-1 text-[#57534E] dark:text-neutral-400">
-                    {currentIndexInUnit + 1} / {currentUnitScenarios.length}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={handleNextScenario}
-                    className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-neutral-700 bg-white dark:bg-black text-xs font-semibold hover:bg-[#F5F5F4] dark:hover:bg-neutral-800 text-[#1C1917] dark:text-white cursor-pointer"
-                    title="Next question (wraps after 20 back to 1 within this section)"
-                  >
-                    Next →
-                  </button>
-                </div>
+              {/* Stable Question Navigation: Prev / Next with fixed indicator */}
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={handlePrevScenario}
+                  className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-neutral-700 bg-white dark:bg-black text-xs font-semibold hover:bg-[#F5F5F4] dark:hover:bg-neutral-800 text-[#1C1917] dark:text-white cursor-pointer transition-colors active:scale-95"
+                  title="Previous question"
+                >
+                  ← Prev
+                </button>
+                <span className="text-xs font-mono font-bold px-2.5 py-1.5 rounded-lg bg-[#FAF9F6] dark:bg-black border border-slate-200 dark:border-neutral-800 text-[#0F2042] dark:text-white min-w-[72px] text-center">
+                  {currentIndexInUnit + 1} / {currentUnitScenarios.length}
+                </span>
+                <button
+                  type="button"
+                  onClick={handleNextScenario}
+                  className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-neutral-700 bg-white dark:bg-black text-xs font-semibold hover:bg-[#F5F5F4] dark:hover:bg-neutral-800 text-[#1C1917] dark:text-white cursor-pointer transition-colors active:scale-95"
+                  title="Next question"
+                >
+                  Next →
+                </button>
               </div>
             </div>
           </div>
@@ -906,7 +882,7 @@ export function PracticeStudio({
           {/* ======================================================== */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             {/* LEFT COLUMN: FULL VISIBLE CASE STUDY CONTEXT */}
-            <div className="lg:col-span-5 lg:sticky lg:top-16 self-start space-y-4">
+            <div className="lg:col-span-5 space-y-4">
               <div className="bg-white dark:bg-neutral-900 border border-slate-300 dark:border-neutral-800 rounded-xl p-5 shadow-xs space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-[#E7E5E4] dark:border-neutral-800">
                   <div className="flex items-center gap-2">

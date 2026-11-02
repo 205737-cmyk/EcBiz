@@ -7,12 +7,14 @@ import {
   loadEconomicsDraft,
   removeEconomicsDraft,
 } from "../lib/cookies";
+import { FactorsOfProductionDiagram } from "./FactorsOfProductionDiagram";
 
 export function EconomicsStudio() {
   const [activeSubTab, setActiveSubTab] = useState<"practice" | "diagrams" | "glossary">("practice");
   const [selectedBlueprint, setSelectedBlueprint] = useState<EconsBlueprint>(ECONS_BLUEPRINTS[0]);
   const [studentAnswer, setStudentAnswer] = useState<string>(() => loadEconomicsDraft(ECONS_BLUEPRINTS[0].id));
   const [evaluatedScore, setEvaluatedScore] = useState<number | null>(null);
+  const [showFactorsModal, setShowFactorsModal] = useState<boolean>(false);
   const [evaluationFeedback, setEvaluationFeedback] = useState<string>("");
 
   // When selected blueprint changes, restore draft for that specific question
@@ -274,12 +276,22 @@ export function EconomicsStudio() {
       {/* View 2: Interactive Diagrams Simulator */}
       {activeSubTab === "diagrams" && (
         <div className="bg-white dark:bg-neutral-900 border border-[#D6D3D1] dark:border-neutral-800 rounded-xl p-6 sm:p-8 shadow-sm">
-          <h2 className="font-academic-serif text-2xl font-bold text-[#0F2042] dark:text-white mb-2">
-            Market Equilibrium Shift Simulator
-          </h2>
-          <p className="text-xs sm:text-sm text-[#57534E] dark:text-neutral-400 mb-6">
-            Drag the demand and supply determinants below to observe the graphical and numerical changes to equilibrium price and quantity.
-          </p>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-4">
+            <div>
+              <h2 className="font-academic-serif text-2xl font-bold text-[#0F2042] dark:text-white mb-1">
+                Market Equilibrium Shift Simulator
+              </h2>
+              <p className="text-xs sm:text-sm text-[#57534E] dark:text-neutral-400">
+                Drag demand and supply determinants to observe price and quantity shifts.
+              </p>
+            </div>
+            <button
+              onClick={() => setShowFactorsModal(true)}
+              className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs shadow-sm flex items-center gap-1.5 transition active:scale-95 shrink-0"
+            >
+              <span>📊 Factors of Production & Rewards</span>
+            </button>
+          </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
             {/* SVG Diagram Canvas (7 cols) */}
@@ -460,6 +472,12 @@ export function EconomicsStudio() {
           ))}
         </div>
       )}
+
+      {/* Factors of Production Diagram Modal */}
+      <FactorsOfProductionDiagram
+        isOpen={showFactorsModal}
+        onClose={() => setShowFactorsModal(false)}
+      />
     </div>
   );
 }

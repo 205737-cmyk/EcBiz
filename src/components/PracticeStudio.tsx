@@ -4,11 +4,15 @@ import React, { useState, useEffect, useMemo } from "react";
 import confetti from "canvas-confetti";
 import {
   EvaluationResult,
+  ManualOverrideData,
   MarkTier,
   PaperNumber,
   QuestionRubric,
   StudentSubmissionRecord,
 } from "../lib/types";
+import { AOHighlightViewer } from "./AOHighlightViewer";
+import { MarkOverrideModal } from "./MarkOverrideModal";
+import { FactorsOfProductionDiagram } from "./FactorsOfProductionDiagram";
 import {
   PAPER1_DATABASE,
   Paper1ScenarioSet,
@@ -172,6 +176,85 @@ export function PracticeStudio({
   const [evaluationResult, setEvaluationResult] = useState<EvaluationResult | null>(null);
   const [showMarkScheme, setShowMarkScheme] = useState<boolean>(false);
   const [showAllQuestions, setShowAllQuestions] = useState<boolean>(true);
+
+  // Manual Override & AO Highlight & Diagram States
+  const [showOverrideModal, setShowOverrideModal] = useState<boolean>(false);
+  const [showFactorsDiagramModal, setShowFactorsDiagramModal] = useState<boolean>(false);
+  const [showLiveStudentAoHighlight, setShowLiveStudentAoHighlight] = useState<boolean>(false);
+  const [latestSubmissionId, setLatestSubmissionId] = useState<string | null>(null);
+
+  const handleApplyOverride = (override: ManualOverrideData) => {
+    if (!evaluationResult) return;
+    const updatedResult: EvaluationResult = {
+      ...evaluationResult,
+      totalScore: override.newScore,
+      percentage: Math.round((override.newScore / evaluationResult.maxMarks) * 100),
+      manualOverride: override,
+      aoBreakdown: override.customBreakdown
+        ? {
+            ao1: { ...evaluationResult.aoBreakdown.ao1, score: override.customBreakdown.ao1 },
+            ao2: { ...evaluationResult.aoBreakdown.ao2, score: override.customBreakdown.ao2 },
+            ao3: { ...evaluationResult.aoBreakdown.ao3, score: override.customBreakdown.ao3 },
+            ao4: { ...evaluationResult.aoBreakdown.ao4, score: override.customBreakdown.ao4 },
+          }
+        : evaluationResult.aoBreakdown,
+    };
+    setEvaluationResult(updatedResult);
+
+    if (latestSubmissionId) {
+      const record: StudentSubmissionRecord = {
+        id: latestSubmissionId,
+        questionId: currentActiveId,
+        questionTitle:
+          practiceMode === "paper1_database"
+            ? `Set ${currentIndexInUnit + 1} (${activePart.toUpperCase()})`
+            : "Cambridge Practice",
+        marks: updatedResult.maxMarks,
+        paper: practiceMode === "paper2_case_study" ? 2 : 1,
+        syllabus: "0264",
+        unit: activePaper1Scenario.unit,
+        studentAnswer,
+        wordCount: studentAnswer.trim().split(/\s+/).length,
+        timeSpentSeconds: timerSeconds,
+        result: updatedResult,
+        timestamp: new Date().toISOString(),
+      };
+      onSaveSubmission(record);
+    }
+  };
+
+  const handleResetOverride = () => {
+    if (!evaluationResult || !evaluationResult.manualOverride) return;
+    const original = evaluationResult.manualOverride.originalScore;
+    const updatedResult: EvaluationResult = {
+      ...evaluationResult,
+      totalScore: original,
+      percentage: Math.round((original / evaluationResult.maxMarks) * 100),
+      manualOverride: undefined,
+    };
+    setEvaluationResult(updatedResult);
+
+    if (latestSubmissionId) {
+      const record: StudentSubmissionRecord = {
+        id: latestSubmissionId,
+        questionId: currentActiveId,
+        questionTitle:
+          practiceMode === "paper1_database"
+            ? `Set ${currentIndexInUnit + 1} (${activePart.toUpperCase()})`
+            : "Cambridge Practice",
+        marks: updatedResult.maxMarks,
+        paper: practiceMode === "paper2_case_study" ? 2 : 1,
+        syllabus: "0264",
+        unit: activePaper1Scenario.unit,
+        studentAnswer,
+        wordCount: studentAnswer.trim().split(/\s+/).length,
+        timeSpentSeconds: timerSeconds,
+        result: updatedResult,
+        timestamp: new Date().toISOString(),
+      };
+      onSaveSubmission(record);
+    }
+  };
 
   // Automatically restore saved draft whenever currentActiveId changes
   useEffect(() => {
@@ -465,6 +548,7 @@ export function PracticeStudio({
         result,
         timestamp: new Date().toISOString(),
       };
+      setLatestSubmissionId(record.id);
       onSaveSubmission(record);
 
       if (result.percentage >= 70) {
@@ -505,6 +589,15 @@ export function PracticeStudio({
 
         {/* Engine & Timer Controls */}
         <div className="flex flex-wrap items-center gap-2.5">
+          {/* Factors of Production Diagram Drawer Button */}
+          <button
+            onClick={() => setShowFactorsDiagramModal(true)}
+            className="px-3.5 py-1.5 rounded-lg border border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/20 text-amber-800 dark:text-amber-300 text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer shadow-xs active:scale-95"
+            title="Interactive Diagram & Visuals: Land -> Rent, Labour -> Wages, Capital -> Interest, Enterprise -> Profit"
+          >
+            <span>📊 Factors of Production & Rewards</span>
+          </button>
+
           {onOpenStudySpace && (
             <button
               onClick={onOpenStudySpace}
@@ -1169,18 +1262,42 @@ export function PracticeStudio({
           {/* Top Score Summary */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-[#E7E5E4] dark:border-neutral-800">
             <div>
-              <span className="text-xs font-mono font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
-                Cambridge Assessment Score Result
-              </span>
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-mono font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
+                  Cambridge Assessment Score Result
+                </span>
+                {evaluationResult.manualOverride?.isOverridden && (
+                  <span className="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-700 dark:text-amber-300 text-[10px] font-bold font-mono border border-amber-500/30">
+                    ⚖️ Manual Override Applied {evaluationResult.manualOverride.bodApplied ? "(+BOD)" : ""}
+                  </span>
+                )}
+              </div>
               <h3 className="font-academic-serif text-3xl font-bold text-[#0F2042] dark:text-white mt-1">
                 Score: {evaluationResult.totalScore} / {evaluationResult.maxMarks} Marks ({evaluationResult.percentage}%)
               </h3>
               <p className="text-xs text-[#57534E] dark:text-neutral-400 mt-1 font-mono">
                 {evaluationResult.examinerNotes}
               </p>
+              {evaluationResult.manualOverride?.isOverridden && (
+                <div className="mt-2 text-xs text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900 rounded-lg p-2.5 font-sans">
+                  <strong>Examiner Justification:</strong> {evaluationResult.manualOverride.reason}
+                  <span className="text-neutral-400 dark:text-neutral-500 ml-2">
+                    (AI original: {evaluationResult.manualOverride.originalScore}/{evaluationResult.maxMarks})
+                  </span>
+                </div>
+              )}
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setShowOverrideModal(true)}
+                className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold shadow-sm transition-transform active:scale-95 flex items-center gap-1.5 cursor-pointer"
+                title="Override AI marks, award BOD (Benefit of the Doubt), or adjust score"
+              >
+                <span>⚖️ Override / BOD Mark</span>
+              </button>
+
               <span className="px-3 py-1.5 rounded-xl bg-[#FAF9F6] dark:bg-black border border-[#E7E5E4] dark:border-neutral-700 text-xs font-mono font-bold text-[#0F2042] dark:text-white">
                 {evaluationResult.isAiEvaluated ? "Qwen 0.5B WebGPU + Rules" : "Website Rules + CIE Examiner"}
               </span>
@@ -1368,17 +1485,56 @@ export function PracticeStudio({
             </div>
           </div>
 
-          {/* Model Answer Snippet */}
-          <div className="p-4 bg-emerald-50/60 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-900 rounded-xl text-xs space-y-2">
-            <strong className="text-emerald-900 dark:text-emerald-300 block font-mono text-[11px] uppercase">
-              Official Cambridge Model Answer Outline:
-            </strong>
-            <p className="text-emerald-950 dark:text-emerald-100 italic leading-relaxed whitespace-pre-wrap">
-              "{evaluationResult.modelAnswerSnippet}"
-            </p>
+          {/* Student Response Live AO Highlighter Toggle & Viewer */}
+          <div className="space-y-3 pt-2 border-t border-neutral-200 dark:border-neutral-800">
+            <div className="flex items-center justify-between">
+              <button
+                type="button"
+                onClick={() => setShowLiveStudentAoHighlight(!showLiveStudentAoHighlight)}
+                className="px-3.5 py-1.5 rounded-lg border border-sky-500/40 bg-sky-500/10 hover:bg-sky-500/20 text-sky-700 dark:text-sky-300 text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer"
+              >
+                <span>{showLiveStudentAoHighlight ? "▼ Hide" : "▶ Inspect"} Student Answer AO Highlighting</span>
+                <span className="text-[10px] font-mono opacity-80">(AO1, AO2, AO3, AO4)</span>
+              </button>
+              <span className="text-[11px] text-neutral-400 font-mono">
+                Real-time Cambridge rubric color scanner
+              </span>
+            </div>
+
+            {showLiveStudentAoHighlight && (
+              <AOHighlightViewer
+                title="Your Submitted Response — Live AO Structure Analysis"
+                text={studentAnswer}
+                isStudentAnswer={true}
+              />
+            )}
           </div>
+
+          {/* Official Cambridge Model Answer Outline with AO Color Coding */}
+          <AOHighlightViewer
+            title="Official Cambridge Model Answer Outline"
+            text={evaluationResult.modelAnswerSnippet}
+            isStudentAnswer={false}
+          />
         </div>
       )}
+
+      {/* Manual Mark Override & BOD Credit Modal */}
+      {evaluationResult && (
+        <MarkOverrideModal
+          isOpen={showOverrideModal}
+          onClose={() => setShowOverrideModal(false)}
+          result={evaluationResult}
+          onApplyOverride={handleApplyOverride}
+          onResetOverride={handleResetOverride}
+        />
+      )}
+
+      {/* Factors of Production & Factor Rewards Diagram Modal */}
+      <FactorsOfProductionDiagram
+        isOpen={showFactorsDiagramModal}
+        onClose={() => setShowFactorsDiagramModal(false)}
+      />
     </div>
   );
 }

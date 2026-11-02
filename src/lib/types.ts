@@ -68,6 +68,21 @@ export interface RuleEnforcementResult {
   ruleNotes: string[];
 }
 
+export interface ManualOverrideData {
+  isOverridden: boolean;
+  originalScore: number;
+  newScore: number;
+  reason: string;
+  bodApplied: boolean;
+  overriddenAt: string;
+  customBreakdown?: {
+    ao1: number;
+    ao2: number;
+    ao3: number;
+    ao4: number;
+  };
+}
+
 export interface EvaluationResult {
   totalScore: number;
   maxMarks: number;
@@ -80,6 +95,7 @@ export interface EvaluationResult {
   isAiEvaluated: boolean;
   evaluatedAt: string;
   ruleEnforcement?: RuleEnforcementResult;
+  manualOverride?: ManualOverrideData;
 }
 
 export interface StudentSubmissionRecord {

@@ -11,6 +11,7 @@ import { FinanceExamStudio } from "./components/FinanceExamStudio";
 import { DailyQuickQuiz } from "./components/DailyQuickQuiz";
 import { SectionsView } from "./components/SectionsView";
 import { SyllabusRevisionChecklist } from "./components/SyllabusRevisionChecklist";
+import { BossBattleArena } from "./components/BossBattleArena";
 import StudySpace from "./components/StudySpace";
 import { GLOSSARY_TERMS } from "./lib/data/glossary";
 import {
@@ -42,18 +43,18 @@ export default function App() {
   });
 
   // Tab state within active subject
-  // Business tabs: "practice" | "quick-quiz" | "sections" | "checklist" | "glossary" | "archive" | "progress"
-  // Economics tabs: "econs-practice" | "econs-diagrams" | "econs-glossary" | "econs-branch"
-  const [businessTab, setBusinessTab] = useState<"practice" | "quick-quiz" | "sections" | "checklist" | "glossary" | "archive" | "progress">(() => {
+  // Business tabs: "practice" | "quick-quiz" | "sections" | "checklist" | "glossary" | "archive" | "progress" | "boss-battle"
+  // Economics tabs: "econs-practice" | "econs-diagrams" | "econs-glossary" | "econs-branch" | "boss-battle"
+  const [businessTab, setBusinessTab] = useState<"practice" | "quick-quiz" | "sections" | "checklist" | "glossary" | "archive" | "progress" | "boss-battle">(() => {
     if (typeof window !== "undefined") {
       const saved = localStorage.getItem("ecbiz_business_tab");
-      if (saved && ["practice", "quick-quiz", "sections", "checklist", "glossary", "archive", "progress"].includes(saved)) {
+      if (saved && ["practice", "quick-quiz", "sections", "checklist", "glossary", "archive", "progress", "boss-battle"].includes(saved)) {
         return saved as any;
       }
     }
     return "practice";
   });
-  const [econsTab, setEconsTab] = useState<"econs-practice" | "econs-diagrams" | "econs-glossary" | "econs-branch">("econs-practice");
+  const [econsTab, setEconsTab] = useState<"econs-practice" | "econs-diagrams" | "econs-glossary" | "econs-branch" | "boss-battle">("econs-practice");
 
   useEffect(() => {
     if (typeof window !== "undefined") {
@@ -187,7 +188,14 @@ export default function App() {
   };
 
   const handleSaveSubmission = (record: StudentSubmissionRecord) => {
-    const updated = [record, ...submissions];
+    const existingIndex = submissions.findIndex((s) => s.id === record.id);
+    let updated: StudentSubmissionRecord[];
+    if (existingIndex >= 0) {
+      updated = [...submissions];
+      updated[existingIndex] = record;
+    } else {
+      updated = [record, ...submissions];
+    }
     setSubmissions(updated);
     saveSubmissions(updated);
   };
@@ -402,6 +410,12 @@ export default function App() {
                 onSelectPractice={() => setBusinessTab("practice")}
               />
             )}
+
+            {businessTab === "boss-battle" && (
+              <BossBattleArena
+                onBackToStudio={() => setBusinessTab("practice")}
+              />
+            )}
           </main>
         )}
 
@@ -413,6 +427,12 @@ export default function App() {
               econsTab === "econs-glossary") && <EconomicsStudio />}
 
             {econsTab === "econs-branch" && <EconomicsCoOp />}
+
+            {econsTab === "boss-battle" && (
+              <BossBattleArena
+                onBackToStudio={() => setEconsTab("econs-practice")}
+              />
+            )}
           </main>
         )}
       </div>

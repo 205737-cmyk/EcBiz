@@ -479,7 +479,18 @@ export const DEFAULT_CUSTOMIZATION: CharacterCustomizationState = {
   topId: "top-1",
   bottomId: "bot-1",
   shoeId: "shoe-1",
-  unlockedItems: ["skin-1", "skin-2", "hair-1", "top-1", "bot-1", "shoe-1"],
+  unlockedItems: [
+    "skin-1",
+    "skin-2",
+    "skin-3",
+    "skin-4",
+    "skin-5",
+    "skin-6",
+    "hair-1",
+    "top-1",
+    "bot-1",
+    "shoe-1",
+  ],
 };
 
 export function loadCustomizerState(): CharacterCustomizationState {
@@ -489,12 +500,15 @@ export function loadCustomizerState(): CharacterCustomizationState {
     if (raw) {
       const parsed = JSON.parse(raw);
       if (parsed && typeof parsed === "object") {
+        // Automatically ensure all free skin tones are included in unlockedItems
+        const freeSkins = ["skin-1", "skin-2", "skin-3", "skin-4", "skin-5", "skin-6"];
+        const combinedUnlocked = Array.isArray(parsed.unlockedItems)
+          ? Array.from(new Set([...DEFAULT_CUSTOMIZATION.unlockedItems, ...freeSkins, ...parsed.unlockedItems]))
+          : DEFAULT_CUSTOMIZATION.unlockedItems;
         return {
           ...DEFAULT_CUSTOMIZATION,
           ...parsed,
-          unlockedItems: Array.isArray(parsed.unlockedItems)
-            ? Array.from(new Set([...DEFAULT_CUSTOMIZATION.unlockedItems, ...parsed.unlockedItems]))
-            : DEFAULT_CUSTOMIZATION.unlockedItems,
+          unlockedItems: combinedUnlocked,
         };
       }
     }
@@ -508,5 +522,70 @@ export function saveCustomizerState(state: CharacterCustomizationState): void {
     localStorage.setItem("ecbiz_avatar_customization", JSON.stringify(state));
   } catch {}
 }
+
+// ========================================================
+// ACHIEVEMENTS PERSISTENCE SYSTEM
+// ========================================================
+const CLAIMED_ACHIEVEMENTS_KEY = "ecbiz_claimed_achievements";
+
+export function loadClaimedAchievements(): string[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = localStorage.getItem(CLAIMED_ACHIEVEMENTS_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) return parsed;
+    }
+  } catch {}
+  return [];
+}
+
+export function saveClaimedAchievements(claimed: string[]): void {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.setItem(CLAIMED_ACHIEVEMENTS_KEY, JSON.stringify(claimed));
+    window.dispatchEvent(new CustomEvent("ecbiz_achievements_updated", { detail: { claimed } }));
+  } catch {}
+}
+
+export function claimAchievement(achievementId: string, rewardPoints: number): boolean {
+  if (typeof window === "undefined" || !achievementId || rewardPoints <= 0) return false;
+  try {
+    const claimed = loadClaimedAchievements();
+    if (claimed.includes(achievementId)) return false;
+    const nextClaimed = [...claimed, achievementId];
+    saveClaimedAchievements(nextClaimed);
+    awardBonusStudyCoins(rewardPoints);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// Study Space Completed Sessions Tracker
+const COMPLETED_SESSIONS_KEY = "ecbiz_completed_focus_sessions";
+
+export function getCompletedFocusSessionsCount(): number {
+  if (typeof window === "undefined") return 0;
+  try {
+    const raw = localStorage.getItem(COMPLETED_SESSIONS_KEY);
+    return raw ? parseInt(raw, 10) || 0 : 0;
+  } catch {
+    return 0;
+  }
+}
+
+export function incrementCompletedFocusSessions(): number {
+  if (typeof window === "undefined") return 0;
+  try {
+    const next = getCompletedFocusSessionsCount() + 1;
+    localStorage.setItem(COMPLETED_SESSIONS_KEY, String(next));
+    window.dispatchEvent(new CustomEvent("ecbiz_focus_session_done", { detail: { count: next } }));
+    return next;
+  } catch {
+    return 0;
+  }
+}
+
 
 

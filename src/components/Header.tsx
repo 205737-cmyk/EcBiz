@@ -19,6 +19,7 @@ import {
   CheckSquare,
   Swords,
   Palette,
+  Trophy,
 } from "lucide-react";
 import { getStudyCoins } from "../lib/cookies";
 
@@ -32,6 +33,7 @@ interface HeaderProps {
   submissionCount: number;
   onOpenStudySpace?: () => void;
   onOpenAvatarCustomizer?: () => void;
+  onOpenAchievements?: () => void;
 }
 
 export function Header({
@@ -44,6 +46,7 @@ export function Header({
   submissionCount,
   onOpenStudySpace,
   onOpenAvatarCustomizer,
+  onOpenAchievements,
 }: HeaderProps) {
   const isBusiness = currentSubject === "business";
 
@@ -493,6 +496,18 @@ export function Header({
             </button>
           )}
 
+          {/* Achievements & Milestones Button */}
+          {onOpenAchievements && (
+            <button
+              onClick={onOpenAchievements}
+              className="flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-lg border border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-300 text-xs font-bold transition cursor-pointer shadow-xs active:scale-95"
+              title="Achievements & Milestones: Earn bonus Study Coins!"
+            >
+              <Trophy className="w-3.5 h-3.5 text-amber-500" />
+              <span className="hidden sm:inline font-sans text-[11px] font-semibold">Achievements</span>
+            </button>
+          )}
+
           {/* Quick Study Space Button for mobile/compact headers */}
           {onOpenStudySpace && (
             <button
@@ -643,6 +658,18 @@ export function Header({
                 <Swords className="w-3.5 h-3.5" />
                 <span>🎮 2D Boss Battle Fighting Game</span>
               </button>
+              {onOpenAchievements && (
+                <button
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    onOpenAchievements();
+                  }}
+                  className="w-full text-left px-3 py-2 rounded-lg flex items-center gap-2 text-amber-600 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/20 font-semibold"
+                >
+                  <Trophy className="w-3.5 h-3.5" />
+                  <span>🏆 Achievements & Milestones (+Coins)</span>
+                </button>
+              )}
 
               <div className="text-[10px] font-mono uppercase font-bold text-slate-400 px-2 pt-2">
                 Resources & Archive

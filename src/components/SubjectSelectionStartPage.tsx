@@ -15,6 +15,8 @@ interface SubjectSelectionStartPageProps {
   onSelectEconsSection?: (sectionCode: string, topicCode?: string) => void;
   onOpenFinanceExam?: () => void;
   onOpenStudySpace?: () => void;
+  onOpenAvatarCustomizer?: () => void;
+  onOpenAchievements?: () => void;
   theme: "light" | "dark";
   onToggleTheme: () => void;
 }
@@ -30,6 +32,8 @@ export function SubjectSelectionStartPage({
   theme,
   onToggleTheme,
   onOpenStudySpace,
+  onOpenAvatarCustomizer,
+  onOpenAchievements,
 }: SubjectSelectionStartPageProps) {
   return (
     <div className="min-h-screen bg-[#FAF9F6] dark:bg-black text-[#1C1917] dark:text-neutral-100 transition-colors flex flex-col justify-between">
@@ -45,6 +49,28 @@ export function SubjectSelectionStartPage({
         </div>
 
         <div className="flex items-center gap-2">
+          {onOpenAchievements && (
+            <button
+              onClick={onOpenAchievements}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-300 text-xs font-semibold shadow-xs transition-all active:scale-95 cursor-pointer"
+              title="View Achievements & Claim Bonus Coins"
+            >
+              <span>🏆</span>
+              <span className="hidden sm:inline">Achievements</span>
+            </button>
+          )}
+
+          {onOpenAvatarCustomizer && (
+            <button
+              onClick={onOpenAvatarCustomizer}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-indigo-500/30 bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 text-xs font-semibold shadow-xs transition-all active:scale-95 cursor-pointer"
+              title="Customise Scholar Avatar"
+            >
+              <span>🎨</span>
+              <span className="hidden sm:inline">Avatar</span>
+            </button>
+          )}
+
           {onOpenStudySpace && (
             <button
               onClick={onOpenStudySpace}

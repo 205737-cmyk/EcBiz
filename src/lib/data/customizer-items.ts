@@ -21,10 +21,10 @@ export interface SkinToneItem {
 export const SKIN_TONES: SkinToneItem[] = [
   { id: "skin-1", name: "Fair Ivory", color: "#F7D0B3", cost: 0, description: "Classic academic light tone" },
   { id: "skin-2", name: "Warm Peach", color: "#E8B18A", cost: 0, description: "Warm natural peach tone" },
-  { id: "skin-3", name: "Sunlit Olive", color: "#D19C74", cost: 20, description: "Sun-kissed olive complexion" },
-  { id: "skin-4", name: "Golden Bronze", color: "#A76E43", cost: 35, description: "Rich golden bronze complexion" },
-  { id: "skin-5", name: "Deep Amber", color: "#7B4B27", cost: 50, description: "Deep radiant amber tone" },
-  { id: "skin-6", name: "Espresso", color: "#4B2810", cost: 65, description: "Deep polished espresso tone" },
+  { id: "skin-3", name: "Sunlit Olive", color: "#D19C74", cost: 0, description: "Sun-kissed olive complexion (Free)" },
+  { id: "skin-4", name: "Golden Bronze", color: "#A76E43", cost: 0, description: "Rich golden bronze complexion (Free)" },
+  { id: "skin-5", name: "Deep Amber", color: "#7B4B27", cost: 0, description: "Deep radiant amber tone (Free)" },
+  { id: "skin-6", name: "Espresso", color: "#4B2810", cost: 0, description: "Deep polished espresso tone (Free)" },
   { id: "skin-7", name: "Cyberpunk Azure", color: "#38BDF8", cost: 150, description: "Synthetic blue holographic android tone" },
 ];
 

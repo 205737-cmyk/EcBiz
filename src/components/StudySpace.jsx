@@ -32,8 +32,17 @@ import {
   ArrowRight,
   Ghost,
   Eye,
-  EyeOff
+  EyeOff,
+  Trophy,
+  Clock,
 } from 'lucide-react';
+import {
+  getStudyCoins,
+  awardBonusStudyCoins,
+  deductStudyCoins,
+  incrementCompletedFocusSessions,
+} from '../lib/cookies';
+
 
 // Visual themes definition with Roblox study game aesthetic
 const THEMES = {
@@ -131,6 +140,7 @@ export default function StudySpace({
   onToggleExpand,
   isVisible: externalIsVisible = true,
   onClose,
+  onOpenAchievements,
 }) {
   // Controlled or uncontrolled expanded mode
   const [internalExpanded, setInternalExpanded] = useState(true);
@@ -186,7 +196,8 @@ export default function StudySpace({
   // Session & anonymous access code state
   const [accessCode, setAccessCode] = useState('');
   const [codeInput, setCodeInput] = useState('');
-  const [coins, setCoins] = useState(0);
+  // Synchronized study coins balance - starts with standard getStudyCoins() so it never shows 0 when user has coins
+  const [coins, setCoins] = useState(() => getStudyCoins());
   const [streak, setStreak] = useState(0);
   const [unlockedThemes, setUnlockedThemes] = useState(['default']);
   const [activeThemeId, setActiveThemeId] = useState('default');
@@ -199,11 +210,30 @@ export default function StudySpace({
   const [toastMessage, setToastMessage] = useState(null);
   const [copiedCode, setCopiedCode] = useState(false);
 
-  // Pomodoro Focus Timer state
-  const FOCUS_TIME = 25 * 60; // 25 minutes (1500s)
-  const BREAK_TIME = 5 * 60;  // 5 minutes (300s)
+  // Focus Timer state - supports arbitrary custom times (12m, 13m, 15m, etc.)
+  const [focusMinutes, setFocusMinutes] = useState(() => {
+    if (typeof window !== 'undefined') {
+      const saved = localStorage.getItem('ecbiz_study_focus_mins');
+      if (saved) {
+        const parsed = parseInt(saved, 10);
+        if (Number.isFinite(parsed) && parsed > 0 && parsed <= 180) return parsed;
+      }
+    }
+    return 25;
+  });
+  const [customInputMins, setCustomInputMins] = useState('25');
+  const [breakMinutes, setBreakMinutes] = useState(5);
   const [timerMode, setTimerMode] = useState('focus'); // 'focus' | 'break'
-  const [timeLeft, setTimeLeft] = useState(FOCUS_TIME);
+  const [timeLeft, setTimeLeft] = useState(() => {
+    if (typeof window !== 'undefined') {
+      const saved = localStorage.getItem('ecbiz_study_focus_mins');
+      if (saved) {
+        const parsed = parseInt(saved, 10);
+        if (Number.isFinite(parsed) && parsed > 0 && parsed <= 180) return parsed * 60;
+      }
+    }
+    return 25 * 60;
+  });
   const [isRunning, setIsRunning] = useState(false);
 
   // Sound mixer state (playing tracks + volumes)
@@ -263,7 +293,11 @@ export default function StudySpace({
       const data = await res.json();
 
       if (data) {
-        setCoins(data.coins ?? 0);
+        // Never wipe local coins with 0; take the maximum of local and remote
+        const localCoins = getStudyCoins();
+        const remoteCoins = typeof data.coins === 'number' ? data.coins : 0;
+        const bestCoins = Math.max(localCoins, remoteCoins);
+        setCoins(bestCoins);
         setStreak(data.streak ?? 0);
         const themes = Array.isArray(data.unlocked_themes) && data.unlocked_themes.length > 0 
           ? data.unlocked_themes 
@@ -273,7 +307,7 @@ export default function StudySpace({
         // Save local backup safely
         try {
           localStorage.setItem('ecbiz_study_code', code);
-          localStorage.setItem('ecbiz_study_coins', String(data.coins ?? 0));
+          localStorage.setItem('ecbiz_study_coins', String(bestCoins));
           localStorage.setItem('ecbiz_study_streak', String(data.streak ?? 0));
           localStorage.setItem('ecbiz_study_themes', JSON.stringify(themes));
         } catch {}
@@ -287,6 +321,19 @@ export default function StudySpace({
       setIsSyncing(false);
     }
   }, [showToast]);
+
+  // Synchronize coins across components whenever ecbiz_coins_updated event is dispatched
+  useEffect(() => {
+    const handleCoinsEvent = (e) => {
+      if (e?.detail?.coins !== undefined) {
+        setCoins(e.detail.coins);
+      } else {
+        setCoins(getStudyCoins());
+      }
+    };
+    window.addEventListener('ecbiz_coins_updated', handleCoinsEvent);
+    return () => window.removeEventListener('ecbiz_coins_updated', handleCoinsEvent);
+  }, []);
 
   // Initial load: check localStorage for existing code or generate a fresh one
   useEffect(() => {
@@ -304,14 +351,15 @@ export default function StudySpace({
     setAccessCode(savedCode);
     setCodeInput(savedCode);
 
-    let savedCoins = 0;
+    // Load active coins consistently using getStudyCoins()
+    const activeCoins = getStudyCoins();
+    setCoins(activeCoins);
+
     let savedStreak = 0;
     let savedThemes = ['default'];
     let savedActiveTheme = 'default';
 
     try {
-      const rawCoins = localStorage.getItem('ecbiz_study_coins');
-      if (rawCoins) savedCoins = parseInt(rawCoins, 10);
       const rawStreak = localStorage.getItem('ecbiz_study_streak');
       if (rawStreak) savedStreak = parseInt(rawStreak, 10);
       const rawThemes = localStorage.getItem('ecbiz_study_themes');
@@ -322,7 +370,6 @@ export default function StudySpace({
       savedActiveTheme = localStorage.getItem('ecbiz_study_active_theme') || 'default';
     } catch {}
 
-    setCoins(Number.isFinite(savedCoins) ? savedCoins : 0);
     setStreak(Number.isFinite(savedStreak) ? savedStreak : 0);
     setUnlockedThemes(savedThemes);
     if (THEMES[savedActiveTheme]) {
@@ -452,17 +499,18 @@ export default function StudySpace({
     const fresh = generateRandomToken();
     setCodeInput(fresh);
     setAccessCode(fresh);
-    setCoins(0);
+    const existingCoins = getStudyCoins();
+    setCoins(existingCoins);
     setStreak(0);
     setUnlockedThemes(['default']);
     setActiveThemeId('default');
     localStorage.setItem('ecbiz_study_code', fresh);
-    localStorage.setItem('ecbiz_study_coins', '0');
+    localStorage.setItem('ecbiz_study_coins', String(existingCoins));
     localStorage.setItem('ecbiz_study_streak', '0');
     localStorage.setItem('ecbiz_study_themes', JSON.stringify(['default']));
     localStorage.setItem('ecbiz_study_active_theme', 'default');
 
-    syncToSupabase(fresh, 0, 0, ['default']);
+    syncToSupabase(fresh, existingCoins, 0, ['default']);
     showToast(`Generated new anonymous token: ${fresh}`);
     setIsProfileOpen(false);
   };
@@ -613,14 +661,12 @@ export default function StudySpace({
         if (timerMode === 'focus') {
           elapsedSecondCounter.current += 1;
 
-          // Every 60 active seconds: award 1 coin and persist to Supabase
+          // Every 60 active seconds: award 1 coin via awardBonusStudyCoins and sync
           if (elapsedSecondCounter.current % 60 === 0) {
-            setCoins((prevCoins) => {
-              const updatedCoins = prevCoins + 1;
-              localStorage.setItem('ecbiz_study_coins', String(updatedCoins));
-              syncToSupabase(accessCode, updatedCoins, streak, unlockedThemes);
-              return updatedCoins;
-            });
+            awardBonusStudyCoins(1);
+            const activeCoins = getStudyCoins();
+            setCoins(activeCoins);
+            syncToSupabase(accessCode, activeCoins, streak, unlockedThemes);
             showToast('+1 Study Coin earned for focused study! ✨');
           }
         }
@@ -629,31 +675,31 @@ export default function StudySpace({
       setIsRunning(false);
       if (timerMode === 'focus') {
         const bonusCoins = 25;
-        const newCoins = coins + bonusCoins;
+        awardBonusStudyCoins(bonusCoins);
+        incrementCompletedFocusSessions();
+        const activeCoins = getStudyCoins();
         const newStreak = streak + 1;
 
-        setCoins(newCoins);
+        setCoins(activeCoins);
         setStreak(newStreak);
 
-        localStorage.setItem('ecbiz_study_coins', String(newCoins));
         localStorage.setItem('ecbiz_study_streak', String(newStreak));
-
-        syncToSupabase(accessCode, newCoins, newStreak, unlockedThemes);
+        syncToSupabase(accessCode, activeCoins, newStreak, unlockedThemes);
 
         showToast(`🎉 Focus Session Complete! +25 Coins & Streak increased to ${newStreak}!`);
         setTimerMode('break');
-        setTimeLeft(BREAK_TIME);
+        setTimeLeft(breakMinutes * 60);
       } else {
         showToast('Break finished! Ready to dive back into study?');
         setTimerMode('focus');
-        setTimeLeft(FOCUS_TIME);
+        setTimeLeft(focusMinutes * 60);
       }
     }
 
     return () => {
       if (timer) clearInterval(timer);
     };
-  }, [isRunning, timeLeft, timerMode, coins, streak, accessCode, unlockedThemes, syncToSupabase, showToast]);
+  }, [isRunning, timeLeft, timerMode, coins, streak, accessCode, unlockedThemes, syncToSupabase, showToast, focusMinutes, breakMinutes]);
 
   // Timer controls
   const handleStartPause = () => {
@@ -663,14 +709,39 @@ export default function StudySpace({
   const handleResetTimer = () => {
     setIsRunning(false);
     elapsedSecondCounter.current = 0;
-    setTimeLeft(timerMode === 'focus' ? FOCUS_TIME : BREAK_TIME);
+    setTimeLeft(timerMode === 'focus' ? focusMinutes * 60 : breakMinutes * 60);
   };
 
   const switchTimerMode = (mode) => {
     setIsRunning(false);
     setTimerMode(mode);
     elapsedSecondCounter.current = 0;
-    setTimeLeft(mode === 'focus' ? FOCUS_TIME : BREAK_TIME);
+    setTimeLeft(mode === 'focus' ? focusMinutes * 60 : breakMinutes * 60);
+  };
+
+  // Custom focus duration setter (supports 12, 13, 15, or any integer minutes)
+  const handleSetFocusMinutes = (mins) => {
+    const parsed = parseInt(mins, 10);
+    if (!Number.isFinite(parsed) || parsed < 1 || parsed > 180) {
+      showToast('Please enter a valid duration between 1 and 180 minutes.');
+      return;
+    }
+    setFocusMinutes(parsed);
+    setCustomInputMins(String(parsed));
+    localStorage.setItem('ecbiz_study_focus_mins', String(parsed));
+    localStorage.setItem('ecbiz_used_custom_timer', 'true');
+    setIsRunning(false);
+    elapsedSecondCounter.current = 0;
+    if (timerMode === 'focus') {
+      setTimeLeft(parsed * 60);
+    }
+    showToast(`⏱️ Focus session set to ${parsed} minutes!`);
+  };
+
+  const handleAddMinutes = (mins) => {
+    const additionalSecs = mins * 60;
+    setTimeLeft((prev) => prev + additionalSecs);
+    showToast(`Added +${mins}m to timer`);
   };
 
   // Format MM:SS display
@@ -692,19 +763,24 @@ export default function StudySpace({
       return;
     }
 
-    if (coins < theme.price) {
-      showToast(`Need ${theme.price - coins} more Study Coins to unlock this theme!`);
+    const currentBalance = getStudyCoins();
+    if (currentBalance < theme.price) {
+      showToast(`Need ${theme.price - currentBalance} more Study Coins to unlock this theme!`);
       return;
     }
 
-    const updatedCoins = coins - theme.price;
+    const deducted = deductStudyCoins(theme.price);
+    if (!deducted) {
+      showToast(`Could not deduct coins. Please try again.`);
+      return;
+    }
+    const updatedCoins = getStudyCoins();
     const updatedThemes = [...unlockedThemes, themeId];
 
     setCoins(updatedCoins);
     setUnlockedThemes(updatedThemes);
     setActiveThemeId(themeId);
 
-    localStorage.setItem('ecbiz_study_coins', String(updatedCoins));
     localStorage.setItem('ecbiz_study_themes', JSON.stringify(updatedThemes));
     localStorage.setItem('ecbiz_study_active_theme', themeId);
 
@@ -1133,17 +1209,29 @@ export default function StudySpace({
                 {/* Theme Shop Button */}
                 <button
                   onClick={() => setIsStoreOpen(true)}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-2xl bg-white/10 hover:bg-white/15 border border-white/15 text-xs sm:text-sm font-medium transition active:scale-95"
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-2xl bg-white/10 hover:bg-white/15 border border-white/15 text-xs sm:text-sm font-medium transition active:scale-95 cursor-pointer"
                   title="Cosmetics Shop"
                 >
                   <ShoppingBag className="w-4 h-4 text-purple-300" />
                   <span className="hidden sm:inline">Shop</span>
                 </button>
 
+                {/* Achievements Modal Trigger */}
+                {onOpenAchievements && (
+                  <button
+                    onClick={onOpenAchievements}
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-2xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-300 text-xs sm:text-sm font-semibold transition active:scale-95 cursor-pointer shadow-xs"
+                    title="View Achievements & Claim Bonus Study Coins"
+                  >
+                    <Trophy className="w-4 h-4 text-amber-400" />
+                    <span className="hidden sm:inline">Achievements</span>
+                  </button>
+                )}
+
                 {/* Sound Mixer Toggle */}
                 <button
                   onClick={() => setIsSoundMixerOpen(!isSoundMixerOpen)}
-                  className={`p-2 rounded-2xl border transition active:scale-95 ${
+                  className={`p-2 rounded-2xl border transition active:scale-95 cursor-pointer ${
                     Object.values(activeSounds).some(Boolean)
                       ? 'bg-indigo-600/30 border-indigo-400 text-indigo-300'
                       : 'bg-white/10 hover:bg-white/15 border-white/15 text-white/80'
@@ -1156,7 +1244,7 @@ export default function StudySpace({
                 {/* Anonymous Profile Access Button */}
                 <button
                   onClick={() => setIsProfileOpen(true)}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-2xl bg-white/10 hover:bg-white/15 border border-white/15 text-xs sm:text-sm font-medium transition active:scale-95"
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-2xl bg-white/10 hover:bg-white/15 border border-white/15 text-xs sm:text-sm font-medium transition active:scale-95 cursor-pointer"
                   title="Anonymous Token Profile"
                 >
                   <KeyRound className="w-4 h-4 text-cyan-300" />
@@ -1189,24 +1277,83 @@ export default function StudySpace({
             {/* Central Aesthetic Study Pod */}
             <div className="w-full max-w-xl mx-auto flex flex-col items-center">
               {/* Mode Switcher Tabs */}
-              <div className="flex items-center p-1.5 rounded-3xl bg-black/30 border border-white/10 backdrop-blur-xl mb-6 shadow-inner">
+              <div className="flex items-center p-1.5 rounded-3xl bg-black/30 border border-white/10 backdrop-blur-xl mb-4 shadow-inner">
                 <button
                   onClick={() => switchTimerMode('focus')}
-                  className={`px-6 py-2 rounded-2xl text-xs sm:text-sm font-semibold transition-all ${
+                  className={`px-5 py-2 rounded-2xl text-xs sm:text-sm font-semibold transition-all cursor-pointer ${
                     timerMode === 'focus' ? `${currentTheme.button} shadow-md` : 'text-white/60 hover:text-white'
                   }`}
                 >
-                  Focus Session (25m)
+                  Focus Session ({focusMinutes}m)
                 </button>
                 <button
                   onClick={() => switchTimerMode('break')}
-                  className={`px-6 py-2 rounded-2xl text-xs sm:text-sm font-semibold transition-all ${
+                  className={`px-5 py-2 rounded-2xl text-xs sm:text-sm font-semibold transition-all cursor-pointer ${
                     timerMode === 'break' ? `${currentTheme.button} shadow-md` : 'text-white/60 hover:text-white'
                   }`}
                 >
-                  Short Break (5m)
+                  Short Break ({breakMinutes}m)
                 </button>
               </div>
+
+              {/* Custom Study Times & Presets (supports 12m, 13m, 15m, 25m etc.) */}
+              {timerMode === 'focus' && (
+                <div className="w-full mb-6 p-3 rounded-2xl bg-black/25 border border-white/10 backdrop-blur-md flex flex-col gap-2.5">
+                  <div className="flex items-center justify-between text-xs text-white/70">
+                    <span className="flex items-center gap-1.5 font-bold text-white/90">
+                      <Clock className="w-3.5 h-3.5 text-indigo-400" />
+                      <span>Choose Focus Duration:</span>
+                    </span>
+                    <span className="text-[11px] font-mono text-white/50">Custom Minutes</span>
+                  </div>
+
+                  {/* Interval Presets Chips including requested 12m, 13m, 15m */}
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {[5, 10, 12, 13, 15, 20, 25, 45].map((mins) => {
+                      const isSelected = focusMinutes === mins;
+                      return (
+                        <button
+                          key={mins}
+                          onClick={() => handleSetFocusMinutes(mins)}
+                          className={`px-2.5 py-1 rounded-xl text-xs font-mono font-bold transition active:scale-95 cursor-pointer border ${
+                            isSelected
+                              ? 'bg-indigo-600 border-indigo-400 text-white shadow-sm'
+                              : 'bg-white/5 hover:bg-white/10 border-white/10 text-white/70 hover:text-white'
+                          }`}
+                        >
+                          {mins}m
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* Custom Number Input */}
+                  <div className="pt-2 border-t border-white/10 flex items-center justify-between gap-2">
+                    <span className="text-[11px] text-white/60">Any Custom Time:</span>
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        type="number"
+                        min="1"
+                        max="180"
+                        value={customInputMins}
+                        onChange={(e) => setCustomInputMins(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') handleSetFocusMinutes(customInputMins);
+                        }}
+                        placeholder="e.g. 12"
+                        className="w-16 px-2 py-1 text-xs font-mono font-bold text-center bg-black/40 border border-white/20 rounded-xl text-white focus:outline-none focus:border-indigo-400"
+                      />
+                      <span className="text-xs text-white/60">mins</span>
+                      <button
+                        onClick={() => handleSetFocusMinutes(customInputMins)}
+                        className="px-3 py-1 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-semibold border border-white/15 transition active:scale-95 cursor-pointer"
+                      >
+                        Set
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
 
               {/* Pomodoro Timer Glass Card */}
               <div
@@ -1237,9 +1384,9 @@ export default function StudySpace({
                   <span className="text-xs uppercase tracking-widest font-bold text-white/60">
                     {isRunning
                       ? timerMode === 'focus'
-                        ? 'Studying • Earning Coins'
+                        ? `Studying (${focusMinutes}m session) • Earning Coins`
                         : 'Recharging...'
-                      : 'Ready to Focus'}
+                      : `Ready to Focus (${focusMinutes}m session)`}
                   </span>
                 </div>
 
@@ -1248,11 +1395,29 @@ export default function StudySpace({
                   {formatTime(timeLeft)}
                 </div>
 
+                {/* Quick Extenders +1m / +5m */}
+                <div className="flex items-center gap-2 my-2">
+                  <button
+                    onClick={() => handleAddMinutes(1)}
+                    className="px-2.5 py-1 rounded-xl bg-white/5 hover:bg-white/15 text-white/70 hover:text-white border border-white/10 text-xs font-mono font-semibold transition active:scale-95 cursor-pointer"
+                    title="Add 1 minute"
+                  >
+                    +1m
+                  </button>
+                  <button
+                    onClick={() => handleAddMinutes(5)}
+                    className="px-2.5 py-1 rounded-xl bg-white/5 hover:bg-white/15 text-white/70 hover:text-white border border-white/10 text-xs font-mono font-semibold transition active:scale-95 cursor-pointer"
+                    title="Add 5 minutes"
+                  >
+                    +5m
+                  </button>
+                </div>
+
                 {/* Timer Control Buttons */}
-                <div className="flex items-center gap-4 mt-6 z-10">
+                <div className="flex items-center gap-4 mt-4 z-10">
                   <button
                     onClick={handleStartPause}
-                    className={`flex items-center gap-2.5 px-8 py-3.5 rounded-2xl font-bold text-sm sm:text-base transition transform active:scale-95 shadow-xl ${currentTheme.button}`}
+                    className={`flex items-center gap-2.5 px-8 py-3.5 rounded-2xl font-bold text-sm sm:text-base transition transform active:scale-95 shadow-xl cursor-pointer ${currentTheme.button}`}
                   >
                     {isRunning ? (
                       <>
@@ -1269,7 +1434,7 @@ export default function StudySpace({
 
                   <button
                     onClick={handleResetTimer}
-                    className="p-3.5 rounded-2xl bg-white/10 hover:bg-white/15 text-white/80 hover:text-white border border-white/10 transition active:scale-95"
+                    className="p-3.5 rounded-2xl bg-white/10 hover:bg-white/15 text-white/80 hover:text-white border border-white/10 transition active:scale-95 cursor-pointer"
                     title="Reset Clock"
                   >
                     <RotateCcw className="w-5 h-5" />

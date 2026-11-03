@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import {
   awardBonusStudyCoins,
+  deductStudyCoins,
   loadSubmissions,
   getStudyCoins,
   loadCustomizerState,
@@ -29,7 +30,66 @@ import {
   Palette,
   Flame,
   AlertTriangle,
+  Rocket,
+  Zap,
+  TrendingUp,
+  Layers,
+  ChevronRight,
+  Gauge,
 } from "lucide-react";
+
+export type DifficultyTier = "foundation" | "higher" | "nightmare";
+
+export interface DifficultyConfig {
+  id: DifficultyTier;
+  label: string;
+  badge: string;
+  description: string;
+  hpMult: number;
+  speedMult: number;
+  attackCadenceMult: number;
+  rewardMult: number;
+  color: string;
+}
+
+export const DIFFICULTY_TIERS: Record<DifficultyTier, DifficultyConfig> = {
+  foundation: {
+    id: "foundation",
+    label: "Foundation",
+    badge: "Core 0264",
+    description: "Standard attack rhythm and base velocity.",
+    hpMult: 1.0,
+    speedMult: 1.0,
+    attackCadenceMult: 1.0,
+    rewardMult: 1.0,
+    color: "#10b981",
+  },
+  higher: {
+    id: "higher",
+    label: "Higher Tier",
+    badge: "Grade 7-8 Target",
+    description: "+35% Boss HP, +25% Projectile Velocity & Multi-Height Barrages.",
+    hpMult: 1.35,
+    speedMult: 1.25,
+    attackCadenceMult: 1.22,
+    rewardMult: 1.6,
+    color: "#f59e0b",
+  },
+  nightmare: {
+    id: "nightmare",
+    label: "A* Nightmare",
+    badge: "Grade 9 Ruthless",
+    description: "+80% Boss HP, Extreme Velocity & Undulating Wave Trajectories.",
+    hpMult: 1.8,
+    speedMult: 1.55,
+    attackCadenceMult: 1.45,
+    rewardMult: 2.8,
+    color: "#ef4444",
+  },
+};
+
+export const JETPACK_COST = 200;
+export const JETPACK_FLIGHT_SECONDS = 3.0;
 
 interface ArmourItem {
   id: string;
@@ -77,11 +137,11 @@ interface BossConfig {
   bgGradient: string;
 }
 
-const BOSSES: BossConfig[] = [
+const BASE_BOSSES: BossConfig[] = [
   {
     id: "cash_flow_crisis",
     name: "Cash-Flow Kraken",
-    title: "Level 1 · Terror of Insolvency & Liquidity",
+    title: "Terror of Insolvency & Liquidity",
     icon: "🐙",
     color: "#0284c7",
     maxHp: 220,
@@ -93,10 +153,10 @@ const BOSSES: BossConfig[] = [
   {
     id: "hostile_takeover",
     name: "Takeover Titan",
-    title: "Level 2 · Predatory Buyouts & Shareholder Clashes",
+    title: "Predatory Buyouts & Shareholder Clashes",
     icon: "🦈",
     color: "#e11d48",
-    maxHp: 340,
+    maxHp: 320,
     attackIntervalMs: 10500,
     projectileSpeed: 6.2,
     projectileIcon: "📉",
@@ -105,28 +165,105 @@ const BOSSES: BossConfig[] = [
   {
     id: "diseconomy_dragon",
     name: "Diseconomy Dragon",
-    title: "Level 3 · Bureaucracy & Communication Breakdown",
+    title: "Bureaucracy & Scale Inefficiencies",
     icon: "🐉",
     color: "#ea580c",
-    maxHp: 480,
+    maxHp: 440,
     attackIntervalMs: 9500,
-    projectileSpeed: 7.0,
+    projectileSpeed: 6.8,
     projectileIcon: "🔥",
     bgGradient: "from-amber-950/60 via-neutral-900 to-black",
   },
   {
+    id: "hyperinflation_hydra",
+    name: "Hyperinflation Hydra",
+    title: "Macroeconomic Shocks & Spiral Costs",
+    icon: "🐍",
+    color: "#10b981",
+    maxHp: 560,
+    attackIntervalMs: 8800,
+    projectileSpeed: 7.2,
+    projectileIcon: "💹",
+    bgGradient: "from-emerald-950/60 via-neutral-900 to-black",
+  },
+  {
+    id: "monopoly_overlord",
+    name: "Monopoly Overlord",
+    title: "Anti-Trust Hegemony & Collusion",
+    icon: "👁️",
+    color: "#eab308",
+    maxHp: 680,
+    attackIntervalMs: 8200,
+    projectileSpeed: 7.8,
+    projectileIcon: "⚖️",
+    bgGradient: "from-yellow-950/60 via-neutral-900 to-black",
+  },
+  {
     id: "grand_examiner",
     name: "Cambridge Grand Examiner",
-    title: "Final Boss · Grade Boundary 9 Standard",
+    title: "Grade Boundary 9 Standard",
     icon: "👑",
     color: "#9333ea",
-    maxHp: 650,
-    attackIntervalMs: 8000,
-    projectileSpeed: 7.8,
+    maxHp: 800,
+    attackIntervalMs: 7600,
+    projectileSpeed: 8.4,
     projectileIcon: "⚡",
     bgGradient: "from-purple-950/60 via-neutral-900 to-black",
   },
 ];
+
+// Fallback alias for backward compatibility
+const BOSSES = BASE_BOSSES;
+
+export interface ScaledBoss extends BossConfig {
+  stage: number;
+  loop: number;
+  scaledTitle: string;
+  attackCadenceMs: number;
+}
+
+export function computeScaledBoss(baseBoss: BossConfig, stage: number, difficulty: DifficultyTier): ScaledBoss {
+  const diffCfg = DIFFICULTY_TIERS[difficulty] || DIFFICULTY_TIERS.foundation;
+  const stageScale = 1 + (stage - 1) * 0.16;
+  const scaledMaxHp = Math.round(baseBoss.maxHp * stageScale * diffCfg.hpMult);
+  const scaledProjectileSpeed = Number(((baseBoss.projectileSpeed + (stage - 1) * 0.28) * diffCfg.speedMult).toFixed(2));
+  const scaledAttackIntervalMs = Math.max(
+    3600,
+    Math.round(baseBoss.attackIntervalMs / (Math.min(2.5, 1 + (stage - 1) * 0.07) * diffCfg.attackCadenceMult))
+  );
+  const scaledAttackCadenceMs = Math.max(
+    1150,
+    Math.round(2400 / (Math.min(2.2, 1 + (stage - 1) * 0.08) * diffCfg.attackCadenceMult))
+  );
+  const loop = Math.floor((stage - 1) / BASE_BOSSES.length) + 1;
+  return {
+    ...baseBoss,
+    maxHp: scaledMaxHp,
+    projectileSpeed: scaledProjectileSpeed,
+    attackIntervalMs: scaledAttackIntervalMs,
+    attackCadenceMs: scaledAttackCadenceMs,
+    stage,
+    loop,
+    scaledTitle: `Stage ${stage} (Loop ${loop}) · ${baseBoss.title}`,
+  };
+}
+
+export type ProjectileHeightTier = "low" | "mid" | "high" | "wave";
+
+export interface BossAttackProjectile {
+  x: number;
+  y: number;
+  baseY: number;
+  vx: number;
+  width: number;
+  height: number;
+  icon: string;
+  id: number;
+  rotation: number;
+  tier: ProjectileHeightTier;
+  waveFreq?: number;
+  waveAmp?: number;
+}
 
 export interface BossActiveQuestion {
   id: string;
@@ -231,6 +368,32 @@ export const BossBattleArena: React.FC<BossBattleArenaProps> = ({
   };
   const playBossHurtSound = () => playTone(170, "sawtooth", 0.2, 0.15);
 
+  const playJetpackSound = () => {
+    if (!soundEnabled) return;
+    try {
+      const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+      if (!audioCtxRef.current) {
+        audioCtxRef.current = new AudioCtx();
+      }
+      if (audioCtxRef.current.state === "suspended") {
+        audioCtxRef.current.resume();
+      }
+      const ctx = audioCtxRef.current;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sawtooth";
+      osc.frequency.setValueAtTime(130, ctx.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(320, ctx.currentTime + 0.35);
+      osc.frequency.setValueAtTime(240, ctx.currentTime + 1.2);
+      gain.gain.setValueAtTime(0.2, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.9);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.9);
+    } catch {}
+  };
+
   // Coins persistent state & real-time sync with other tabs
   const [coins, setCoins] = useState<number>(() => getStudyCoins());
 
@@ -307,6 +470,46 @@ export const BossBattleArena: React.FC<BossBattleArenaProps> = ({
     return ["custom", "dino"];
   });
 
+  // Quantum Scholar Jetpack state
+  const [hasJetpack, setHasJetpack] = useState<boolean>(() => {
+    if (typeof window !== "undefined") {
+      return localStorage.getItem("ecbiz_jetpack_unlocked") === "true";
+    }
+    return false;
+  });
+  const [jetpackActive, setJetpackActive] = useState<boolean>(false);
+  const [jetpackTimeLeft, setJetpackTimeLeft] = useState<number>(0);
+  const [jetpackCooldown, setJetpackCooldown] = useState<number>(0);
+  const jetpackActiveRef = useRef<boolean>(false);
+  const jetpackEndTimeRef = useRef<number>(0);
+  const jetpackCooldownEndRef = useRef<number>(0);
+
+  // Difficulty Tier state
+  const [selectedDifficulty, setSelectedDifficulty] = useState<DifficultyTier>(() => {
+    if (typeof window !== "undefined") {
+      const saved = localStorage.getItem("ecbiz_boss_difficulty") as DifficultyTier;
+      if (saved && (saved === "foundation" || saved === "higher" || saved === "nightmare")) {
+        return saved;
+      }
+    }
+    return "foundation";
+  });
+
+  // Infinite Stage Ascension loop state
+  const [stageCount, setStageCount] = useState<number>(() => {
+    if (typeof window !== "undefined") {
+      const saved = localStorage.getItem("ecbiz_boss_stage");
+      return saved ? parseInt(saved, 10) || 1 : 1;
+    }
+    return 1;
+  });
+
+  const currentBossIndex = (stageCount - 1) % BASE_BOSSES.length;
+  const activeBoss = useMemo(() => {
+    const base = BASE_BOSSES[currentBossIndex];
+    return computeScaledBoss(base, stageCount, selectedDifficulty);
+  }, [currentBossIndex, stageCount, selectedDifficulty]);
+
   const currentArmour = ARMOUR_TIERS.find((a) => a.id === equippedArmourId) || ARMOUR_TIERS[0];
   const currentChar = CHARACTERS.find((c) => c.id === equippedCharId) || CHARACTERS[0];
 
@@ -316,10 +519,6 @@ export const BossBattleArena: React.FC<BossBattleArenaProps> = ({
   const activeTop = TOP_DESIGNS.find((t) => t.id === customization.topId) || TOP_DESIGNS[0];
   const activeBottom = BOTTOM_DESIGNS.find((b) => b.id === customization.bottomId) || BOTTOM_DESIGNS[0];
   const activeShoe = SHOE_DESIGNS.find((s) => s.id === customization.shoeId) || SHOE_DESIGNS[0];
-
-  // Battle State
-  const [currentBossIndex, setCurrentBossIndex] = useState<number>(0);
-  const activeBoss = BOSSES[currentBossIndex % BOSSES.length];
 
   const maxPlayerHp = 100 + studyStats.maxHpBonus;
   const [playerHp, setPlayerHp] = useState<number>(maxPlayerHp);
@@ -362,9 +561,9 @@ export const BossBattleArena: React.FC<BossBattleArenaProps> = ({
     rotation: 0,
   });
 
-  // Projectiles
+  // Projectiles (with multi-tier heights & trajectories)
   const playerProjectilesRef = useRef<{ x: number; y: number; vx: number; color: string; id: number }[]>([]);
-  const bossAttacksRef = useRef<{ x: number; y: number; vx: number; width: number; height: number; icon: string; id: number; rotation: number }[]>([]);
+  const bossAttacksRef = useRef<BossAttackProjectile[]>([]);
   const obstaclesRef = useRef<{ x: number; y: number; width: number; height: number; speed: number; id: number }[]>([]);
 
   const animationFrameRef = useRef<number | null>(null);
@@ -372,6 +571,25 @@ export const BossBattleArena: React.FC<BossBattleArenaProps> = ({
   const lastBossNormalAttackTimeRef = useRef<number>(Date.now());
   const screenShakeRef = useRef<number>(0); // Screen shake intensity (in pixels)
   const bossHitFlashRef = useRef<number>(0); // Boss flash counter
+
+  // Periodic timer for jetpack countdown & cooldown precision
+  useEffect(() => {
+    const interval = setInterval(() => {
+      const now = Date.now();
+      if (jetpackActiveRef.current) {
+        const left = Math.max(0, (jetpackEndTimeRef.current - now) / 1000);
+        setJetpackTimeLeft(Number(left.toFixed(1)));
+      } else {
+        setJetpackTimeLeft(0);
+        if (now < jetpackCooldownEndRef.current) {
+          setJetpackCooldown(Math.ceil((jetpackCooldownEndRef.current - now) / 1000));
+        } else {
+          setJetpackCooldown(0);
+        }
+      }
+    }, 100);
+    return () => clearInterval(interval);
+  }, []);
 
   // Floating text
   const addFloatingText = (text: string, x: number, y: number, color: string = "#ef4444") => {
@@ -382,13 +600,21 @@ export const BossBattleArena: React.FC<BossBattleArenaProps> = ({
     }, 1300);
   };
 
-  // Start / Restart Battle
-  const handleStartGame = (bossIdx: number = currentBossIndex) => {
-    setCurrentBossIndex(bossIdx);
-    const b = BOSSES[bossIdx % BOSSES.length];
+  // Start / Restart Battle (Scales boss health, velocity, and rewards per stage & difficulty)
+  const handleStartGame = (stageTarget: number = stageCount, diffTarget: DifficultyTier = selectedDifficulty) => {
+    setStageCount(stageTarget);
+    setSelectedDifficulty(diffTarget);
+    if (typeof window !== "undefined") {
+      localStorage.setItem("ecbiz_boss_stage", String(stageTarget));
+      localStorage.setItem("ecbiz_boss_difficulty", diffTarget);
+    }
+
+    const baseBoss = BASE_BOSSES[(stageTarget - 1) % BASE_BOSSES.length];
+    const scaled = computeScaledBoss(baseBoss, stageTarget, diffTarget);
+
     setPlayerHp(maxPlayerHp);
-    setBossHp(b.maxHp);
-    setBossGhostHp(b.maxHp);
+    setBossHp(scaled.maxHp);
+    setBossGhostHp(scaled.maxHp);
     setAmmo(maxAmmo);
     setGameState("playing");
     setQuestionFeedback(null);
@@ -398,8 +624,60 @@ export const BossBattleArena: React.FC<BossBattleArenaProps> = ({
     obstaclesRef.current = [];
     playerRef.current.y = 190;
     playerRef.current.vy = 0;
+    jetpackActiveRef.current = false;
+    setJetpackActive(false);
     lastQuestionAttackTimeRef.current = Date.now();
     lastBossNormalAttackTimeRef.current = Date.now();
+
+    if (typeof window !== "undefined") {
+      try {
+        const count = parseInt(localStorage.getItem("ecbiz_boss_battles_count") || "0", 10) + 1;
+        localStorage.setItem("ecbiz_boss_battles_count", String(count));
+      } catch {}
+    }
+  };
+
+  // Buy Quantum Scholar Jetpack
+  const handleBuyJetpack = () => {
+    if (coins < JETPACK_COST) {
+      addFloatingText(`Need ${JETPACK_COST} Coins! (You have ${coins})`, 150, 100, "#ef4444");
+      return;
+    }
+    const success = deductStudyCoins(JETPACK_COST);
+    if (!success) {
+      const nextCoins = coins - JETPACK_COST;
+      setCoins(nextCoins);
+      localStorage.setItem("ecbiz_study_coins", String(nextCoins));
+      window.dispatchEvent(new CustomEvent("ecbiz_coins_updated", { detail: { coins: nextCoins } }));
+    } else {
+      setCoins(getStudyCoins());
+    }
+    setHasJetpack(true);
+    localStorage.setItem("ecbiz_jetpack_unlocked", "true");
+    playCritSound();
+    addFloatingText("🚀 QUANTUM JETPACK UNLOCKED! Press Shift / W to Fly!", 100, 120, "#06b6d4");
+  };
+
+  // Activate Jetpack Flight
+  const handleActivateJetpack = () => {
+    if (gameState !== "playing") return;
+    if (!hasJetpack) {
+      addFloatingText(`Unlock Jetpack in Armour Shop! (${JETPACK_COST} 🪙)`, 150, 100, "#f59e0b");
+      return;
+    }
+    if (jetpackActiveRef.current) return;
+    if (Date.now() < jetpackCooldownEndRef.current) {
+      const secLeft = Math.ceil((jetpackCooldownEndRef.current - Date.now()) / 1000);
+      addFloatingText(`Jetpack cooling down (${secLeft}s)`, 150, 100, "#f59e0b");
+      return;
+    }
+
+    // Activate 3.0 seconds of sustained rocket flight
+    jetpackActiveRef.current = true;
+    setJetpackActive(true);
+    jetpackEndTimeRef.current = Date.now() + JETPACK_FLIGHT_SECONDS * 1000;
+    playJetpackSound();
+    addFloatingText(`🚀 JETPACK ENGAGED! (${JETPACK_FLIGHT_SECONDS}s)`, playerRef.current.x, playerRef.current.y - 25, "#38bdf8");
   };
 
   // Player Jump
@@ -538,7 +816,7 @@ export const BossBattleArena: React.FC<BossBattleArenaProps> = ({
     }
   };
 
-  // Keyboard controls listener
+  // Keyboard controls listener (Space/Up: Jump, F/Enter: Shoot, Shift/W/J: Jetpack)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.code === "Space" || e.code === "ArrowUp") {
@@ -547,11 +825,14 @@ export const BossBattleArena: React.FC<BossBattleArenaProps> = ({
       } else if (e.code === "KeyF" || e.code === "Enter") {
         e.preventDefault();
         handleShoot();
+      } else if (e.code === "ShiftLeft" || e.code === "ShiftRight" || e.code === "KeyW" || e.code === "KeyJ") {
+        e.preventDefault();
+        handleActivateJetpack();
       }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [gameState, ammo]);
+  }, [gameState, ammo, hasJetpack]);
 
   // Question Attack countdown timer
   useEffect(() => {
@@ -629,18 +910,44 @@ export const BossBattleArena: React.FC<BossBattleArenaProps> = ({
       ctx.lineTo(canvas.width, groundY);
       ctx.stroke();
 
-      // 3. Update Player Physics
+      // 3. Update Player Physics (Supports Standard Gravity & Jetpack Aerial Hover)
       const p = playerRef.current;
-      p.vy += 0.65; // Gravity
-      p.y += p.vy;
+      const now = Date.now();
+      const isFlying = jetpackActiveRef.current && now < jetpackEndTimeRef.current;
+      if (jetpackActiveRef.current && !isFlying) {
+        jetpackActiveRef.current = false;
+        setJetpackActive(false);
+        jetpackCooldownEndRef.current = now + 7000;
+      }
 
-      if (p.y >= groundY - p.height) {
-        p.y = groundY - p.height;
-        p.vy = 0;
-        p.isJumping = false;
-        p.rotation = 0;
+      if (isFlying) {
+        // Quantum Jetpack Flight Mode: Overrides gravity and flies above ground & mid hazards
+        const targetHoverY = 72;
+        if (p.y > targetHoverY) {
+          p.vy = Math.max(-5.5, p.vy - 1.2);
+        } else {
+          p.vy = Math.sin(now / 140) * 0.9;
+        }
+        p.isJumping = true;
+        p.y += p.vy;
+        if (p.y < 35) {
+          p.y = 35;
+          p.vy = 0;
+        }
+        p.rotation = Math.sin(now / 180) * 0.08;
       } else {
-        p.rotation = p.vy * 0.03;
+        // Standard Gravity
+        p.vy += 0.65;
+        p.y += p.vy;
+
+        if (p.y >= groundY - p.height) {
+          p.y = groundY - p.height;
+          p.vy = 0;
+          p.isJumping = false;
+          p.rotation = 0;
+        } else {
+          p.rotation = p.vy * 0.03;
+        }
       }
 
       // 4. DRAW PLAYER CHARACTER (FACING RIGHT TOWARDS BOSS)
@@ -697,13 +1004,63 @@ export const BossBattleArena: React.FC<BossBattleArenaProps> = ({
         ctx.textBaseline = "middle";
         ctx.fillText(currentChar.icon, 0, runBob);
       }
+
+      // Draw Quantum Jetpack on Player's back if equipped or flying
+      if (hasJetpack) {
+        ctx.save();
+        ctx.fillStyle = "#1e293b";
+        ctx.strokeStyle = isFlying ? "#38bdf8" : "#475569";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.roundRect(-16, -11 + runBob, 7, 18, [2]);
+        ctx.fill();
+        ctx.stroke();
+
+        // Cyan reactor core LED
+        ctx.fillStyle = isFlying ? "#22d3ee" : "#0284c7";
+        ctx.shadowColor = "#22d3ee";
+        ctx.shadowBlur = isFlying ? 14 : 3;
+        ctx.beginPath();
+        ctx.arc(-12.5, -2 + runBob, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Animated rocket exhaust thrust flames when flying
+        if (isFlying) {
+          const flameLength = 16 + Math.random() * 14;
+          // Outer blazing orange plume
+          ctx.fillStyle = "#f97316";
+          ctx.shadowColor = "#ef4444";
+          ctx.shadowBlur = 18;
+          ctx.beginPath();
+          ctx.moveTo(-16, 7 + runBob);
+          ctx.lineTo(-12.5, 7 + runBob + flameLength);
+          ctx.lineTo(-9, 7 + runBob);
+          ctx.closePath();
+          ctx.fill();
+
+          // Inner high-temp cyan core
+          ctx.fillStyle = "#e0f2fe";
+          ctx.shadowColor = "#38bdf8";
+          ctx.shadowBlur = 8;
+          ctx.beginPath();
+          ctx.moveTo(-15, 7 + runBob);
+          ctx.lineTo(-12.5, 7 + runBob + flameLength * 0.6);
+          ctx.lineTo(-10, 7 + runBob);
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
       ctx.restore();
 
-      // Player Shadow
+      // Player Shadow (scales based on flight height)
+      const altitude = Math.max(0, groundY - p.height - p.y);
+      const shadowScale = Math.max(0.28, 1 - altitude / 180);
       ctx.save();
-      ctx.fillStyle = "rgba(0,0,0,0.35)";
+      ctx.fillStyle = `rgba(0,0,0,${(0.35 * shadowScale).toFixed(2)})`;
       ctx.beginPath();
-      ctx.ellipse(p.x + p.width / 2, groundY + 4, 16, 5, 0, 0, Math.PI * 2);
+      ctx.ellipse(p.x + p.width / 2, groundY + 4, 16 * shadowScale, 5 * shadowScale, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
 
@@ -726,38 +1083,145 @@ export const BossBattleArena: React.FC<BossBattleArenaProps> = ({
       ctx.fillText(activeBoss.icon, bossX, bossY + 30);
       ctx.restore();
 
-      // 6. BOSS FIRES MOVING ATTACK PROJECTILES
+      // 6. BOSS FIRES MOVING ATTACK PROJECTILES (MULTI-TIER HEIGHTS)
       const timeSinceNormalAttack = Date.now() - lastBossNormalAttackTimeRef.current;
-      if (timeSinceNormalAttack >= 2400) {
+      if (timeSinceNormalAttack >= activeBoss.attackCadenceMs) {
         lastBossNormalAttackTimeRef.current = Date.now();
         playBossAttackSound();
 
-        const isGroundAttack = Math.random() < 0.65;
-        const projectileY = isGroundAttack ? groundY - 26 : groundY - 56;
+        const spawnProjectile = (forceTier?: ProjectileHeightTier) => {
+          let tier: ProjectileHeightTier = forceTier || "low";
+          if (!forceTier) {
+            const r = Math.random();
+            if (selectedDifficulty === "foundation") {
+              tier = r < 0.45 ? "low" : r < 0.78 ? "mid" : "high";
+            } else if (selectedDifficulty === "higher") {
+              tier = r < 0.32 ? "low" : r < 0.62 ? "mid" : r < 0.82 ? "high" : "wave";
+            } else {
+              tier = r < 0.25 ? "low" : r < 0.5 ? "mid" : r < 0.75 ? "high" : "wave";
+            }
+          }
 
-        bossAttacksRef.current.push({
-          x: bossX - 25,
-          y: projectileY,
-          vx: -activeBoss.projectileSpeed,
-          width: 28,
-          height: 28,
-          icon: activeBoss.projectileIcon,
-          id: Math.random(),
-          rotation: 0,
-        });
+          let projectileY = groundY - 26; // low ground hugger
+          let baseY = groundY - 26;
+          let waveAmp = 38;
+          let waveFreq = 0.035;
+
+          if (tier === "mid") {
+            projectileY = groundY - 62; // torso height
+            baseY = groundY - 62;
+          } else if (tier === "high") {
+            projectileY = groundY - 110; // high overhead swooper
+            baseY = groundY - 110;
+          } else if (tier === "wave") {
+            baseY = groundY - 68; // undulating sinusoidal wave
+            projectileY = baseY;
+            waveAmp = 38 + Math.random() * 10;
+            waveFreq = 0.035;
+          }
+
+          bossAttacksRef.current.push({
+            x: bossX - 25,
+            y: projectileY,
+            baseY,
+            vx: -activeBoss.projectileSpeed,
+            width: 28,
+            height: 28,
+            icon: activeBoss.projectileIcon,
+            id: Math.random(),
+            rotation: 0,
+            tier,
+            waveAmp,
+            waveFreq,
+          });
+        };
+
+        spawnProjectile();
+
+        // Staggered Salvo on Higher / Nightmare or Stage >= 2
+        const salvoChance =
+          selectedDifficulty === "nightmare"
+            ? 0.42
+            : selectedDifficulty === "higher"
+            ? 0.28
+            : activeBoss.stage >= 3
+            ? 0.18
+            : 0;
+        if (Math.random() < salvoChance) {
+          const compTier: ProjectileHeightTier = Math.random() < 0.5 ? "high" : "low";
+          setTimeout(() => {
+            if (gameState === "playing") {
+              spawnProjectile(compTier);
+            }
+          }, 300);
+        }
       }
 
-      // 7. Update & Draw Boss Attacks
+      // 7. Update & Draw Boss Attacks (Multi-Tier Heights)
       for (let i = bossAttacksRef.current.length - 1; i >= 0; i--) {
         const ba = bossAttacksRef.current[i];
         ba.x += ba.vx;
         ba.rotation += 0.15;
 
+        if (ba.tier === "wave") {
+          const waveDist = (canvas.width - ba.x) * (ba.waveFreq || 0.035);
+          ba.y = ba.baseY + Math.sin(waveDist) * (ba.waveAmp || 38);
+        }
+
+        // Draw Telemetry Trail based on Height Tier
+        ctx.save();
+        if (ba.tier === "low") {
+          // Low ground skimmer: fiery ground friction sparks
+          ctx.strokeStyle = "rgba(239, 68, 68, 0.75)";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(ba.x + ba.width, groundY - 2);
+          ctx.lineTo(ba.x + ba.width + 16, groundY - 2);
+          ctx.stroke();
+        } else if (ba.tier === "mid") {
+          // Mid torso: orange energy rings
+          ctx.strokeStyle = "rgba(245, 158, 11, 0.6)";
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.arc(ba.x + ba.width + 6, ba.y + ba.height / 2, 8, -Math.PI / 2, Math.PI / 2);
+          ctx.stroke();
+        } else if (ba.tier === "high") {
+          // High swooper: cyan aerodynamic wind trails
+          ctx.strokeStyle = "rgba(6, 182, 212, 0.65)";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(ba.x + ba.width, ba.y + ba.height / 2);
+          ctx.lineTo(ba.x + ba.width + 24, ba.y + ba.height / 2);
+          ctx.stroke();
+        } else if (ba.tier === "wave") {
+          // Undulating wave: purple sine trajectory trail
+          ctx.strokeStyle = "rgba(192, 132, 252, 0.55)";
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          for (let k = 0; k <= 24; k += 6) {
+            const tx = ba.x + ba.width + k;
+            const ty =
+              ba.baseY + Math.sin((canvas.width - tx) * (ba.waveFreq || 0.035)) * (ba.waveAmp || 38) + ba.height / 2;
+            if (k === 0) ctx.moveTo(tx, ty);
+            else ctx.lineTo(tx, ty);
+          }
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        // Projectile Icon & Glowing Aura
         ctx.save();
         ctx.translate(ba.x + ba.width / 2, ba.y + ba.height / 2);
         ctx.rotate(ba.rotation);
-        ctx.shadowColor = activeBoss.color;
-        ctx.shadowBlur = 12;
+
+        let auraColor = activeBoss.color;
+        if (ba.tier === "low") auraColor = "#ef4444";
+        else if (ba.tier === "mid") auraColor = "#f59e0b";
+        else if (ba.tier === "high") auraColor = "#06b6d4";
+        else if (ba.tier === "wave") auraColor = "#c084fc";
+
+        ctx.shadowColor = auraColor;
+        ctx.shadowBlur = 14;
         ctx.font = "24px sans-serif";
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
@@ -880,6 +1344,12 @@ export const BossBattleArena: React.FC<BossBattleArenaProps> = ({
           addFloatingText(`-${baseDamage} Hit!`, bossX - 20, bossY - 20, "#38bdf8");
 
           if (nextBossHp <= 0) {
+            const diffCfg = DIFFICULTY_TIERS[selectedDifficulty];
+            const coinsEarned = Math.round((70 + stageCount * 25) * diffCfg.rewardMult);
+            const scoreEarned = Math.round((600 + stageCount * 180) * diffCfg.rewardMult);
+            awardBonusStudyCoins(coinsEarned);
+            setCoins(getStudyCoins());
+            setScore((s) => s + scoreEarned);
             setGameState("boss_defeated");
             return;
           }
@@ -916,7 +1386,24 @@ export const BossBattleArena: React.FC<BossBattleArenaProps> = ({
         cancelAnimationFrame(animationFrameRef.current);
       }
     };
-  }, [gameState, bossHp, currentArmour, currentChar, activeBoss, studyStats, extraLives, maxPlayerHp, activeSkin, activeHair, activeTop, activeBottom, activeShoe]);
+  }, [
+    gameState,
+    bossHp,
+    currentArmour,
+    currentChar,
+    activeBoss,
+    studyStats,
+    extraLives,
+    maxPlayerHp,
+    activeSkin,
+    activeHair,
+    activeTop,
+    activeBottom,
+    activeShoe,
+    hasJetpack,
+    selectedDifficulty,
+    stageCount,
+  ]);
 
   // Mod Purchase Handlers
   const handleBuyArmour = (armour: ArmourItem) => {
@@ -1197,18 +1684,103 @@ export const BossBattleArena: React.FC<BossBattleArenaProps> = ({
               </div>
             </div>
           </div>
+
+          {/* Quantum Scholar Jetpack & Aeronautics Shop */}
+          <div className="space-y-3 pt-2">
+            <h3 className="text-xs font-mono font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400 flex items-center gap-2">
+              <Rocket className="w-4 h-4 text-cyan-500" />
+              <span>🚀 Aeronautics & Kinetic Gadgets</span>
+            </h3>
+            <div className="p-4 sm:p-5 rounded-2xl border border-cyan-500/40 bg-gradient-to-r from-cyan-950/25 via-neutral-900/60 to-blue-950/20 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="flex items-start gap-3.5">
+                <div className="text-3xl sm:text-4xl p-2.5 rounded-2xl bg-cyan-500/15 border border-cyan-500/30 shrink-0">
+                  🚀
+                </div>
+                <div>
+                  <div className="font-bold text-sm sm:text-base text-neutral-900 dark:text-white flex items-center gap-2">
+                    <span>Quantum Scholar Jetpack</span>
+                    <span className="text-[10px] bg-cyan-500/20 text-cyan-400 border border-cyan-500/30 px-2 py-0.5 rounded-full font-mono font-bold">
+                      3.0s Aerial Flight
+                    </span>
+                  </div>
+                  <p className="text-xs text-neutral-600 dark:text-neutral-300 mt-1 max-w-lg leading-relaxed">
+                    Sustained rocket propulsion! Defies gravity to fly smoothly over ground obstacles, torso projectiles, and undulating sine-wave attacks. Press <strong>Shift</strong> or <strong>W</strong> in combat.
+                  </p>
+                </div>
+              </div>
+
+              <div className="shrink-0 flex items-center">
+                {hasJetpack ? (
+                  <span className="px-4 py-2 bg-emerald-500/20 border border-emerald-500/40 text-emerald-400 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 shadow-xs">
+                    ✓ Unlocked & Equipped
+                  </span>
+                ) : (
+                  <button
+                    onClick={handleBuyJetpack}
+                    disabled={coins < JETPACK_COST}
+                    className="px-5 py-2.5 bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 disabled:opacity-40 text-white rounded-xl text-xs font-bold transition shadow-lg cursor-pointer"
+                  >
+                    Buy Jetpack · {JETPACK_COST} 🪙
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
         </div>
       ) : (
         /* MAIN BATTLE DISPLAY */
         <div className="space-y-4">
-          {/* Boss Selector Tabs */}
+          {/* Top Controls: Difficulty Tiers & Infinite Stage Progression */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 rounded-2xl bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 shadow-sm">
+            {/* Difficulty Selector Tabs */}
+            <div className="flex items-center gap-1.5 p-1 rounded-xl bg-neutral-100 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 overflow-x-auto scrollbar-none">
+              {(["foundation", "higher", "nightmare"] as DifficultyTier[]).map((tierKey) => {
+                const cfg = DIFFICULTY_TIERS[tierKey];
+                const isSel = selectedDifficulty === tierKey;
+                return (
+                  <button
+                    key={tierKey}
+                    onClick={() => {
+                      setSelectedDifficulty(tierKey);
+                      localStorage.setItem("ecbiz_boss_difficulty", tierKey);
+                      handleStartGame(stageCount, tierKey);
+                    }}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
+                      isSel
+                        ? "bg-white dark:bg-neutral-900 text-neutral-900 dark:text-white shadow-xs"
+                        : "text-neutral-500 hover:text-neutral-900 dark:hover:text-white"
+                    }`}
+                  >
+                    <span className="w-2 h-2 rounded-full" style={{ backgroundColor: cfg.color }} />
+                    <span>{cfg.label}</span>
+                    <span className="text-[10px] font-mono opacity-70">({cfg.rewardMult}x)</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Stage & Loop Progression Info */}
+            <div className="flex items-center gap-2 text-xs font-mono">
+              <span className="px-2.5 py-1 rounded-lg bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-300 font-bold border border-neutral-200 dark:border-neutral-700 flex items-center gap-1.5">
+                <Layers className="w-3.5 h-3.5 text-sky-500" />
+                <span>Stage {stageCount}</span>
+                <span className="text-neutral-400 dark:text-neutral-500">·</span>
+                <span>Loop {activeBoss.loop}</span>
+              </span>
+              <span className="text-[10px] px-2 py-0.5 rounded bg-purple-500/15 text-purple-600 dark:text-purple-400 border border-purple-500/30 font-bold">
+                ∞ Infinite Mode
+              </span>
+            </div>
+          </div>
+
+          {/* Boss Stage Tabs */}
           <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
-            {BOSSES.map((boss, idx) => {
+            {BASE_BOSSES.map((boss, idx) => {
               const isActive = currentBossIndex === idx;
               return (
                 <button
                   key={boss.id}
-                  onClick={() => handleStartGame(idx)}
+                  onClick={() => handleStartGame(idx + 1 + (activeBoss.loop - 1) * BASE_BOSSES.length)}
                   className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition whitespace-nowrap border cursor-pointer ${
                     isActive
                       ? "bg-neutral-900 text-white dark:bg-white dark:text-neutral-900 border-transparent shadow-md"
@@ -1217,7 +1789,9 @@ export const BossBattleArena: React.FC<BossBattleArenaProps> = ({
                 >
                   <span className="text-base">{boss.icon}</span>
                   <span>{boss.name}</span>
-                  <span className="text-[10px] opacity-75 font-mono">Lv.{idx + 1}</span>
+                  <span className="text-[10px] opacity-75 font-mono">
+                    Lv.{idx + 1 + (activeBoss.loop - 1) * BASE_BOSSES.length}
+                  </span>
                 </button>
               );
             })}
@@ -1257,12 +1831,12 @@ export const BossBattleArena: React.FC<BossBattleArenaProps> = ({
                       </span>
                     ) : (
                       <span className="px-2 py-0.5 rounded-full text-[10px] font-bold font-mono bg-emerald-500/20 text-emerald-400 border border-emerald-500/40">
-                        PHASE 1
+                        STAGE {stageCount} · LOOP {activeBoss.loop}
                       </span>
                     )}
                   </div>
                   <div className="text-[11px] text-neutral-400 font-mono">
-                    {activeBoss.title}
+                    {activeBoss.scaledTitle}
                   </div>
                 </div>
               </div>
@@ -1376,6 +1950,27 @@ export const BossBattleArena: React.FC<BossBattleArenaProps> = ({
               className="w-full h-[270px] sm:h-[300px] block"
             />
 
+            {/* Active Jetpack Flight HUD Status */}
+            {hasJetpack && (
+              <div className="absolute top-3 left-3 pointer-events-none z-10 flex items-center gap-2">
+                {jetpackActive ? (
+                  <div className="px-3 py-1 rounded-full bg-cyan-500/35 border border-cyan-400 text-cyan-100 font-mono text-xs font-black flex items-center gap-1.5 shadow-xl animate-pulse backdrop-blur-md">
+                    <Rocket className="w-3.5 h-3.5 text-cyan-300 animate-bounce" />
+                    <span>JETPACK ACTIVE: {jetpackTimeLeft}s</span>
+                  </div>
+                ) : jetpackCooldown > 0 ? (
+                  <div className="px-2.5 py-0.5 rounded-full bg-black/60 border border-neutral-700 text-neutral-400 font-mono text-[10px] flex items-center gap-1 backdrop-blur-sm">
+                    <span>⏳ Thruster Cool: {jetpackCooldown}s</span>
+                  </div>
+                ) : (
+                  <div className="px-2.5 py-0.5 rounded-full bg-cyan-950/70 border border-cyan-500/40 text-cyan-300 font-mono text-[10px] flex items-center gap-1 backdrop-blur-sm">
+                    <Rocket className="w-3 h-3 text-cyan-400" />
+                    <span>Jetpack Ready [Shift / W]</span>
+                  </div>
+                )}
+              </div>
+            )}
+
             {/* Floating Damage Text Overlay */}
             {floatingDamage.map((fd) => (
               <div
@@ -1393,18 +1988,21 @@ export const BossBattleArena: React.FC<BossBattleArenaProps> = ({
             {gameState === "idle" && (
               <div className="absolute inset-0 bg-black/80 backdrop-blur-sm flex flex-col items-center justify-center p-6 text-center text-white">
                 <div className="text-5xl mb-3">{activeBoss.icon}</div>
+                <div className="text-[10px] font-mono uppercase tracking-widest text-sky-400 font-bold mb-1">
+                  STAGE {stageCount} · LOOP {activeBoss.loop} · {DIFFICULTY_TIERS[selectedDifficulty].label}
+                </div>
                 <h3 className="text-2xl font-black mb-1">{activeBoss.name}</h3>
                 <p className="text-xs text-neutral-300 max-w-md mb-4">
-                  Dodge moving boss attacks! Answer authentic Cambridge questions from the 129 Business Questions Bank to deplete the boss health bar!
+                  Dodge multi-height attacks (Ground skimmers, Torso beams, High swoopers, and Sinusoidal waves)! Answer authentic Cambridge 0264 questions to deplete boss HP!
                 </p>
                 <button
-                  onClick={() => handleStartGame()}
+                  onClick={() => handleStartGame(stageCount, selectedDifficulty)}
                   className="px-6 py-3 bg-gradient-to-r from-rose-600 to-amber-600 hover:from-rose-500 hover:to-amber-500 text-white font-black text-sm rounded-xl shadow-lg transform active:scale-95 transition cursor-pointer"
                 >
                   START BOSS FIGHT ⚔️
                 </button>
                 <div className="mt-4 text-[11px] text-neutral-400 font-mono">
-                  Spacebar / Tap: Jump & Dodge · 'F' / Fire: Shoot Ink Dart · Refill with Coins
+                  Space / Tap: Jump · 'F': Shoot · Shift / W: Jetpack (3s) · Refill with Coins
                 </div>
               </div>
             )}
@@ -1413,45 +2011,65 @@ export const BossBattleArena: React.FC<BossBattleArenaProps> = ({
             {gameState === "game_over" && (
               <div className="absolute inset-0 bg-black/85 backdrop-blur-md flex flex-col items-center justify-center p-6 text-center text-white animate-fade-in">
                 <div className="text-5xl mb-2">💀</div>
+                <div className="text-[10px] font-mono uppercase tracking-widest text-rose-400 font-bold mb-1">
+                  STAGE {stageCount} · LOOP {activeBoss.loop}
+                </div>
                 <h3 className="text-2xl font-black text-rose-500 mb-1">DEFEATED BY {activeBoss.name.toUpperCase()}</h3>
                 <p className="text-xs text-neutral-300 max-w-md mb-4">
-                  Your business barrier broke! Upgrade your armour or wardrobe using study points to conquer the boss.
+                  Your business barrier broke! Upgrade your armour or equip the Quantum Jetpack to soar over hazardous projectiles.
                 </p>
                 <div className="flex items-center gap-3">
                   <button
-                    onClick={() => handleStartGame()}
+                    onClick={() => handleStartGame(stageCount, selectedDifficulty)}
                     className="px-5 py-2.5 bg-white text-black hover:bg-neutral-200 font-bold text-xs rounded-xl transition cursor-pointer"
                   >
-                    ↺ Retry Boss Fight
+                    ↺ Retry Stage {stageCount}
                   </button>
                   <button
-                    onClick={() => setShowCustomizerModal(true)}
-                    className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs rounded-xl transition cursor-pointer"
+                    onClick={() => handleStartGame(1, selectedDifficulty)}
+                    className="px-4 py-2.5 bg-neutral-800 hover:bg-neutral-700 text-neutral-300 font-bold text-xs rounded-xl transition cursor-pointer"
                   >
-                    🎨 Wardrobe & Cosmetics
+                    Restart from Stage 1
                   </button>
                 </div>
               </div>
             )}
 
-            {/* BOSS DEFEATED OVERLAY */}
+            {/* BOSS DEFEATED OVERLAY (INFINITE ASCENSION) */}
             {gameState === "boss_defeated" && (
-              <div className="absolute inset-0 bg-black/85 backdrop-blur-md flex flex-col items-center justify-center p-6 text-center text-white animate-fade-in">
-                <div className="text-5xl mb-2">🏆</div>
-                <h3 className="text-2xl font-black text-emerald-400 mb-1">BOSS VANQUISHED!</h3>
-                <p className="text-xs text-emerald-200 max-w-md mb-4">
-                  Outstanding mastery! You fully drained {activeBoss.name}'s health bar with verified Cambridge 0264 acumen!
+              <div className="absolute inset-0 bg-black/90 backdrop-blur-md flex flex-col items-center justify-center p-6 text-center text-white animate-fade-in">
+                <div className="text-5xl mb-2 animate-bounce">🏆</div>
+                <div className="text-[10px] font-mono uppercase tracking-widest text-emerald-400 font-bold mb-1">
+                  STAGE {stageCount} ASCENSION CONQUERED · LOOP {activeBoss.loop}
+                </div>
+                <h3 className="text-2xl sm:text-3xl font-black text-emerald-400 mb-1">
+                  {activeBoss.name.toUpperCase()} VANQUISHED!
+                </h3>
+                <p className="text-xs text-emerald-200 max-w-md mb-2">
+                  Outstanding mastery! You fully drained {activeBoss.name}'s health bar on {DIFFICULTY_TIERS[selectedDifficulty].label} Tier!
                 </p>
-                <div className="flex items-center gap-3">
+                <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 font-mono text-xs font-bold mb-5 shadow-sm">
+                  <span>🪙 +{Math.round((70 + stageCount * 25) * DIFFICULTY_TIERS[selectedDifficulty].rewardMult)} Coins Awarded</span>
+                  <span>·</span>
+                  <span>⭐ +{Math.round((600 + stageCount * 180) * DIFFICULTY_TIERS[selectedDifficulty].rewardMult)} Score</span>
+                </div>
+                <div className="flex flex-wrap items-center justify-center gap-3">
                   <button
-                    onClick={() => handleStartGame((currentBossIndex + 1) % BOSSES.length)}
-                    className="px-5 py-2.5 bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-xs rounded-xl shadow-lg transition cursor-pointer"
+                    onClick={() => handleStartGame(stageCount + 1, selectedDifficulty)}
+                    className="px-6 py-3 bg-gradient-to-r from-emerald-500 via-teal-500 to-cyan-500 hover:from-emerald-400 hover:to-cyan-400 text-white font-extrabold text-xs sm:text-sm rounded-xl shadow-xl transition transform active:scale-95 cursor-pointer flex items-center gap-2"
                   >
-                    Next Boss Challenge →
+                    <span>Ascend to Stage {stageCount + 1} (Harder Boss)</span>
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                  <button
+                    onClick={() => handleStartGame(stageCount, selectedDifficulty)}
+                    className="px-4 py-2.5 bg-neutral-800 hover:bg-neutral-700 text-neutral-200 font-bold text-xs rounded-xl transition cursor-pointer"
+                  >
+                    ↺ Replay Stage {stageCount}
                   </button>
                   <button
                     onClick={() => setShowCustomizerModal(true)}
-                    className="px-5 py-2.5 bg-white text-black hover:bg-neutral-200 font-bold text-xs rounded-xl transition cursor-pointer"
+                    className="px-4 py-2.5 bg-white text-black hover:bg-neutral-200 font-bold text-xs rounded-xl transition cursor-pointer"
                   >
                     Spend Coins in Wardrobe 🎨
                   </button>
@@ -1550,36 +2168,70 @@ export const BossBattleArena: React.FC<BossBattleArenaProps> = ({
           )}
 
           {/* ONSCREEN CONTROLS */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 pt-1">
             <button
               onClick={handleJump}
-              className="py-3 bg-neutral-900 hover:bg-neutral-800 text-white rounded-xl text-xs font-bold transition flex items-center justify-center gap-2 border border-neutral-700 cursor-pointer active:scale-95 shadow-sm"
+              className="py-3 bg-neutral-900 hover:bg-neutral-800 text-white rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 border border-neutral-700 cursor-pointer active:scale-95 shadow-sm"
             >
-              <span>⬆️ Spacebar: JUMP</span>
+              <span>⬆️ Space: JUMP</span>
             </button>
 
             <button
               onClick={handleShoot}
-              className="py-3 bg-sky-600 hover:bg-sky-700 text-white rounded-xl text-xs font-bold transition flex items-center justify-center gap-2 cursor-pointer active:scale-95 shadow-sm"
+              className="py-3 bg-sky-600 hover:bg-sky-700 text-white rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 shadow-sm"
             >
               <Crosshair className="w-4 h-4" />
-              <span>'F' Key: SHOOT ({ammo} Left)</span>
+              <span>'F': SHOOT ({ammo})</span>
             </button>
+
+            {/* Quantum Scholar Jetpack Button */}
+            {hasJetpack ? (
+              <button
+                onClick={handleActivateJetpack}
+                disabled={jetpackActive || jetpackCooldown > 0}
+                className={`py-3 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 shadow-md active:scale-95 border cursor-pointer ${
+                  jetpackActive
+                    ? "bg-gradient-to-r from-cyan-500 via-sky-500 to-blue-600 text-white border-cyan-300 ring-2 ring-cyan-400 animate-pulse"
+                    : jetpackCooldown > 0
+                    ? "bg-neutral-800/80 text-neutral-400 border-neutral-700 cursor-not-allowed opacity-75"
+                    : "bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white border-cyan-400/50"
+                }`}
+                title="Activate 3-second sustained rocket flight! Keys: Shift or W"
+              >
+                <Rocket className={`w-3.5 h-3.5 ${jetpackActive ? "animate-bounce" : ""}`} />
+                <span>
+                  {jetpackActive
+                    ? `FLYING (${jetpackTimeLeft}s)`
+                    : jetpackCooldown > 0
+                    ? `Cooldown (${jetpackCooldown}s)`
+                    : "🚀 JETPACK (3s)"}
+                </span>
+              </button>
+            ) : (
+              <button
+                onClick={handleBuyJetpack}
+                className="py-3 bg-gradient-to-r from-cyan-950 via-neutral-900 to-blue-950 hover:bg-cyan-900/60 border border-cyan-500/40 text-cyan-300 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 shadow-sm"
+                title={`Purchase Quantum Jetpack for ${JETPACK_COST} Coins`}
+              >
+                <Rocket className="w-3.5 h-3.5 text-cyan-400" />
+                <span>Get Jetpack ({JETPACK_COST}🪙)</span>
+              </button>
+            )}
 
             <button
               onClick={handleRefillAmmo}
               className="py-3 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 shadow-sm"
             >
               <RefreshCw className="w-3.5 h-3.5" />
-              <span>Refill Ammo (15 🪙)</span>
+              <span>Refill (15 🪙)</span>
             </button>
 
             <button
               onClick={() => setShowCustomizerModal(true)}
-              className="py-3 bg-gradient-to-r from-indigo-700 to-purple-700 hover:from-indigo-600 hover:to-purple-600 text-white rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 shadow-sm"
+              className="py-3 bg-gradient-to-r from-indigo-700 to-purple-700 hover:from-indigo-600 hover:to-purple-600 text-white rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 shadow-sm col-span-2 sm:col-span-1"
             >
               <Palette className="w-3.5 h-3.5" />
-              <span>Customize Avatar</span>
+              <span>Wardrobe</span>
             </button>
           </div>
         </div>

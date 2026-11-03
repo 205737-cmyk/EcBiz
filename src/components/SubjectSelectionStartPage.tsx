@@ -17,6 +17,7 @@ interface SubjectSelectionStartPageProps {
   onOpenStudySpace?: () => void;
   onOpenAvatarCustomizer?: () => void;
   onOpenAchievements?: () => void;
+  onOpenRevisionNotes?: () => void;
   theme: "light" | "dark";
   onToggleTheme: () => void;
 }
@@ -34,6 +35,7 @@ export function SubjectSelectionStartPage({
   onOpenStudySpace,
   onOpenAvatarCustomizer,
   onOpenAchievements,
+  onOpenRevisionNotes,
 }: SubjectSelectionStartPageProps) {
   return (
     <div className="min-h-screen bg-[#FAF9F6] dark:bg-black text-[#1C1917] dark:text-neutral-100 transition-colors flex flex-col justify-between">
@@ -188,7 +190,21 @@ export function SubjectSelectionStartPage({
                 <span className="group-hover:translate-x-1 transition-transform">→</span>
               </button>
 
-              {/* Button 2: Glossary (Below Enter Business) */}
+              {/* Button 2: Study Commons Revision Notes (Requested CIE 0264 syllabus notes & styling) */}
+              {onOpenRevisionNotes && (
+                <button
+                  type="button"
+                  onClick={onOpenRevisionNotes}
+                  className="w-full py-2.5 px-5 rounded-lg bg-[#1C3829] hover:bg-[#142E1F] text-[#FAF8F5] border border-[#2A543B] font-academic-serif text-xs font-semibold shadow-xs transition-all flex items-center justify-center gap-2 cursor-pointer"
+                  title="Study Commons Cambridge 0264 Revision Notes with Quick Practice"
+                >
+                  <span className="text-[#E2C48E] font-bold">◈</span>
+                  <span>✦ Study Commons Revision Notes</span>
+                  <span className="text-[#E2C48E] text-[10px] font-mono">0264</span>
+                </button>
+              )}
+
+              {/* Button 3: Glossary (Below Revision Notes) */}
               <button
                 type="button"
                 onClick={onOpenBusinessGlossary}
@@ -197,7 +213,7 @@ export function SubjectSelectionStartPage({
                 <span>📖 0264 Syllabus Glossary & Definitions</span>
               </button>
 
-              {/* Button 3: Quizlet Flashcards (Below Glossary) */}
+              {/* Button 4: Quizlet Flashcards (Below Glossary) */}
               <a
                 href="https://quizlet.com/user/Jayden_TAN53/folders/business-studies-0264"
                 target="_blank"

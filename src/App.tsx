@@ -14,6 +14,7 @@ import { SyllabusRevisionChecklist } from "./components/SyllabusRevisionChecklis
 import { BossBattleArena } from "./components/BossBattleArena";
 import { AvatarCustomizerModal } from "./components/AvatarCustomizerModal";
 import { AchievementsModal } from "./components/AchievementsModal";
+import { RevisionNotesView } from "./components/RevisionNotesView";
 import StudySpace from "./components/StudySpace";
 import { GLOSSARY_TERMS } from "./lib/data/glossary";
 import {
@@ -45,12 +46,12 @@ export default function App() {
   });
 
   // Tab state within active subject
-  // Business tabs: "practice" | "quick-quiz" | "sections" | "checklist" | "glossary" | "archive" | "progress" | "boss-battle"
+  // Business tabs: "practice" | "quick-quiz" | "sections" | "checklist" | "glossary" | "archive" | "progress" | "boss-battle" | "notes"
   // Economics tabs: "econs-practice" | "econs-diagrams" | "econs-glossary" | "econs-branch" | "boss-battle"
-  const [businessTab, setBusinessTab] = useState<"practice" | "quick-quiz" | "sections" | "checklist" | "glossary" | "archive" | "progress" | "boss-battle">(() => {
+  const [businessTab, setBusinessTab] = useState<"practice" | "quick-quiz" | "sections" | "checklist" | "glossary" | "archive" | "progress" | "boss-battle" | "notes">(() => {
     if (typeof window !== "undefined") {
       const saved = localStorage.getItem("ecbiz_business_tab");
-      if (saved && ["practice", "quick-quiz", "sections", "checklist", "glossary", "archive", "progress", "boss-battle"].includes(saved)) {
+      if (saved && ["practice", "quick-quiz", "sections", "checklist", "glossary", "archive", "progress", "boss-battle", "notes"].includes(saved)) {
         return saved as any;
       }
     }
@@ -263,6 +264,10 @@ export default function App() {
               handleSelectSubject("business");
               setBusinessTab("glossary");
             }}
+            onOpenRevisionNotes={() => {
+              handleSelectSubject("business");
+              setBusinessTab("notes");
+            }}
             onSelectEcons={() => {
               handleSelectSubject("econs");
               setEconsTab("econs-practice");
@@ -439,6 +444,18 @@ export default function App() {
             {businessTab === "boss-battle" && (
               <BossBattleArena
                 onBackToStudio={() => setBusinessTab("practice")}
+              />
+            )}
+
+            {businessTab === "notes" && (
+              <RevisionNotesView
+                onBackToSubjects={() => setSelectedSubject(null)}
+                onGoToEconomics={() => {
+                  setSelectedSubject("econs");
+                  setEconsTab("econs-practice");
+                }}
+                onGoToPractice={() => setBusinessTab("practice")}
+                onGoToChecklist={() => setBusinessTab("checklist")}
               />
             )}
           </main>

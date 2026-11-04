@@ -119,7 +119,7 @@ export function Header({
 
   // Check if active tab belongs to a category
   const isPracticeActive = isBusiness && ["practice", "quick-quiz", "sections"].includes(activeTab);
-  const isResourcesActive = isBusiness && ["glossary", "archive", "progress", "notes"].includes(activeTab);
+  const isResourcesActive = isBusiness && ["glossary", "archive", "progress"].includes(activeTab);
   const isEconsStudioActive = !isBusiness && ["econs-practice", "econs-diagrams"].includes(activeTab);
   const isEconsCurriculumActive = !isBusiness && ["econs-glossary", "econs-branch"].includes(activeTab);
 
@@ -257,21 +257,6 @@ export function Header({
                 <span>Boss Battle ⚔️</span>
               </button>
 
-              {/* TOP TAB BUTTON: Study Commons Revision Notes */}
-              <button
-                type="button"
-                onClick={() => handleSelectTab("notes")}
-                className={`px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition-colors cursor-pointer text-xs sm:text-sm font-semibold ${
-                  activeTab === "notes"
-                    ? "bg-[#1C3829] text-[#FAF8F5] shadow-xs"
-                    : "text-[#1C3829] dark:text-[#86EFAC] hover:bg-[#1C3829]/10 dark:hover:bg-[#1C3829]/30"
-                }`}
-                title="Study Commons Revision Notes: Authentic Cambridge 0264 Notes & Practice"
-              >
-                <span className="text-[#8C6B3E] dark:text-[#E2C48E] font-bold">◈</span>
-                <span>Revision Notes</span>
-              </button>
-
               {/* DROPDOWN 2: Resources & Records */}
               <div
                 className="relative"
@@ -340,21 +325,6 @@ export function Header({
                       <div>
                         <div className="text-xs font-semibold">Progress Ledger</div>
                         <div className="text-[10px] opacity-70">{submissionCount} saved submissions</div>
-                      </div>
-                    </button>
-
-                    <button
-                      onClick={() => handleSelectTab("notes")}
-                      className={`w-full text-left px-3 py-2 rounded-xl flex items-start gap-2.5 transition cursor-pointer mt-1 ${
-                        activeTab === "notes"
-                          ? "bg-[#1C3829] text-[#FAF8F5] font-semibold"
-                          : "text-[#1C1917] dark:text-neutral-200 hover:bg-emerald-50/50 dark:hover:bg-emerald-950/20"
-                      }`}
-                    >
-                      <span className="text-[#8C6B3E] dark:text-[#E2C48E] font-bold text-sm mt-0.5 shrink-0">◈</span>
-                      <div>
-                        <div className="text-xs font-semibold">Study Commons Notes</div>
-                        <div className="text-[10px] opacity-70">Authentic 0264 topics & practice</div>
                       </div>
                     </button>
                   </div>
@@ -736,17 +706,6 @@ export function Header({
               >
                 <BarChart3 className="w-3.5 h-3.5" />
                 <span>Progress Ledger ({submissionCount})</span>
-              </button>
-              <button
-                onClick={() => handleSelectTab("notes")}
-                className={`w-full text-left px-3 py-2 rounded-lg flex items-center gap-2 ${
-                  activeTab === "notes"
-                    ? "bg-[#1C3829] text-[#FAF8F5] font-semibold"
-                    : "text-[#1C3829] dark:text-[#86EFAC] hover:bg-[#1C3829]/10 font-semibold"
-                }`}
-              >
-                <span className="text-[#8C6B3E] dark:text-[#E2C48E] font-bold">◈</span>
-                <span>Study Commons Revision Notes</span>
               </button>
             </div>
           ) : (

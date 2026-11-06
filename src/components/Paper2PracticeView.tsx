@@ -1,0 +1,1035 @@
+"use client";
+
+import React, { useState, useEffect, useMemo, useRef } from "react";
+import confetti from "canvas-confetti";
+import {
+  BookOpen,
+  FileText,
+  ChevronRight,
+  ChevronLeft,
+  CheckCircle2,
+  Clock,
+  Sparkles,
+  Download,
+  AlertCircle,
+  HelpCircle,
+  Eye,
+  RotateCcw,
+  ListOrdered,
+  Award,
+  Layers,
+  Search,
+  Check,
+  Cpu,
+  BarChart2,
+  ShieldCheck,
+} from "lucide-react";
+import {
+  PAPER2_DATABASE,
+  Paper2Scenario,
+  Paper2Question,
+  Paper2AppendixTable,
+} from "../lib/data/paper2-database";
+import {
+  evaluatePaper2Answer,
+  Paper2EvaluationResult,
+} from "../lib/engine/evaluator";
+import {
+  initializeWebLLM,
+  isQwenCachedLocally,
+  setQwenCachedLocally,
+  checkWebGPUSupport,
+  WebLLMStatus,
+  QWEN_MODEL_LABEL,
+} from "../lib/engine/webllm";
+import { awardBonusStudyCoins } from "../lib/cookies";
+
+interface Paper2PracticeViewProps {
+  initialScenarioId?: string;
+  onOpenStudySpace?: () => void;
+}
+
+export function Paper2PracticeView({
+  initialScenarioId = "P2_SET_01",
+  onOpenStudySpace,
+}: Paper2PracticeViewProps) {
+  // Active Scenario from the 100 available sets
+  const [selectedScenarioId, setSelectedScenarioId] = useState<string>(initialScenarioId);
+  const activeScenario: Paper2Scenario = useMemo(() => {
+    return PAPER2_DATABASE.find((s) => s.scenario_id === selectedScenarioId) || PAPER2_DATABASE[0];
+  }, [selectedScenarioId]);
+
+  // Case Study Pane tab: "main" | "app1" | "app2" | "app3"
+  const [caseTab, setCaseTab] = useState<"main" | "app1" | "app2" | "app3">("main");
+
+  // Step-by-step sequential questions: index 0 to 7 (1a, 1b, 2a, 2b, 3a, 3b, 4a, 4b)
+  const [currentQuestionIdx, setCurrentQuestionIdx] = useState<number>(0);
+  const activeQuestion: Paper2Question = useMemo(() => {
+    return activeScenario.questions[currentQuestionIdx] || activeScenario.questions[0];
+  }, [activeScenario, currentQuestionIdx]);
+
+  // Candidate answers stored per question index
+  const [answers, setAnswers] = useState<Record<number, string>>({});
+  // Evaluations stored per question index
+  const [evaluations, setEvaluations] = useState<Record<number, Paper2EvaluationResult>>({});
+  // Completed questions tracking (submitted)
+  const [completedIndices, setCompletedIndices] = useState<number[]>([]);
+  // Whether model answer is revealed for current question
+  const [showModelAnswer, setShowModelAnswer] = useState<boolean>(false);
+
+  // Scenario Selector Drawer/Modal State
+  const [showScenarioPicker, setShowScenarioPicker] = useState<boolean>(false);
+  const [searchQuery, setSearchQuery] = useState<string>("");
+
+  // Qwen AI Engine State
+  const [webllmEngine, setWebllmEngine] = useState<any>(null);
+  const [isWebGPUSupported, setIsWebGPUSupported] = useState<boolean>(true);
+  const [isModelDownloaded, setIsModelDownloaded] = useState<boolean>(() => {
+    return isQwenCachedLocally();
+  });
+  const [showDownloadPromptModal, setShowDownloadPromptModal] = useState<boolean>(false);
+  const [webllmStatus, setWebllmStatus] = useState<WebLLMStatus>({
+    isSupported: true,
+    isLoading: false,
+    isReady: false,
+    progressText: "",
+    progressPercent: 0,
+    error: null,
+  });
+  const [isEvaluating, setIsEvaluating] = useState<boolean>(false);
+
+  // Timer
+  const [timerSeconds, setTimerSeconds] = useState<number>(0);
+  const [timerActive, setTimerActive] = useState<boolean>(false);
+
+  // Check WebGPU capability on mount
+  useEffect(() => {
+    checkWebGPUSupport().then((supported) => {
+      setIsWebGPUSupported(supported);
+    });
+  }, []);
+
+  // Timer interval
+  useEffect(() => {
+    let interval: any = null;
+    if (timerActive) {
+      interval = setInterval(() => {
+        setTimerSeconds((prev) => prev + 1);
+      }, 1000);
+    }
+    return () => clearInterval(interval);
+  }, [timerActive]);
+
+  // Format timer
+  const formatTime = (secs: number) => {
+    const m = Math.floor(secs / 60);
+    const s = secs % 60;
+    return `${m}:${s < 10 ? "0" : ""}${s}`;
+  };
+
+  // Handler to start loading Qwen 3.5 0.8B
+  const handleDownloadQwenModel = async () => {
+    try {
+      setShowDownloadPromptModal(false);
+      setWebllmStatus((prev) => ({
+        ...prev,
+        isLoading: true,
+        progressText: "Initiating Qwen 3.5 0.8B download...",
+        progressPercent: 5,
+      }));
+
+      const engine = await initializeWebLLM((status) => {
+        setWebllmStatus(status);
+        if (status.isReady) {
+          setIsModelDownloaded(true);
+          setQwenCachedLocally(true);
+        }
+      });
+
+      setWebllmEngine(engine);
+      setIsModelDownloaded(true);
+      setQwenCachedLocally(true);
+      setWebllmStatus({
+        isSupported: true,
+        isLoading: false,
+        isReady: true,
+        progressText: "Qwen 3.5 0.8B Cached and Ready",
+        progressPercent: 100,
+        error: null,
+      });
+    } catch (err: any) {
+      console.error("Failed to load Qwen model:", err);
+      setWebllmStatus({
+        isSupported: false,
+        isLoading: false,
+        isReady: false,
+        progressText: "Could not initialize WebGPU pipeline.",
+        progressPercent: 0,
+        error: err?.message || "WebGPU initialization failed.",
+      });
+    }
+  };
+
+  // Trigger evaluation
+  const handleSubmitCurrentQuestion = async () => {
+    const text = (answers[currentQuestionIdx] || "").trim();
+    if (!text) return;
+
+    // If Qwen is not loaded yet, prompt student once
+    if (!webllmEngine && !isModelDownloaded && !localStorage.getItem("qwen_prompt_dismissed")) {
+      setShowDownloadPromptModal(true);
+      return;
+    }
+
+    setIsEvaluating(true);
+    setTimerActive(false);
+
+    try {
+      const evalRes = await evaluatePaper2Answer({
+        questionNumber: activeQuestion.number,
+        questionText: activeQuestion.question_text,
+        markValue: activeQuestion.mark_value,
+        markScheme: activeQuestion.mark_scheme,
+        modelAnswer: activeQuestion.model_answer,
+        validAppWords: activeQuestion.qwen_marking_keys?.valid_app_words || [],
+        studentAnswer: text,
+        caseMainStem: activeScenario.case_study_insert.main_stem,
+        webllmEngine: webllmEngine,
+      });
+
+      setEvaluations((prev) => ({ ...prev, [currentQuestionIdx]: evalRes }));
+      if (!completedIndices.includes(currentQuestionIdx)) {
+        setCompletedIndices((prev) => [...prev, currentQuestionIdx]);
+      }
+
+      // Bonus coins for completing a Paper 2 question
+      const coinsEarned = evalRes.totalScore * 5 + 10;
+      awardBonusStudyCoins(coinsEarned);
+
+      // Trigger confetti if high level achieved
+      if (evalRes.level.includes("Level 3") || evalRes.level.includes("Band 3") || evalRes.totalScore >= 7) {
+        confetti({
+          particleCount: 50,
+          spread: 60,
+          origin: { y: 0.7 },
+        });
+      }
+    } catch (err) {
+      console.error("Evaluation error:", err);
+    } finally {
+      setIsEvaluating(false);
+    }
+  };
+
+  // Navigate to next question (only if current is completed or has evaluation)
+  const handleNextQuestion = () => {
+    if (currentQuestionIdx < activeScenario.questions.length - 1) {
+      setCurrentQuestionIdx((prev) => prev + 1);
+      setShowModelAnswer(false);
+      setTimerSeconds(0);
+      setTimerActive(true);
+    }
+  };
+
+  const handlePrevQuestion = () => {
+    if (currentQuestionIdx > 0) {
+      setCurrentQuestionIdx((prev) => prev - 1);
+      setShowModelAnswer(false);
+    }
+  };
+
+  // Current Scenario index (0 to 99, representing Q1 to Q100)
+  const currentScenarioIdx = useMemo(() => {
+    const idx = PAPER2_DATABASE.findIndex((s) => s.scenario_id === selectedScenarioId);
+    return idx >= 0 ? idx : 0;
+  }, [selectedScenarioId]);
+
+  // Stepper handlers to move between Q1 and Q100
+  const handlePrevScenario = () => {
+    const prevIdx = (currentScenarioIdx - 1 + PAPER2_DATABASE.length) % PAPER2_DATABASE.length;
+    handleSelectScenario(PAPER2_DATABASE[prevIdx].scenario_id);
+  };
+
+  const handleNextScenario = () => {
+    const nextIdx = (currentScenarioIdx + 1) % PAPER2_DATABASE.length;
+    handleSelectScenario(PAPER2_DATABASE[nextIdx].scenario_id);
+  };
+
+  // Switch active scenario
+  const handleSelectScenario = (id: string) => {
+    setSelectedScenarioId(id);
+    setCurrentQuestionIdx(0);
+    setAnswers({});
+    setEvaluations({});
+    setCompletedIndices([]);
+    setShowModelAnswer(false);
+    setShowScenarioPicker(false);
+    setCaseTab("main");
+  };
+
+  // Filtered scenarios for search
+  const filteredScenarios = useMemo(() => {
+    if (!searchQuery.trim()) return PAPER2_DATABASE;
+    const q = searchQuery.toLowerCase();
+    return PAPER2_DATABASE.filter(
+      (s) =>
+        s.scenario_id.toLowerCase().includes(q) ||
+        s.case_study_insert.main_stem.toLowerCase().includes(q)
+    );
+  }, [searchQuery]);
+
+  const currentEval = evaluations[currentQuestionIdx];
+  const isCurrentQuestionCompleted = completedIndices.includes(currentQuestionIdx);
+
+  // Render Appendix 2 table nicely if formatted as table
+  const renderAppendix2Content = (data: any) => {
+    if (!data) return <p className="text-sm italic text-neutral-500">No financial data provided.</p>;
+    if (typeof data === "string") {
+      return <p className="text-sm leading-relaxed whitespace-pre-line text-neutral-800 dark:text-neutral-200">{data}</p>;
+    }
+    const table: Paper2AppendixTable = data;
+    return (
+      <div className="space-y-3">
+        {table.title && (
+          <h4 className="text-xs font-bold uppercase tracking-wider text-[#0F2042] dark:text-[#38BDF8]">
+            {table.title}
+          </h4>
+        )}
+        {table.headers && table.rows && (
+          <div className="overflow-x-auto rounded-lg border border-[#E7E5E4] dark:border-neutral-800">
+            <table className="w-full text-xs text-left">
+              <thead className="bg-[#F5F5F4] dark:bg-neutral-800/80 text-neutral-700 dark:text-neutral-300 font-bold border-b border-[#E7E5E4] dark:border-neutral-800">
+                <tr>
+                  {table.headers.map((h, idx) => (
+                    <th key={idx} className="px-3 py-2">
+                      {h}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#E7E5E4] dark:divide-neutral-800 font-mono">
+                {table.rows.map((row, rIdx) => (
+                  <tr key={rIdx} className="hover:bg-neutral-50 dark:hover:bg-neutral-900/50">
+                    {row.map((cell, cIdx) => (
+                      <td
+                        key={cIdx}
+                        className={`px-3 py-2 ${cIdx === 0 ? "font-sans font-medium text-neutral-800 dark:text-neutral-200" : "text-neutral-600 dark:text-neutral-400"}`}
+                      >
+                        {String(cell)}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  return (
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 transition-colors">
+      {/* Top Banner / Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-5">
+        <div>
+          <div className="flex items-center gap-2 mb-1">
+            <span className="px-2 py-0.5 rounded text-[11px] font-mono font-bold bg-[#0F2042] text-white dark:bg-[#38BDF8] dark:text-black">
+              PAPER 2 SIMULATOR
+            </span>
+            <span className="text-xs text-[#57534E] dark:text-neutral-400 font-medium">
+              100 Authentic Case Studies (Q1–Q100)
+            </span>
+          </div>
+          <h1 className="font-academic-serif text-2xl sm:text-3xl font-bold text-[#0F2042] dark:text-white flex items-center gap-2">
+            Paper 2 Practice Studio
+          </h1>
+          <p className="text-xs sm:text-sm text-[#57534E] dark:text-neutral-400">
+            Split-screen case study analysis with Appendices 1, 2, and 3. Sequential submission with local Qwen 3.5 0.8B level evaluation.
+          </p>
+        </div>
+
+        {/* AI Model Status Badge */}
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              if (!webllmEngine) {
+                handleDownloadQwenModel();
+              }
+            }}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all cursor-pointer ${
+              webllmEngine || isModelDownloaded
+                ? "bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border-emerald-300 dark:border-emerald-800"
+                : webllmStatus.isLoading
+                ? "bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-400 border-amber-300 dark:border-amber-800"
+                : "bg-white dark:bg-neutral-900 text-neutral-700 dark:text-neutral-300 border-neutral-300 dark:border-neutral-700 hover:bg-neutral-50"
+            }`}
+            title="Local in-browser Qwen 3.5 0.8B AI model status"
+          >
+            <Cpu className="w-3.5 h-3.5" />
+            <span>
+              {webllmEngine
+                ? "Qwen 3.5 0.8B Active"
+                : isModelDownloaded
+                ? "Qwen 3.5 0.8B Cached"
+                : webllmStatus.isLoading
+                ? `Downloading (${webllmStatus.progressPercent}%)`
+                : "Download Qwen 3.5 0.8B"}
+            </span>
+            {(webllmEngine || isModelDownloaded) && <Check className="w-3.5 h-3.5 text-emerald-500" />}
+          </button>
+        </div>
+      </div>
+
+      {/* Scenario Navigator: Stepper (Prev / Next) + Dropdown (Q1 to Q100) */}
+      <div className="bg-white dark:bg-neutral-900 border border-[#E7E5E4] dark:border-neutral-800 rounded-xl p-3 sm:p-4 shadow-xs mb-6">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          {/* Left: Case study descriptor and quick indicator */}
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="px-2.5 py-1 rounded-md bg-[#0F2042] text-white dark:bg-white dark:text-black font-mono font-bold text-xs shrink-0">
+              Q{currentScenarioIdx + 1} of 100
+            </span>
+            <div className="text-xs truncate">
+              <span className="font-bold text-[#0F2042] dark:text-white mr-1.5 font-mono">
+                {activeScenario.scenario_id}
+              </span>
+              <span className="text-neutral-500 dark:text-neutral-400 hidden sm:inline truncate">
+                — {activeScenario.case_study_insert.main_stem.slice(0, 65)}...
+              </span>
+            </div>
+          </div>
+
+          {/* Right: Stepper and Dropdown */}
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={handlePrevScenario}
+              className="px-2.5 sm:px-3 py-1.5 rounded-lg border border-slate-300 dark:border-neutral-700 bg-white dark:bg-black text-xs font-semibold hover:bg-[#F5F5F4] dark:hover:bg-neutral-800 text-[#1C1917] dark:text-white cursor-pointer transition-colors active:scale-95"
+              title="Previous Question (Q1–Q100)"
+            >
+              ← Prev
+            </button>
+
+            {/* Dropdown for Q1 to Q100 */}
+            <select
+              value={selectedScenarioId}
+              onChange={(e) => handleSelectScenario(e.target.value)}
+              className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-neutral-700 bg-white dark:bg-black text-xs font-mono font-bold text-[#0F2042] dark:text-white cursor-pointer focus:ring-2 focus:ring-[#0F2042] dark:focus:ring-white focus:outline-none max-w-[155px] sm:max-w-[210px] truncate"
+              aria-label="Select Question (Q1 to Q100)"
+            >
+              {PAPER2_DATABASE.map((s, idx) => (
+                <option key={s.scenario_id} value={s.scenario_id}>
+                  {`Q${idx + 1}: ${s.scenario_id}`}
+                </option>
+              ))}
+            </select>
+
+            <button
+              type="button"
+              onClick={handleNextScenario}
+              className="px-2.5 sm:px-3 py-1.5 rounded-lg border border-slate-300 dark:border-neutral-700 bg-white dark:bg-black text-xs font-semibold hover:bg-[#F5F5F4] dark:hover:bg-neutral-800 text-[#1C1917] dark:text-white cursor-pointer transition-colors active:scale-95"
+              title="Next Question (Q1–Q100)"
+            >
+              Next →
+            </button>
+
+            {/* Search drawer toggle button */}
+            <button
+              type="button"
+              onClick={() => setShowScenarioPicker(true)}
+              className="p-1.5 rounded-lg border border-slate-300 dark:border-neutral-700 bg-white dark:bg-black text-neutral-600 dark:text-neutral-300 hover:bg-[#F5F5F4] dark:hover:bg-neutral-800 cursor-pointer"
+              title="Search all 100 questions"
+            >
+              <Search className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Model Loading Progress Bar (if loading) */}
+      {webllmStatus.isLoading && (
+        <div className="mb-6 p-4 rounded-xl border border-amber-200 dark:border-amber-800/60 bg-amber-50/70 dark:bg-amber-950/30">
+          <div className="flex items-center justify-between text-xs font-medium text-amber-800 dark:text-amber-300 mb-2">
+            <span className="flex items-center gap-2">
+              <Download className="w-3.5 h-3.5 animate-bounce" />
+              {webllmStatus.progressText || "Downloading Qwen 3.5 0.8B AI model weights into persistent browser cache..."}
+            </span>
+            <span className="font-mono font-bold">{webllmStatus.progressPercent}%</span>
+          </div>
+          <div className="w-full h-2 bg-amber-200 dark:bg-amber-900 rounded-full overflow-hidden">
+            <div
+              className="h-full bg-amber-500 dark:bg-amber-400 transition-all duration-300"
+              style={{ width: `${webllmStatus.progressPercent}%` }}
+            />
+          </div>
+          <p className="text-[11px] text-amber-700 dark:text-amber-400 mt-1.5">
+            Once downloaded, model weights stay cached permanently in your browser storage. You won't have to download them again!
+          </p>
+        </div>
+      )}
+
+      {/* Main Split-Screen Workspace */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* ======================================================== */}
+        {/* LEFT COLUMN (COL 1-5): CASE STUDY AREA WITH APPENDIX TABS */}
+        {/* ======================================================== */}
+        <div className="lg:col-span-5 bg-white dark:bg-neutral-900 border border-[#E7E5E4] dark:border-neutral-800 rounded-2xl shadow-xs overflow-hidden flex flex-col h-[750px]">
+          {/* Header Bar with Case ID and Appendix Navigation Buttons */}
+          <div className="p-3.5 border-b border-[#E7E5E4] dark:border-neutral-800 bg-[#FAF9F6] dark:bg-black/40">
+            <div className="flex items-center justify-between mb-2.5">
+              <span className="text-[11px] font-mono font-bold uppercase tracking-wider text-[#0F2042] dark:text-[#38BDF8]">
+                Q{currentScenarioIdx + 1} · {activeScenario.scenario_id} · CASE STUDY INSERT
+              </span>
+              <button
+                type="button"
+                onClick={() => setShowScenarioPicker(true)}
+                className="text-[11px] font-semibold text-neutral-500 hover:text-neutral-900 dark:hover:text-neutral-200 underline cursor-pointer"
+              >
+                All 100 Questions ↗
+              </button>
+            </div>
+
+            {/* Case Study & Appendix Buttons */}
+            <div className="grid grid-cols-4 gap-1 p-1 bg-neutral-200/60 dark:bg-neutral-800 rounded-lg">
+              <button
+                type="button"
+                onClick={() => setCaseTab("main")}
+                className={`py-1.5 px-2 text-[11px] font-bold rounded-md transition-all cursor-pointer truncate ${
+                  caseTab === "main"
+                    ? "bg-white dark:bg-neutral-900 text-[#0F2042] dark:text-white shadow-xs"
+                    : "text-neutral-600 dark:text-neutral-400 hover:text-neutral-900"
+                }`}
+                title="Main Case Study Scenario"
+              >
+                Main Stem
+              </button>
+              <button
+                type="button"
+                onClick={() => setCaseTab("app1")}
+                className={`py-1.5 px-2 text-[11px] font-bold rounded-md transition-all cursor-pointer truncate ${
+                  caseTab === "app1"
+                    ? "bg-white dark:bg-neutral-900 text-[#0F2042] dark:text-white shadow-xs"
+                    : "text-neutral-600 dark:text-neutral-400 hover:text-neutral-900"
+                }`}
+                title="Appendix 1: Marketing & Operations Data"
+              >
+                Appendix 1
+              </button>
+              <button
+                type="button"
+                onClick={() => setCaseTab("app2")}
+                className={`py-1.5 px-2 text-[11px] font-bold rounded-md transition-all cursor-pointer truncate ${
+                  caseTab === "app2"
+                    ? "bg-white dark:bg-neutral-900 text-[#0F2042] dark:text-white shadow-xs"
+                    : "text-neutral-600 dark:text-neutral-400 hover:text-neutral-900"
+                }`}
+                title="Appendix 2: Financial Accounts & Balance Sheet"
+              >
+                Appendix 2
+              </button>
+              <button
+                type="button"
+                onClick={() => setCaseTab("app3")}
+                className={`py-1.5 px-2 text-[11px] font-bold rounded-md transition-all cursor-pointer truncate ${
+                  caseTab === "app3"
+                    ? "bg-white dark:bg-neutral-900 text-[#0F2042] dark:text-white shadow-xs"
+                    : "text-neutral-600 dark:text-neutral-400 hover:text-neutral-900"
+                }`}
+                title="Appendix 3: External Environment & Economic Gazette"
+              >
+                Appendix 3
+              </button>
+            </div>
+          </div>
+
+          {/* Scrollable Content Body */}
+          <div className="flex-1 overflow-y-auto p-5 space-y-4 font-sans text-neutral-800 dark:text-neutral-200">
+            {caseTab === "main" && (
+              <div className="space-y-4">
+                <div className="flex items-center gap-2">
+                  <span className="w-2 h-2 rounded-full bg-[#0F2042] dark:bg-[#38BDF8]" />
+                  <h3 className="font-academic-serif text-lg font-bold text-[#0F2042] dark:text-white">
+                    Primary Business Scenario
+                  </h3>
+                </div>
+                <p className="text-sm leading-relaxed text-neutral-800 dark:text-neutral-200 font-sans">
+                  {activeScenario.case_study_insert.main_stem}
+                </p>
+                <div className="p-3 rounded-lg bg-neutral-50 dark:bg-neutral-800/40 border border-neutral-200 dark:border-neutral-800 text-xs text-neutral-600 dark:text-neutral-400">
+                  <p className="font-bold text-neutral-800 dark:text-neutral-200 mb-1">
+                    Examiner Context Reminder:
+                  </p>
+                  Use specific business metrics, product names, monetary sums, and employee details in your answers to score full AO2 Application marks.
+                </div>
+              </div>
+            )}
+
+            {caseTab === "app1" && (
+              <div className="space-y-4">
+                <div className="flex items-center gap-2">
+                  <span className="w-2 h-2 rounded-full bg-blue-500" />
+                  <h3 className="font-academic-serif text-lg font-bold text-[#0F2042] dark:text-white">
+                    Appendix 1: Marketing & Operations Extract
+                  </h3>
+                </div>
+                <div className="p-4 rounded-xl border border-blue-200 dark:border-blue-900/40 bg-blue-50/50 dark:bg-blue-950/20 text-sm leading-relaxed text-neutral-800 dark:text-neutral-200 font-sans whitespace-pre-line">
+                  {typeof activeScenario.case_study_insert.appendix_1_marketing_ops === "string"
+                    ? activeScenario.case_study_insert.appendix_1_marketing_ops
+                    : JSON.stringify(activeScenario.case_study_insert.appendix_1_marketing_ops, null, 2)}
+                </div>
+              </div>
+            )}
+
+            {caseTab === "app2" && (
+              <div className="space-y-4">
+                <div className="flex items-center gap-2">
+                  <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                  <h3 className="font-academic-serif text-lg font-bold text-[#0F2042] dark:text-white">
+                    Appendix 2: Financial Information & Accounts
+                  </h3>
+                </div>
+                {renderAppendix2Content(activeScenario.case_study_insert.appendix_2_financial_data)}
+              </div>
+            )}
+
+            {caseTab === "app3" && (
+              <div className="space-y-4">
+                <div className="flex items-center gap-2">
+                  <span className="w-2 h-2 rounded-full bg-purple-500" />
+                  <h3 className="font-academic-serif text-lg font-bold text-[#0F2042] dark:text-white">
+                    Appendix 3: External Environment & Economic Conditions
+                  </h3>
+                </div>
+                <div className="p-4 rounded-xl border border-purple-200 dark:border-purple-900/40 bg-purple-50/50 dark:bg-purple-950/20 text-sm leading-relaxed text-neutral-800 dark:text-neutral-200 font-sans whitespace-pre-line">
+                  {typeof activeScenario.case_study_insert.appendix_3_external_environment === "string"
+                    ? activeScenario.case_study_insert.appendix_3_external_environment
+                    : JSON.stringify(activeScenario.case_study_insert.appendix_3_external_environment, null, 2)}
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* ======================================================== */}
+        {/* RIGHT COLUMN (COL 6-12): STEP-BY-STEP QUESTION INTERFACE */}
+        {/* ======================================================== */}
+        <div className="lg:col-span-7 space-y-4">
+          {/* Question Sequence Nav (1a, 1b, 2a, 2b, 3a, 3b, 4a, 4b) */}
+          <div className="bg-white dark:bg-neutral-900 border border-[#E7E5E4] dark:border-neutral-800 rounded-xl p-3 shadow-xs">
+            <div className="flex items-center justify-between mb-2">
+              <span className="text-xs font-bold text-neutral-600 dark:text-neutral-400">
+                Step-by-Step Questions (Submit each before proceeding):
+              </span>
+              <div className="flex items-center gap-2 text-xs font-mono font-medium text-neutral-500">
+                <Clock className="w-3.5 h-3.5" />
+                <span>{formatTime(timerSeconds)}</span>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-8 gap-1.5">
+              {activeScenario.questions.map((q, idx) => {
+                const isSelected = idx === currentQuestionIdx;
+                const isCompleted = completedIndices.includes(idx);
+                const hasScore = evaluations[idx] !== undefined;
+
+                return (
+                  <button
+                    key={idx}
+                    type="button"
+                    onClick={() => {
+                      setCurrentQuestionIdx(idx);
+                      setShowModelAnswer(false);
+                    }}
+                    className={`py-2 px-1 text-center rounded-lg border text-xs font-bold transition-all cursor-pointer flex flex-col items-center justify-center ${
+                      isSelected
+                        ? "bg-[#0F2042] dark:bg-white text-white dark:text-black border-[#0F2042] dark:border-white shadow-xs"
+                        : isCompleted
+                        ? "bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800"
+                        : "bg-white dark:bg-neutral-900 text-neutral-600 dark:text-neutral-400 border-neutral-200 dark:border-neutral-800 hover:bg-neutral-50"
+                    }`}
+                  >
+                    <span>{q.number}</span>
+                    <span className="text-[10px] opacity-75 font-normal">{q.mark_value}m</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Active Question Box */}
+          <div className="bg-white dark:bg-neutral-900 border border-[#E7E5E4] dark:border-neutral-800 rounded-2xl p-5 sm:p-6 shadow-xs space-y-4">
+            {/* Question Header */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[#E7E5E4] dark:border-neutral-800 pb-3">
+              <div className="flex items-center gap-2">
+                <span className="px-2.5 py-1 rounded-md text-xs font-bold bg-[#0F2042] dark:bg-[#38BDF8] text-white dark:text-black">
+                  Question {activeQuestion.number}
+                </span>
+                <span className="px-2 py-0.5 rounded text-xs font-bold bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-300 font-mono">
+                  {activeQuestion.mark_value} Marks
+                </span>
+                {activeQuestion.mark_value === 12 && (
+                  <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-purple-100 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300">
+                    Level 1–3 Marked
+                  </span>
+                )}
+              </div>
+
+              {isCurrentQuestionCompleted && currentEval && (
+                <div className="flex items-center gap-2">
+                  <span className="px-2.5 py-1 rounded-lg text-xs font-bold bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300">
+                    Awarded: {currentEval.totalScore}/{activeQuestion.mark_value} marks ({currentEval.level})
+                  </span>
+                </div>
+              )}
+            </div>
+
+            {/* Question Prompt */}
+            <h2 className="text-base sm:text-lg font-bold text-neutral-900 dark:text-white leading-snug">
+              {activeQuestion.question_text}
+            </h2>
+
+            {/* Candidate Response Textarea */}
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between text-xs text-neutral-500 dark:text-neutral-400">
+                <span>Write your response below:</span>
+                <span className="font-mono">
+                  {((answers[currentQuestionIdx] || "").trim().split(/\s+/).filter(Boolean).length)} words
+                </span>
+              </div>
+              <textarea
+                value={answers[currentQuestionIdx] || ""}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setAnswers((prev) => ({ ...prev, [currentQuestionIdx]: val }));
+                  if (!timerActive && val.trim().length > 0) {
+                    setTimerActive(true);
+                  }
+                }}
+                disabled={isEvaluating}
+                rows={7}
+                placeholder={`Draft your structured answer here for ${activeQuestion.mark_value} marks. Use specific case data and causal connectives...`}
+                className="w-full p-4 rounded-xl border border-neutral-300 dark:border-neutral-700 bg-neutral-50/50 dark:bg-black/50 text-neutral-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#0F2042] dark:focus:ring-[#38BDF8] text-sm leading-relaxed resize-y font-sans"
+              />
+            </div>
+
+            {/* Submission & Action Buttons */}
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleSubmitCurrentQuestion}
+                  disabled={isEvaluating || !(answers[currentQuestionIdx] || "").trim()}
+                  className="px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-[#0F2042] dark:bg-[#38BDF8] text-white dark:text-black hover:bg-[#1E3A8A] dark:hover:bg-[#0284C7] disabled:opacity-50 disabled:cursor-not-allowed transition-all cursor-pointer shadow-sm flex items-center gap-2"
+                >
+                  {isEvaluating ? (
+                    <>
+                      <Sparkles className="w-4 h-4 animate-spin" />
+                      <span>Assessing with Qwen 3.5 0.8B...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Sparkles className="w-4 h-4" />
+                      <span>{currentEval ? "Re-evaluate Response" : "Submit for Assessment"}</span>
+                    </>
+                  )}
+                </button>
+
+                {currentEval && (
+                  <button
+                    type="button"
+                    onClick={() => setShowModelAnswer((prev) => !prev)}
+                    className="px-3.5 py-2 rounded-xl text-xs font-semibold border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-800 text-neutral-700 dark:text-neutral-300 hover:bg-neutral-50 transition-colors cursor-pointer flex items-center gap-1.5"
+                  >
+                    <Eye className="w-3.5 h-3.5" />
+                    <span>{showModelAnswer ? "Hide Model Answer" : "Reveal Model Answer"}</span>
+                  </button>
+                )}
+              </div>
+
+              {/* Prev / Next Question Step Controls */}
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handlePrevQuestion}
+                  disabled={currentQuestionIdx === 0}
+                  className="px-3 py-2 rounded-lg border border-neutral-300 dark:border-neutral-700 text-xs font-semibold disabled:opacity-40 disabled:cursor-not-allowed hover:bg-neutral-50 dark:hover:bg-neutral-800 transition-colors cursor-pointer flex items-center gap-1"
+                >
+                  <ChevronLeft className="w-3.5 h-3.5" />
+                  <span>Previous</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleNextQuestion}
+                  disabled={currentQuestionIdx === activeScenario.questions.length - 1}
+                  className={`px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+                    isCurrentQuestionCompleted
+                      ? "bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs"
+                      : "border border-neutral-300 dark:border-neutral-700 text-neutral-700 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-800"
+                  }`}
+                >
+                  <span>Next Question</span>
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+
+            {/* Model Answer Box (if toggled) */}
+            {showModelAnswer && (
+              <div className="mt-4 p-4 rounded-xl border border-blue-200 dark:border-blue-900 bg-blue-50/60 dark:bg-blue-950/30 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-blue-900 dark:text-blue-300 uppercase tracking-wider flex items-center gap-1.5">
+                    <ShieldCheck className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+                    Official Cambridge Mark Scheme Exemplar
+                  </span>
+                  <span className="text-[11px] font-mono text-blue-700 dark:text-blue-400">
+                    Max: {activeQuestion.mark_value} Marks
+                  </span>
+                </div>
+                <p className="text-xs sm:text-sm text-neutral-800 dark:text-neutral-200 whitespace-pre-line leading-relaxed font-sans">
+                  {activeQuestion.model_answer}
+                </p>
+              </div>
+            )}
+
+            {/* Evaluation Results Card (if evaluated) */}
+            {currentEval && (
+              <div className="mt-6 border border-[#E7E5E4] dark:border-neutral-800 rounded-2xl p-5 bg-[#FAF9F6] dark:bg-black/60 space-y-4">
+                {/* Score & Level Banner */}
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-xl bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800">
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2">
+                      <span className="px-2.5 py-0.5 rounded text-xs font-bold bg-[#0F2042] dark:bg-[#38BDF8] text-white dark:text-black">
+                        {currentEval.level}
+                      </span>
+                      <span className="text-xs text-neutral-500 font-medium">
+                        {currentEval.isAiEvaluated ? "Evaluated with Qwen 3.5 0.8B Local AI" : "Evaluated with Cambridge Senior Examiner"}
+                      </span>
+                    </div>
+                    <p className="text-xs text-neutral-600 dark:text-neutral-400">
+                      {currentEval.levelDescription}
+                    </p>
+                  </div>
+
+                  <div className="text-right">
+                    <div className="text-2xl font-bold font-mono text-[#0F2042] dark:text-[#38BDF8]">
+                      {currentEval.totalScore} / {currentEval.maxMarks}
+                    </div>
+                    <div className="text-[11px] text-neutral-500 font-mono font-medium">
+                      {currentEval.percentage}% Mark
+                    </div>
+                  </div>
+                </div>
+
+                {/* AO Breakdown Grid */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="p-3 rounded-xl bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800">
+                    <div className="flex items-center justify-between text-xs font-bold text-neutral-800 dark:text-neutral-200 mb-1">
+                      <span>AO1: Knowledge</span>
+                      <span className="font-mono text-[#0F2042] dark:text-[#38BDF8]">
+                        {currentEval.aoBreakdown.ao1.score} / {currentEval.aoBreakdown.ao1.max}
+                      </span>
+                    </div>
+                    <p className="text-xs text-neutral-600 dark:text-neutral-400">
+                      {currentEval.aoBreakdown.ao1.feedback}
+                    </p>
+                  </div>
+
+                  <div className="p-3 rounded-xl bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800">
+                    <div className="flex items-center justify-between text-xs font-bold text-neutral-800 dark:text-neutral-200 mb-1">
+                      <span>AO2: Application</span>
+                      <span className="font-mono text-[#0F2042] dark:text-[#38BDF8]">
+                        {currentEval.aoBreakdown.ao2.score} / {currentEval.aoBreakdown.ao2.max}
+                      </span>
+                    </div>
+                    <p className="text-xs text-neutral-600 dark:text-neutral-400">
+                      {currentEval.aoBreakdown.ao2.feedback}
+                    </p>
+                  </div>
+
+                  <div className="p-3 rounded-xl bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800">
+                    <div className="flex items-center justify-between text-xs font-bold text-neutral-800 dark:text-neutral-200 mb-1">
+                      <span>AO3: Analysis</span>
+                      <span className="font-mono text-[#0F2042] dark:text-[#38BDF8]">
+                        {currentEval.aoBreakdown.ao3.score} / {currentEval.aoBreakdown.ao3.max}
+                      </span>
+                    </div>
+                    <p className="text-xs text-neutral-600 dark:text-neutral-400">
+                      {currentEval.aoBreakdown.ao3.feedback}
+                    </p>
+                  </div>
+
+                  {currentEval.aoBreakdown.ao4 && (
+                    <div className="p-3 rounded-xl bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800">
+                      <div className="flex items-center justify-between text-xs font-bold text-neutral-800 dark:text-neutral-200 mb-1">
+                        <span>AO4: Evaluation</span>
+                        <span className="font-mono text-[#0F2042] dark:text-[#38BDF8]">
+                          {currentEval.aoBreakdown.ao4.score} / {currentEval.aoBreakdown.ao4.max}
+                        </span>
+                      </div>
+                      <p className="text-xs text-neutral-600 dark:text-neutral-400">
+                        {currentEval.aoBreakdown.ao4.feedback}
+                      </p>
+                    </div>
+                  )}
+                </div>
+
+                {/* Examiner Commentary */}
+                <div className="p-4 rounded-xl bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 space-y-2">
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-neutral-500">
+                    Senior Examiner Notes & Recommendations
+                  </h4>
+                  <p className="text-xs sm:text-sm text-neutral-800 dark:text-neutral-200 leading-relaxed font-sans">
+                    {currentEval.examinerNotes}
+                  </p>
+
+                  {currentEval.improvements.length > 0 && (
+                    <div className="pt-2 border-t border-neutral-100 dark:border-neutral-800">
+                      <span className="text-xs font-bold text-amber-700 dark:text-amber-400">
+                        Key Next Steps:
+                      </span>
+                      <ul className="list-disc list-inside text-xs text-neutral-600 dark:text-neutral-400 space-y-0.5 mt-1">
+                        {currentEval.improvements.map((imp, idx) => (
+                          <li key={idx}>{imp}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* ======================================================== */}
+      {/* SCENARIO PICKER MODAL (100 Authentic Case Studies)       */}
+      {/* ======================================================== */}
+      {showScenarioPicker && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in">
+          <div className="bg-white dark:bg-neutral-900 border border-neutral-300 dark:border-neutral-700 rounded-2xl w-full max-w-3xl max-h-[85vh] flex flex-col shadow-2xl overflow-hidden">
+            <div className="p-5 border-b border-neutral-200 dark:border-neutral-800 flex items-center justify-between">
+              <div>
+                <h3 className="font-academic-serif text-xl font-bold text-neutral-900 dark:text-white">
+                  Cambridge 0264 Paper 2 Case Studies
+                </h3>
+                <p className="text-xs text-neutral-500">
+                  Select from 100 comprehensive case study sets with full 8-question sequences.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowScenarioPicker(false)}
+                className="p-1.5 rounded-lg text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800 cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+
+            {/* Search filter input */}
+            <div className="p-4 border-b border-neutral-200 dark:border-neutral-800 bg-[#FAF9F6] dark:bg-neutral-950">
+              <div className="relative">
+                <Search className="w-4 h-4 absolute left-3 top-3 text-neutral-400" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search case study ID, business type, or scenario keywords..."
+                  className="w-full pl-9 pr-4 py-2 text-xs rounded-xl border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-900 text-neutral-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#0F2042]"
+                />
+              </div>
+            </div>
+
+            {/* Scenarios Grid */}
+            <div className="p-4 overflow-y-auto flex-1 grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {filteredScenarios.map((scen) => {
+                const isCurrent = scen.scenario_id === selectedScenarioId;
+                const snippet = scen.case_study_insert.main_stem.slice(0, 130) + "...";
+                return (
+                  <button
+                    key={scen.scenario_id}
+                    type="button"
+                    onClick={() => handleSelectScenario(scen.scenario_id)}
+                    className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between ${
+                      isCurrent
+                        ? "bg-[#0F2042] text-white border-[#0F2042] shadow-sm"
+                        : "bg-white dark:bg-neutral-800/40 text-neutral-800 dark:text-neutral-200 border-neutral-200 dark:border-neutral-700 hover:border-neutral-400"
+                    }`}
+                  >
+                    <div>
+                      <div className="flex items-center justify-between mb-1">
+                        <span className={`text-[11px] font-mono font-bold ${isCurrent ? "text-blue-200" : "text-[#0F2042] dark:text-[#38BDF8]"}`}>
+                          {`Q${PAPER2_DATABASE.findIndex((s) => s.scenario_id === scen.scenario_id) + 1}: ${scen.scenario_id}`}
+                        </span>
+                        <span className="text-[10px] opacity-75 font-mono">8 questions</span>
+                      </div>
+                      <p className={`text-xs line-clamp-3 leading-relaxed ${isCurrent ? "text-neutral-200" : "text-neutral-600 dark:text-neutral-400"}`}>
+                        {snippet}
+                      </p>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ======================================================== */}
+      {/* QWEN 3.5 0.8B DOWNLOAD PROMPT MODAL                     */}
+      {/* ======================================================== */}
+      {showDownloadPromptModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in">
+          <div className="bg-white dark:bg-neutral-900 border border-neutral-300 dark:border-neutral-700 rounded-2xl w-full max-w-lg p-6 shadow-2xl space-y-4">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-full bg-blue-100 dark:bg-blue-950 flex items-center justify-center text-[#0F2042] dark:text-[#38BDF8]">
+                <Cpu className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="font-academic-serif text-lg font-bold text-neutral-900 dark:text-white">
+                  Download Local AI Model: Qwen 3.5 0.8B
+                </h3>
+                <p className="text-xs text-neutral-500">
+                  Runs 100% locally in-browser via WebGPU • Zero server cost
+                </p>
+              </div>
+            </div>
+
+            <div className="p-3.5 rounded-xl bg-[#FAF9F6] dark:bg-neutral-800/50 border border-neutral-200 dark:border-neutral-700 text-xs text-neutral-700 dark:text-neutral-300 space-y-2">
+              <p>
+                Paper 2 Senior Examiner uses local in-browser <strong>Qwen 3.5 0.8B</strong> to mark your answers directly against Cambridge mark schemes and determine your Level (Level 1, Level 2, or Level 3).
+              </p>
+              <div className="flex items-center gap-2 text-emerald-700 dark:text-emerald-400 font-medium">
+                <Check className="w-4 h-4 shrink-0" />
+                <span>Once downloaded (~320 MB), weights stay cached permanently so you never have to re-download.</span>
+              </div>
+            </div>
+
+            <div className="flex flex-col sm:flex-row items-center gap-2 pt-2">
+              <button
+                type="button"
+                onClick={handleDownloadQwenModel}
+                className="w-full sm:flex-1 py-2.5 px-4 rounded-xl text-xs sm:text-sm font-bold bg-[#0F2042] dark:bg-[#38BDF8] text-white dark:text-black hover:bg-[#1E3A8A] transition-colors cursor-pointer flex items-center justify-center gap-2 shadow-xs"
+              >
+                <Download className="w-4 h-4" />
+                <span>Download Qwen 3.5 0.8B (~320MB)</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  localStorage.setItem("qwen_prompt_dismissed", "true");
+                  setShowDownloadPromptModal(false);
+                  handleSubmitCurrentQuestion();
+                }}
+                className="w-full sm:w-auto py-2.5 px-4 rounded-xl text-xs font-semibold border border-neutral-300 dark:border-neutral-700 hover:bg-neutral-50 dark:hover:bg-neutral-800 text-neutral-700 dark:text-neutral-300 transition-colors cursor-pointer"
+              >
+                Instant Examiner (No Download)
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

@@ -76,6 +76,13 @@ export function Paper2PracticeView({
   const [completedIndices, setCompletedIndices] = useState<number[]>([]);
   // Whether model answer is revealed for current question
   const [showModelAnswer, setShowModelAnswer] = useState<boolean>(false);
+  // Whether exact 0264 mark scheme rubric is revealed for current question
+  const [showMarkSchemeRubric, setShowMarkSchemeRubric] = useState<boolean>(false);
+
+  // Manual score override & self-assessment panel state
+  const [showOverridePanel, setShowOverridePanel] = useState<boolean>(false);
+  const [overrideScore, setOverrideScore] = useState<number>(0);
+  const [overrideReason, setOverrideReason] = useState<string>("");
 
   // Scenario Selector Drawer/Modal State
   const [showScenarioPicker, setShowScenarioPicker] = useState<boolean>(false);
@@ -221,11 +228,154 @@ export function Paper2PracticeView({
     }
   };
 
+  // Sync override score when current question or scenario changes
+  useEffect(() => {
+    const cur = evaluations[currentQuestionIdx];
+    if (cur) {
+      setOverrideScore(cur.totalScore);
+    } else {
+      setOverrideScore(activeQuestion.mark_value === 12 ? 8 : 5);
+    }
+    setOverrideReason("");
+    setShowOverridePanel(false);
+    setShowMarkSchemeRubric(false);
+  }, [currentQuestionIdx, activeScenario]);
+
+  // Handle manual score override / self-assessment
+  const handleApplyManualOverride = (newScore: number, customReason?: string) => {
+    const maxMarks = activeQuestion.mark_value;
+    const clampedScore = Math.max(0, Math.min(maxMarks, Math.round(newScore)));
+    const existingEval = evaluations[currentQuestionIdx];
+    const originalAiScore = existingEval?.originalAiScore ?? existingEval?.totalScore;
+
+    let levelName = "";
+    let levelDesc = "";
+    if (maxMarks === 12) {
+      if (clampedScore >= 9) {
+        levelName = "Level 3 (9–12 marks)";
+        levelDesc = "Detailed discussion of all options in context with a fully supported recommendation.";
+      } else if (clampedScore >= 5) {
+        levelName = "Level 2 (5–8 marks)";
+        levelDesc = "Detailed analysis of advantages/disadvantages of options in business context.";
+      } else if (clampedScore >= 1) {
+        levelName = "Level 1 (1–4 marks)";
+        levelDesc = "Outline of concepts or generic points with limited business application.";
+      } else {
+        levelName = "Level 0 (0 marks)";
+        levelDesc = "No creditable points identified.";
+      }
+    } else {
+      if (clampedScore >= 7) {
+        levelName = "Maximum Band (7–8 marks)";
+        levelDesc = "Exemplar knowledge, strong application to case facts, and thorough developed analysis.";
+      } else if (clampedScore >= 5) {
+        levelName = "Strong Band (5–6 marks)";
+        levelDesc = "Accurate business concepts with applied analytical reasoning.";
+      } else if (clampedScore >= 3) {
+        levelName = "Moderate Band (3–4 marks)";
+        levelDesc = "Basic knowledge with limited contextual application.";
+      } else if (clampedScore >= 1) {
+        levelName = "Basic Band (1–2 marks)";
+        levelDesc = "Identification of points without development.";
+      } else {
+        levelName = "0 marks";
+        levelDesc = "No creditable response.";
+      }
+    }
+
+    const ao1Max = 2;
+    const ao2Max = maxMarks === 12 ? 3 : 2;
+    const ao3Max = 4;
+    const ao4Max = maxMarks === 12 ? 3 : 0;
+
+    const ao1Score = Math.min(ao1Max, Math.round((clampedScore / maxMarks) * ao1Max));
+    const ao2Score = Math.min(ao2Max, Math.round((clampedScore / maxMarks) * ao2Max));
+    const ao3Score = Math.min(ao3Max, Math.round((clampedScore / maxMarks) * ao3Max));
+    const ao4Score = maxMarks === 12 ? Math.max(0, clampedScore - (ao1Score + ao2Score + ao3Score)) : 0;
+
+    const reasonText = customReason?.trim() || overrideReason.trim();
+
+    const updatedEval: Paper2EvaluationResult = {
+      totalScore: clampedScore,
+      maxMarks: maxMarks,
+      level: levelName,
+      levelDescription: levelDesc,
+      percentage: Math.round((clampedScore / maxMarks) * 100),
+      aoBreakdown: {
+        ao1: {
+          score: ao1Score,
+          max: ao1Max,
+          feedback: `Knowledge & Understanding self-assessed against 0264 mark scheme (${ao1Score}/${ao1Max}).`,
+        },
+        ao2: {
+          score: ao2Score,
+          max: ao2Max,
+          feedback: `Contextual application to case scenario verified by student (${ao2Score}/${ao2Max}).`,
+        },
+        ao3: {
+          score: ao3Score,
+          max: ao3Max,
+          feedback: `Chain of analytical cause-and-effect reasoning self-assessed (${ao3Score}/${ao3Max}).`,
+        },
+        ...(maxMarks === 12
+          ? {
+              ao4: {
+                score: ao4Score,
+                max: ao4Max,
+                feedback: `Evaluation & justified recommendation self-assessed (${ao4Score}/${ao4Max}).`,
+              },
+            }
+          : {}),
+      },
+      strengths: existingEval?.strengths?.length
+        ? existingEval.strengths
+        : ["Self-assessed response aligned with official Cambridge 0264 Paper 2 rubric."],
+      improvements: existingEval?.improvements?.length
+        ? existingEval.improvements
+        : ["Ensure direct references to case facts and figures under strict exam conditions."],
+      examinerNotes: `[Student Self-Assessed Override] Awarded ${clampedScore}/${maxMarks} marks (${levelName}).${
+        originalAiScore !== undefined ? ` (Original automated AI score: ${originalAiScore}/${maxMarks}).` : ""
+      }${reasonText ? ` Override reason: "${reasonText}"` : ""}`,
+      isAiEvaluated: existingEval?.isAiEvaluated ?? false,
+      appWordsFound: existingEval?.appWordsFound || activeQuestion.qwen_marking_keys?.valid_app_words || [],
+      evaluatedAt: new Date().toISOString(),
+      isManuallyOverridden: true,
+      originalAiScore: originalAiScore,
+      overrideReason: reasonText,
+    };
+
+    setEvaluations((prev) => ({ ...prev, [currentQuestionIdx]: updatedEval }));
+    if (!completedIndices.includes(currentQuestionIdx)) {
+      setCompletedIndices((prev) => [...prev, currentQuestionIdx]);
+    }
+
+    const previousScore = existingEval?.totalScore ?? 0;
+    if (clampedScore > previousScore) {
+      const diff = clampedScore - previousScore;
+      awardBonusStudyCoins(diff * 5);
+    }
+
+    if (clampedScore >= (maxMarks === 12 ? 9 : 7)) {
+      confetti({ particleCount: 45, spread: 55, origin: { y: 0.7 } });
+    }
+
+    setShowOverridePanel(false);
+  };
+
+  const handleResetToAiScore = () => {
+    const existingEval = evaluations[currentQuestionIdx];
+    if (existingEval && existingEval.originalAiScore !== undefined) {
+      handleApplyManualOverride(existingEval.originalAiScore, "Restored original AI evaluation mark.");
+    }
+  };
+
   // Navigate to next question (only if current is completed or has evaluation)
   const handleNextQuestion = () => {
     if (currentQuestionIdx < activeScenario.questions.length - 1) {
       setCurrentQuestionIdx((prev) => prev + 1);
       setShowModelAnswer(false);
+      setShowMarkSchemeRubric(false);
+      setShowOverridePanel(false);
       setTimerSeconds(0);
       setTimerActive(true);
     }
@@ -235,6 +385,8 @@ export function Paper2PracticeView({
     if (currentQuestionIdx > 0) {
       setCurrentQuestionIdx((prev) => prev - 1);
       setShowModelAnswer(false);
+      setShowMarkSchemeRubric(false);
+      setShowOverridePanel(false);
     }
   };
 
@@ -388,11 +540,11 @@ export function Paper2PracticeView({
           {/* Left: Case study descriptor and quick indicator */}
           <div className="flex items-center gap-2.5 min-w-0">
             <span className="px-2.5 py-1 rounded-md bg-[#0F2042] text-white dark:bg-white dark:text-black font-mono font-bold text-xs shrink-0">
-              Q{currentScenarioIdx + 1} of 100
+              {currentScenarioIdx + 1} / 100
             </span>
             <div className="text-xs truncate">
               <span className="font-bold text-[#0F2042] dark:text-white mr-1.5 font-mono">
-                {activeScenario.scenario_id}
+                Set {currentScenarioIdx + 1}
               </span>
               <span className="text-neutral-500 dark:text-neutral-400 hidden sm:inline truncate">
                 — {activeScenario.case_study_insert.main_stem.slice(0, 65)}...
@@ -406,21 +558,21 @@ export function Paper2PracticeView({
               type="button"
               onClick={handlePrevScenario}
               className="px-2.5 sm:px-3 py-1.5 rounded-lg border border-slate-300 dark:border-neutral-700 bg-white dark:bg-black text-xs font-semibold hover:bg-[#F5F5F4] dark:hover:bg-neutral-800 text-[#1C1917] dark:text-white cursor-pointer transition-colors active:scale-95"
-              title="Previous Question (Q1–Q100)"
+              title="Previous Set (Set 1–100)"
             >
               ← Prev
             </button>
 
-            {/* Dropdown for Q1 to Q100 */}
+            {/* Dropdown for Set 1 to 100 */}
             <select
               value={selectedScenarioId}
               onChange={(e) => handleSelectScenario(e.target.value)}
               className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-neutral-700 bg-white dark:bg-black text-xs font-mono font-bold text-[#0F2042] dark:text-white cursor-pointer focus:ring-2 focus:ring-[#0F2042] dark:focus:ring-white focus:outline-none max-w-[155px] sm:max-w-[210px] truncate"
-              aria-label="Select Question (Q1 to Q100)"
+              aria-label="Select Paper 2 Set (1 to 100)"
             >
               {PAPER2_DATABASE.map((s, idx) => (
                 <option key={s.scenario_id} value={s.scenario_id}>
-                  {`Q${idx + 1}: ${s.scenario_id}`}
+                  {`Set ${idx + 1} (${idx + 1} / 100)`}
                 </option>
               ))}
             </select>
@@ -429,7 +581,7 @@ export function Paper2PracticeView({
               type="button"
               onClick={handleNextScenario}
               className="px-2.5 sm:px-3 py-1.5 rounded-lg border border-slate-300 dark:border-neutral-700 bg-white dark:bg-black text-xs font-semibold hover:bg-[#F5F5F4] dark:hover:bg-neutral-800 text-[#1C1917] dark:text-white cursor-pointer transition-colors active:scale-95"
-              title="Next Question (Q1–Q100)"
+              title="Next Set (Set 1–100)"
             >
               Next →
             </button>
@@ -479,14 +631,14 @@ export function Paper2PracticeView({
           <div className="p-3.5 border-b border-[#E7E5E4] dark:border-neutral-800 bg-[#FAF9F6] dark:bg-black/40">
             <div className="flex items-center justify-between mb-2.5">
               <span className="text-[11px] font-mono font-bold uppercase tracking-wider text-[#0F2042] dark:text-[#38BDF8]">
-                Q{currentScenarioIdx + 1} · {activeScenario.scenario_id} · CASE STUDY INSERT
+                Set {currentScenarioIdx + 1} ({currentScenarioIdx + 1} / 100) · CASE STUDY INSERT
               </span>
               <button
                 type="button"
                 onClick={() => setShowScenarioPicker(true)}
                 className="text-[11px] font-semibold text-neutral-500 hover:text-neutral-900 dark:hover:text-neutral-200 underline cursor-pointer"
               >
-                All 100 Questions ↗
+                All 100 Sets ↗
               </button>
             </div>
 
@@ -631,7 +783,8 @@ export function Paper2PracticeView({
               {activeScenario.questions.map((q, idx) => {
                 const isSelected = idx === currentQuestionIdx;
                 const isCompleted = completedIndices.includes(idx);
-                const hasScore = evaluations[idx] !== undefined;
+                const ev = evaluations[idx];
+                const hasScore = ev !== undefined;
 
                 return (
                   <button
@@ -640,17 +793,26 @@ export function Paper2PracticeView({
                     onClick={() => {
                       setCurrentQuestionIdx(idx);
                       setShowModelAnswer(false);
+                      setShowMarkSchemeRubric(false);
+                      setShowOverridePanel(false);
                     }}
                     className={`py-2 px-1 text-center rounded-lg border text-xs font-bold transition-all cursor-pointer flex flex-col items-center justify-center ${
                       isSelected
                         ? "bg-[#0F2042] dark:bg-white text-white dark:text-black border-[#0F2042] dark:border-white shadow-xs"
                         : isCompleted
-                        ? "bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800"
+                        ? ev?.isManuallyOverridden
+                          ? "bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-200 border-amber-300 dark:border-amber-700"
+                          : "bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800"
                         : "bg-white dark:bg-neutral-900 text-neutral-600 dark:text-neutral-400 border-neutral-200 dark:border-neutral-800 hover:bg-neutral-50"
                     }`}
                   >
-                    <span>{q.number}</span>
-                    <span className="text-[10px] opacity-75 font-normal">{q.mark_value}m</span>
+                    <div className="flex items-center gap-0.5">
+                      <span>{q.number}</span>
+                      {ev?.isManuallyOverridden && <span className="text-[9px]">✏️</span>}
+                    </div>
+                    <span className="text-[10px] opacity-75 font-normal">
+                      {hasScore ? `${ev.totalScore}/${q.mark_value}` : `${q.mark_value}m`}
+                    </span>
                   </button>
                 );
               })}
@@ -677,8 +839,18 @@ export function Paper2PracticeView({
 
               {isCurrentQuestionCompleted && currentEval && (
                 <div className="flex items-center gap-2">
-                  <span className="px-2.5 py-1 rounded-lg text-xs font-bold bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300">
-                    Awarded: {currentEval.totalScore}/{activeQuestion.mark_value} marks ({currentEval.level})
+                  <span
+                    className={`px-2.5 py-1 rounded-lg text-xs font-bold ${
+                      currentEval.isManuallyOverridden
+                        ? "bg-amber-100 dark:bg-amber-950/60 text-amber-900 dark:text-amber-200 border border-amber-300 dark:border-amber-800 flex items-center gap-1"
+                        : "bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300"
+                    }`}
+                  >
+                    {currentEval.isManuallyOverridden && <span>✏️</span>}
+                    <span>
+                      {currentEval.isManuallyOverridden ? "Self-Assessed: " : "Awarded: "}
+                      {currentEval.totalScore}/{activeQuestion.mark_value} marks ({currentEval.level})
+                    </span>
                   </span>
                 </div>
               )}
@@ -715,12 +887,12 @@ export function Paper2PracticeView({
 
             {/* Submission & Action Buttons */}
             <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   onClick={handleSubmitCurrentQuestion}
                   disabled={isEvaluating || !(answers[currentQuestionIdx] || "").trim()}
-                  className="px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-[#0F2042] dark:bg-[#38BDF8] text-white dark:text-black hover:bg-[#1E3A8A] dark:hover:bg-[#0284C7] disabled:opacity-50 disabled:cursor-not-allowed transition-all cursor-pointer shadow-sm flex items-center gap-2"
+                  className="px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-[#0F2042] dark:bg-[#38BDF8] text-white dark:text-black hover:bg-[#1E3A8A] dark:hover:bg-[#0284C7] disabled:opacity-50 disabled:cursor-not-allowed transition-all cursor-pointer shadow-sm flex items-center gap-2"
                 >
                   {isEvaluating ? (
                     <>
@@ -735,16 +907,50 @@ export function Paper2PracticeView({
                   )}
                 </button>
 
-                {currentEval && (
-                  <button
-                    type="button"
-                    onClick={() => setShowModelAnswer((prev) => !prev)}
-                    className="px-3.5 py-2 rounded-xl text-xs font-semibold border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-800 text-neutral-700 dark:text-neutral-300 hover:bg-neutral-50 transition-colors cursor-pointer flex items-center gap-1.5"
-                  >
-                    <Eye className="w-3.5 h-3.5" />
-                    <span>{showModelAnswer ? "Hide Model Answer" : "Reveal Model Answer"}</span>
-                  </button>
-                )}
+                {/* 0264 Exact Mark Scheme Rubric Button */}
+                <button
+                  type="button"
+                  onClick={() => setShowMarkSchemeRubric((prev) => !prev)}
+                  className={`px-3.5 py-2 rounded-xl text-xs font-semibold border transition-colors cursor-pointer flex items-center gap-1.5 ${
+                    showMarkSchemeRubric
+                      ? "bg-indigo-600 text-white border-indigo-600 shadow-xs"
+                      : "border-indigo-300 dark:border-indigo-800 bg-indigo-50/70 dark:bg-indigo-950/40 text-indigo-800 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/60"
+                  }`}
+                  title="View exact Cambridge 0264 Paper 2 Mark Scheme Rubric & Level criteria"
+                >
+                  <BookOpen className="w-3.5 h-3.5" />
+                  <span>{showMarkSchemeRubric ? "Hide Rubric" : "0264 Mark Scheme Rubric"}</span>
+                </button>
+
+                {/* Manual Override / Self-Assessment Button */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowOverridePanel((prev) => !prev);
+                    if (!showOverridePanel) {
+                      setOverrideScore(currentEval ? currentEval.totalScore : (activeQuestion.mark_value === 12 ? 8 : 5));
+                    }
+                  }}
+                  className={`px-3.5 py-2 rounded-xl text-xs font-semibold border transition-colors cursor-pointer flex items-center gap-1.5 ${
+                    showOverridePanel
+                      ? "bg-amber-500 text-black border-amber-500 shadow-xs font-bold"
+                      : "border-amber-300 dark:border-amber-700 bg-amber-50/80 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/60"
+                  }`}
+                  title="Override score or self-assess if marking was inaccurate"
+                >
+                  <span>✏️</span>
+                  <span>{showOverridePanel ? "Close Override Panel" : currentEval ? "Override Score" : "Self-Assess / Grade"}</span>
+                </button>
+
+                {/* Model Answer Exemplar Button */}
+                <button
+                  type="button"
+                  onClick={() => setShowModelAnswer((prev) => !prev)}
+                  className="px-3.5 py-2 rounded-xl text-xs font-semibold border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-800 text-neutral-700 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-700 transition-colors cursor-pointer flex items-center gap-1.5"
+                >
+                  <Eye className="w-3.5 h-3.5" />
+                  <span>{showModelAnswer ? "Hide Model Answer" : "Reveal Model Answer"}</span>
+                </button>
               </div>
 
               {/* Prev / Next Question Step Controls */}
@@ -775,6 +981,354 @@ export function Paper2PracticeView({
               </div>
             </div>
 
+            {/* Exact 0264 Paper 2 Mark Scheme Rubric Panel */}
+            {showMarkSchemeRubric && (
+              <div className="mt-4 p-5 rounded-2xl border-2 border-indigo-200 dark:border-indigo-900 bg-gradient-to-br from-indigo-50/70 via-white to-purple-50/50 dark:from-neutral-900 dark:via-neutral-900 dark:to-indigo-950/30 space-y-4 shadow-sm animate-in fade-in">
+                {/* Rubric Header */}
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-indigo-100 dark:border-neutral-800">
+                  <div className="flex items-center gap-2">
+                    <span className="p-1.5 rounded-lg bg-indigo-600 text-white font-mono text-xs font-bold">
+                      0264
+                    </span>
+                    <div>
+                      <h4 className="text-xs sm:text-sm font-bold text-neutral-900 dark:text-white uppercase tracking-wider flex items-center gap-1.5">
+                        <ShieldCheck className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+                        Official Cambridge 0264 Paper 2 Mark Scheme & Rubric
+                      </h4>
+                      <span className="text-[11px] text-neutral-500 dark:text-neutral-400">
+                        Exact mark allocation criteria from 0264 Paper 2 database
+                      </span>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="px-2.5 py-1 rounded-md text-xs font-mono font-bold bg-indigo-100 dark:bg-indigo-950 text-indigo-800 dark:text-indigo-300">
+                      Max: {activeQuestion.mark_value} Marks
+                    </span>
+                  </div>
+                </div>
+
+                {/* Question-Specific Level / Criteria Rubric */}
+                {activeQuestion.mark_value === 12 ? (
+                  <div className="space-y-3">
+                    <div className="text-xs font-bold text-indigo-900 dark:text-indigo-300 uppercase tracking-wider">
+                      Specific Level Criteria for Question {activeQuestion.number} (12 Marks)
+                    </div>
+
+                    {/* Level 3: 9-12 marks */}
+                    <div className="p-3.5 rounded-xl border border-emerald-300 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/30">
+                      <div className="flex items-center justify-between mb-1">
+                        <span className="text-xs font-bold text-emerald-800 dark:text-emerald-300 flex items-center gap-1.5">
+                          <span className="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
+                          Level 3 (9–12 marks): Comprehensive Evaluation & Supported Justification
+                        </span>
+                        <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-200 dark:bg-emerald-900 text-emerald-900 dark:text-emerald-100 font-bold">
+                          9–12 marks
+                        </span>
+                      </div>
+                      <p className="text-xs text-neutral-800 dark:text-neutral-200 leading-relaxed font-sans">
+                        {activeQuestion.mark_scheme.level_3_9_to_12 ||
+                          "Detailed discussion of all options in context with a fully supported recommendation."}
+                      </p>
+                    </div>
+
+                    {/* Level 2: 5-8 marks */}
+                    <div className="p-3.5 rounded-xl border border-blue-300 dark:border-blue-800 bg-blue-50/70 dark:bg-blue-950/30">
+                      <div className="flex items-center justify-between mb-1">
+                        <span className="text-xs font-bold text-blue-800 dark:text-blue-300 flex items-center gap-1.5">
+                          <span className="w-2.5 h-2.5 rounded-full bg-blue-500"></span>
+                          Level 2 (5–8 marks): Contextual Analysis of Benefits & Drawbacks
+                        </span>
+                        <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-blue-200 dark:bg-blue-900 text-blue-900 dark:text-blue-100 font-bold">
+                          5–8 marks
+                        </span>
+                      </div>
+                      <p className="text-xs text-neutral-800 dark:text-neutral-200 leading-relaxed font-sans">
+                        {activeQuestion.mark_scheme.level_2_5_to_8 ||
+                          "Detailed discussion of advantages/disadvantages of options in business context."}
+                      </p>
+                    </div>
+
+                    {/* Level 1: 1-4 marks */}
+                    <div className="p-3.5 rounded-xl border border-amber-300 dark:border-amber-800 bg-amber-50/70 dark:bg-amber-950/30">
+                      <div className="flex items-center justify-between mb-1">
+                        <span className="text-xs font-bold text-amber-800 dark:text-amber-300 flex items-center gap-1.5">
+                          <span className="w-2.5 h-2.5 rounded-full bg-amber-500"></span>
+                          Level 1 (1–4 marks): Basic Outline Knowledge
+                        </span>
+                        <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-amber-200 dark:bg-amber-900 text-amber-900 dark:text-amber-100 font-bold">
+                          1–4 marks
+                        </span>
+                      </div>
+                      <p className="text-xs text-neutral-800 dark:text-neutral-200 leading-relaxed font-sans">
+                        {activeQuestion.mark_scheme.level_1_1_to_4 ||
+                          "Outline points with limited or no application to the business."}
+                      </p>
+                    </div>
+                  </div>
+                ) : (
+                  /* 8-mark questions */
+                  <div className="space-y-3">
+                    <div className="text-xs font-bold text-indigo-900 dark:text-indigo-300 uppercase tracking-wider">
+                      Specific Mark Allocation for Question {activeQuestion.number} (8 Marks)
+                    </div>
+
+                    {/* AO1 Knowledge */}
+                    {activeQuestion.mark_scheme.knowledge_max_2 && (
+                      <div className="p-3.5 rounded-xl border border-indigo-200 dark:border-indigo-800 bg-indigo-50/50 dark:bg-indigo-950/30">
+                        <div className="flex items-center justify-between mb-1">
+                          <span className="text-xs font-bold text-indigo-900 dark:text-indigo-300">
+                            AO1: Knowledge & Understanding (Max 2 Marks)
+                          </span>
+                          <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-indigo-200 dark:bg-indigo-900 text-indigo-900 dark:text-indigo-100 font-bold">
+                            Max 2 marks
+                          </span>
+                        </div>
+                        <ul className="list-disc list-inside text-xs text-neutral-700 dark:text-neutral-300 space-y-1">
+                          {Array.isArray(activeQuestion.mark_scheme.knowledge_max_2)
+                            ? activeQuestion.mark_scheme.knowledge_max_2.map((pt: string, idx: number) => (
+                                <li key={idx}>{pt}</li>
+                              ))
+                            : <li>{String(activeQuestion.mark_scheme.knowledge_max_2)}</li>}
+                        </ul>
+                      </div>
+                    )}
+
+                    {/* AO2 & AO3 Application & Analysis */}
+                    {activeQuestion.mark_scheme.application_analysis_max_6 && (
+                      <div className="p-3.5 rounded-xl border border-purple-200 dark:border-purple-800 bg-purple-50/50 dark:bg-purple-950/30">
+                        <div className="flex items-center justify-between mb-1">
+                          <span className="text-xs font-bold text-purple-900 dark:text-purple-300">
+                            AO2 & AO3: Application & Analysis (Max 6 Marks)
+                          </span>
+                          <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-purple-200 dark:bg-purple-900 text-purple-900 dark:text-purple-100 font-bold">
+                            Max 6 marks
+                          </span>
+                        </div>
+                        <ul className="list-disc list-inside text-xs text-neutral-700 dark:text-neutral-300 space-y-1">
+                          {Array.isArray(activeQuestion.mark_scheme.application_analysis_max_6)
+                            ? activeQuestion.mark_scheme.application_analysis_max_6.map((pt: string, idx: number) => (
+                                <li key={idx}>{pt}</li>
+                              ))
+                            : <li>{String(activeQuestion.mark_scheme.application_analysis_max_6)}</li>}
+                        </ul>
+                      </div>
+                    )}
+
+                    {/* Calculation working marks if present */}
+                    {activeQuestion.mark_scheme.working_marks && (
+                      <div className="p-3.5 rounded-xl border border-blue-200 dark:border-blue-800 bg-blue-50/50 dark:bg-blue-950/30">
+                        <div className="flex items-center justify-between mb-1">
+                          <span className="text-xs font-bold text-blue-900 dark:text-blue-300">
+                            Method & Working Marks
+                          </span>
+                        </div>
+                        <ul className="list-disc list-inside text-xs text-neutral-700 dark:text-neutral-300 space-y-1">
+                          {Array.isArray(activeQuestion.mark_scheme.working_marks)
+                            ? activeQuestion.mark_scheme.working_marks.map((pt: string, idx: number) => (
+                                <li key={idx}>{pt}</li>
+                              ))
+                            : <li>{String(activeQuestion.mark_scheme.working_marks)}</li>}
+                        </ul>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* Context Application Keywords (AO2 Case Facts) */}
+                {activeQuestion.qwen_marking_keys?.valid_app_words?.length > 0 && (
+                  <div className="p-3.5 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900">
+                    <div className="flex items-center justify-between mb-1.5">
+                      <span className="text-xs font-bold text-neutral-800 dark:text-neutral-200">
+                        🎯 Creditable Application Case Facts (AO2 Keywords)
+                      </span>
+                      <span className="text-[10px] text-neutral-500 font-mono">
+                        Used by Cambridge Examiners
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-neutral-600 dark:text-neutral-400 mb-2">
+                      To score Level 2 / Level 3, candidates must explicitly reference these specific case metrics or business facts:
+                    </p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {activeQuestion.qwen_marking_keys.valid_app_words.map((kw: string, idx: number) => (
+                        <span
+                          key={idx}
+                          className="px-2 py-0.5 rounded-md text-[11px] font-mono font-semibold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800"
+                        >
+                          {kw}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Cambridge 0264 Assessment Objectives Grid */}
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+                  <div className="p-2.5 rounded-lg border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900">
+                    <div className="font-bold text-[#0F2042] dark:text-[#38BDF8]">AO1 Knowledge</div>
+                    <div className="text-[10px] text-neutral-500">Definitions & concepts accurately stated.</div>
+                  </div>
+                  <div className="p-2.5 rounded-lg border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900">
+                    <div className="font-bold text-[#0F2042] dark:text-[#38BDF8]">AO2 Application</div>
+                    <div className="text-[10px] text-neutral-500">Case facts, products, figures & staff context.</div>
+                  </div>
+                  <div className="p-2.5 rounded-lg border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900">
+                    <div className="font-bold text-[#0F2042] dark:text-[#38BDF8]">AO3 Analysis</div>
+                    <div className="text-[10px] text-neutral-500">Cause-and-effect chains & financial impacts.</div>
+                  </div>
+                  <div className="p-2.5 rounded-lg border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900">
+                    <div className="font-bold text-[#0F2042] dark:text-[#38BDF8]">AO4 Evaluation</div>
+                    <div className="text-[10px] text-neutral-500">Justified recommendation & trade-offs weighed.</div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Manual Override & Self-Assessment Panel */}
+            {showOverridePanel && (
+              <div className="mt-4 p-5 rounded-2xl border-2 border-amber-300 dark:border-amber-700 bg-amber-50/60 dark:bg-amber-950/30 space-y-4 animate-in fade-in">
+                <div className="flex items-center justify-between pb-2 border-b border-amber-200 dark:border-amber-800">
+                  <div className="flex items-center gap-2">
+                    <span className="p-1.5 rounded-lg bg-amber-500 text-black font-bold text-xs">
+                      ✏️
+                    </span>
+                    <div>
+                      <h4 className="text-xs sm:text-sm font-bold text-neutral-900 dark:text-white">
+                        Manual Score Override & Self-Assessment
+                      </h4>
+                      <p className="text-[11px] text-neutral-600 dark:text-neutral-400">
+                        If the automated marking was inaccurate, too strict, or missed your context points, select the score you deserve.
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowOverridePanel(false)}
+                    className="p-1 rounded text-neutral-400 hover:text-neutral-900 dark:hover:text-white cursor-pointer"
+                  >
+                    ✕
+                  </button>
+                </div>
+
+                {/* Quick Score Selector Buttons */}
+                <div>
+                  <label className="block text-xs font-bold text-neutral-800 dark:text-neutral-200 mb-2">
+                    Choose Your Overridden Score (0 to {activeQuestion.mark_value} Marks):
+                  </label>
+                  <div className="grid grid-cols-7 sm:grid-cols-13 gap-1.5">
+                    {Array.from({ length: activeQuestion.mark_value + 1 }, (_, i) => i).map((score) => {
+                      const isSelected = overrideScore === score;
+                      const isLevel3 = activeQuestion.mark_value === 12 && score >= 9;
+                      const isLevel2 = activeQuestion.mark_value === 12 && score >= 5 && score <= 8;
+                      const isLevel1 = activeQuestion.mark_value === 12 && score >= 1 && score <= 4;
+
+                      return (
+                        <button
+                          key={score}
+                          type="button"
+                          onClick={() => setOverrideScore(score)}
+                          className={`py-2 px-1 text-center rounded-lg border font-mono font-bold text-xs transition-all cursor-pointer flex flex-col items-center justify-center ${
+                            isSelected
+                              ? "bg-[#0F2042] text-white dark:bg-amber-400 dark:text-black border-[#0F2042] dark:border-amber-400 scale-105 shadow-md"
+                              : isLevel3
+                              ? "bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800 hover:border-emerald-400"
+                              : isLevel2
+                              ? "bg-blue-50 dark:bg-blue-950/40 text-blue-800 dark:text-blue-300 border-blue-200 dark:border-blue-800 hover:border-blue-400"
+                              : isLevel1
+                              ? "bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800 hover:border-amber-400"
+                              : "bg-white dark:bg-neutral-900 text-neutral-700 dark:text-neutral-300 border-neutral-300 dark:border-neutral-700 hover:border-neutral-400"
+                          }`}
+                        >
+                          <span className="text-sm">{score}</span>
+                          <span className="text-[9px] opacity-75 font-sans">
+                            {activeQuestion.mark_value === 12
+                              ? score >= 9
+                                ? "L3"
+                                : score >= 5
+                                ? "L2"
+                                : score >= 1
+                                ? "L1"
+                                : "0m"
+                              : `${Math.round((score / activeQuestion.mark_value) * 100)}%`}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Selected Score Preview & Level Descriptor */}
+                <div className="p-3 rounded-xl bg-white dark:bg-neutral-900 border border-amber-200 dark:border-amber-800/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-sm font-bold text-neutral-900 dark:text-white">
+                        Selected Score:{" "}
+                        <span className="font-mono text-amber-700 dark:text-amber-400">
+                          {overrideScore} / {activeQuestion.mark_value} marks
+                        </span>
+                      </span>
+                      <span className="text-xs px-2 py-0.5 rounded font-mono font-semibold bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-300">
+                        {Math.round((overrideScore / activeQuestion.mark_value) * 100)}%
+                      </span>
+                    </div>
+                    <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
+                      {activeQuestion.mark_value === 12
+                        ? overrideScore >= 9
+                          ? "Level 3: Comprehensive analysis with fully justified recommendation."
+                          : overrideScore >= 5
+                          ? "Level 2: Good contextual discussion of advantages/disadvantages."
+                          : overrideScore >= 1
+                          ? "Level 1: Outline knowledge with limited or generic business context."
+                          : "0 Marks: No valid response."
+                        : overrideScore >= 7
+                        ? "Maximum Band: Strong knowledge, detailed context and analysis."
+                        : overrideScore >= 5
+                        ? "Strong Band: Good knowledge and contextual application."
+                        : overrideScore >= 3
+                        ? "Moderate Band: Basic knowledge with some application."
+                        : "Basic Band: Points identified."}
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => handleApplyManualOverride(overrideScore)}
+                      className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs shadow-xs transition-all cursor-pointer flex items-center gap-1.5"
+                    >
+                      <Check className="w-4 h-4" />
+                      <span>Save My Override</span>
+                    </button>
+
+                    {currentEval?.originalAiScore !== undefined && (
+                      <button
+                        type="button"
+                        onClick={handleResetToAiScore}
+                        className="px-3 py-2 rounded-xl border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-800 text-neutral-700 dark:text-neutral-300 hover:bg-neutral-50 text-xs font-semibold transition-colors cursor-pointer flex items-center gap-1"
+                        title="Restore original AI evaluation score"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                        <span>Reset ({currentEval.originalAiScore}m)</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {/* Optional Reason Input */}
+                <div>
+                  <label className="block text-[11px] font-semibold text-neutral-600 dark:text-neutral-400 mb-1">
+                    Self-Assessment Note / Reason for Override (Optional):
+                  </label>
+                  <input
+                    type="text"
+                    value={overrideReason}
+                    onChange={(e) => setOverrideReason(e.target.value)}
+                    placeholder="e.g. AI overlooked my application to the 50 cafe branches and 100% recyclable packaging..."
+                    className="w-full px-3 py-1.5 rounded-lg border border-amber-200 dark:border-neutral-700 bg-white dark:bg-black text-xs text-neutral-900 dark:text-white placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                  />
+                </div>
+              </div>
+            )}
+
             {/* Model Answer Box (if toggled) */}
             {showModelAnswer && (
               <div className="mt-4 p-4 rounded-xl border border-blue-200 dark:border-blue-900 bg-blue-50/60 dark:bg-blue-950/30 space-y-2">
@@ -799,25 +1353,80 @@ export function Paper2PracticeView({
                 {/* Score & Level Banner */}
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-xl bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800">
                   <div className="space-y-1">
-                    <div className="flex items-center gap-2">
-                      <span className="px-2.5 py-0.5 rounded text-xs font-bold bg-[#0F2042] dark:bg-[#38BDF8] text-white dark:text-black">
-                        {currentEval.level}
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span
+                        className={`px-2.5 py-0.5 rounded text-xs font-bold ${
+                          currentEval.isManuallyOverridden
+                            ? "bg-amber-500 text-black flex items-center gap-1"
+                            : "bg-[#0F2042] dark:bg-[#38BDF8] text-white dark:text-black"
+                        }`}
+                      >
+                        {currentEval.isManuallyOverridden && <span>✏️</span>}
+                        <span>{currentEval.level}</span>
                       </span>
-                      <span className="text-xs text-neutral-500 font-medium">
-                        {currentEval.isAiEvaluated ? "Evaluated with Qwen 3.5 0.8B Local AI" : "Evaluated with Cambridge Senior Examiner"}
-                      </span>
+
+                      {currentEval.isManuallyOverridden ? (
+                        <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-800">
+                          Student Overridden Score
+                        </span>
+                      ) : (
+                        <span className="text-xs text-neutral-500 font-medium">
+                          {currentEval.isAiEvaluated ? "Evaluated with Qwen 3.5 0.8B Local AI" : "Evaluated with Cambridge Senior Examiner"}
+                        </span>
+                      )}
+
+                      {currentEval.originalAiScore !== undefined && (
+                        <span className="text-[11px] text-neutral-500 font-mono">
+                          (Original AI: {currentEval.originalAiScore}/{currentEval.maxMarks})
+                        </span>
+                      )}
                     </div>
+
                     <p className="text-xs text-neutral-600 dark:text-neutral-400">
                       {currentEval.levelDescription}
                     </p>
+
+                    {currentEval.overrideReason && (
+                      <div className="text-[11px] text-amber-800 dark:text-amber-300 italic pt-0.5">
+                        Override note: "{currentEval.overrideReason}"
+                      </div>
+                    )}
                   </div>
 
-                  <div className="text-right">
-                    <div className="text-2xl font-bold font-mono text-[#0F2042] dark:text-[#38BDF8]">
-                      {currentEval.totalScore} / {currentEval.maxMarks}
+                  <div className="flex items-center gap-3">
+                    <div className="text-right">
+                      <div className="text-2xl font-bold font-mono text-[#0F2042] dark:text-[#38BDF8]">
+                        {currentEval.totalScore} / {currentEval.maxMarks}
+                      </div>
+                      <div className="text-[11px] text-neutral-500 font-mono font-medium">
+                        {currentEval.percentage}% Mark
+                      </div>
                     </div>
-                    <div className="text-[11px] text-neutral-500 font-mono font-medium">
-                      {currentEval.percentage}% Mark
+
+                    <div className="flex flex-col gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowOverridePanel(true);
+                          setOverrideScore(currentEval.totalScore);
+                        }}
+                        className="px-2.5 py-1 rounded-lg border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 text-xs font-semibold hover:bg-amber-100 dark:hover:bg-amber-900/60 transition cursor-pointer flex items-center gap-1"
+                        title="Override or change this score"
+                      >
+                        <span>✏️ Override</span>
+                      </button>
+
+                      {currentEval.originalAiScore !== undefined && (
+                        <button
+                          type="button"
+                          onClick={handleResetToAiScore}
+                          className="px-2 py-1 rounded-lg border border-neutral-300 dark:border-neutral-700 text-[11px] text-neutral-600 dark:text-neutral-400 hover:bg-neutral-100 dark:hover:bg-neutral-800 transition cursor-pointer flex items-center gap-1"
+                          title="Restore AI evaluation mark"
+                        >
+                          <RotateCcw className="w-3 h-3" />
+                          <span>Reset AI</span>
+                        </button>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -960,7 +1569,7 @@ export function Paper2PracticeView({
                     <div>
                       <div className="flex items-center justify-between mb-1">
                         <span className={`text-[11px] font-mono font-bold ${isCurrent ? "text-blue-200" : "text-[#0F2042] dark:text-[#38BDF8]"}`}>
-                          {`Q${PAPER2_DATABASE.findIndex((s) => s.scenario_id === scen.scenario_id) + 1}: ${scen.scenario_id}`}
+                          {`Set ${PAPER2_DATABASE.findIndex((s) => s.scenario_id === scen.scenario_id) + 1} (${PAPER2_DATABASE.findIndex((s) => s.scenario_id === scen.scenario_id) + 1} / 100)`}
                         </span>
                         <span className="text-[10px] opacity-75 font-mono">8 questions</span>
                       </div>

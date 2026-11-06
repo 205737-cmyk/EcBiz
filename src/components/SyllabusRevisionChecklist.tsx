@@ -20,6 +20,7 @@ import {
   awardBonusStudyCoins,
 } from "../lib/cookies";
 import { GLOSSARY_TERMS } from "../lib/data/glossary";
+import { FactorsOfProductionDiagram } from "./FactorsOfProductionDiagram";
 import {
   Check,
   RotateCcw,
@@ -91,6 +92,7 @@ export function SyllabusRevisionChecklist({
 
   const [drillAnswer, setDrillAnswer] = useState<string>("");
   const [showMarkScheme, setShowMarkScheme] = useState<boolean>(false);
+  const [showFactorsModal, setShowFactorsModal] = useState<boolean>(false);
 
   // Load ratings and checked topics on mount
   useEffect(() => {
@@ -805,6 +807,19 @@ export function SyllabusRevisionChecklist({
                             </div>
 
                             <div className="flex items-center gap-3">
+                              {topic.code === "1.1" && (
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setShowFactorsModal(true);
+                                  }}
+                                  className="text-[11px] font-semibold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/60 border border-amber-300 dark:border-amber-800 px-2 py-0.5 rounded-md hover:bg-amber-100 dark:hover:bg-amber-900/60 flex items-center gap-1 cursor-pointer"
+                                  title="Open interactive Factors of Production & Rewards diagram"
+                                >
+                                  <span>📊 Factors Diagram</span>
+                                </button>
+                              )}
                               {onSelectTopicForPractice && (
                                 <button
                                   type="button"
@@ -992,6 +1007,12 @@ export function SyllabusRevisionChecklist({
           <ExternalLink className="w-3 h-3" />
         </a>
       </div>
+
+      {/* Factors of Production Modal (Chapter 1) */}
+      <FactorsOfProductionDiagram
+        isOpen={showFactorsModal}
+        onClose={() => setShowFactorsModal(false)}
+      />
     </div>
   );
 }

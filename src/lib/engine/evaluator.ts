@@ -779,6 +779,9 @@ export interface Paper2EvaluationResult {
   isAiEvaluated: boolean;
   appWordsFound: string[];
   evaluatedAt: string;
+  isManuallyOverridden?: boolean;
+  originalAiScore?: number;
+  overrideReason?: string;
 }
 
 /**

@@ -686,15 +686,6 @@ export function PracticeStudio({
 
         {/* Engine & Timer Controls */}
         <div className="flex flex-wrap items-center gap-2.5">
-          {/* Factors of Production Diagram Drawer Button */}
-          <button
-            onClick={() => setShowFactorsDiagramModal(true)}
-            className="px-3.5 py-1.5 rounded-lg border border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/20 text-amber-800 dark:text-amber-300 text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer shadow-xs active:scale-95"
-            title="Interactive Diagram & Visuals: Land -> Rent, Labour -> Wages, Capital -> Interest, Enterprise -> Profit"
-          >
-            <span>📊 Factors of Production & Rewards</span>
-          </button>
-
           {onOpenStudySpace && (
             <button
               onClick={onOpenStudySpace}

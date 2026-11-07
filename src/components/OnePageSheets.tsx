@@ -142,7 +142,7 @@ export function OnePageSheets({ initialSectionCode = "1", onBack }: OnePageSheet
                 <div className="text-[9px] font-mono font-bold tracking-[0.14em] uppercase text-[#8B1E1E]">
                   Cambridge IGCSE Business 0264 / 0450
                 </div>
-                <h2 className="font-academic-serif text-[18px] leading-tight font-bold text-[#0F2042] mt-0.5">
+                <h2 className="font-academic-serif text-[20px] leading-tight font-bold text-[#0F2042] mt-0.5">
                   {sheet.code}. {sheet.title}
                 </h2>
                 <p className="text-[9.5px] text-[#57534E] leading-snug mt-0.5">{sheet.strap}</p>
@@ -159,8 +159,8 @@ export function OnePageSheets({ initialSectionCode = "1", onBack }: OnePageSheet
 
             <div className="flex-1 min-h-0 px-[8mm] py-[3mm] columns-2 gap-[5.5mm]">
               {sheet.blocks.map((block) => (
-                <section key={block.code} className="mb-[2.6mm]">
-                  <h3 className="text-[10.5px] font-bold text-[#0F2042] border-b border-[#E7E5E4] pb-px mb-px leading-tight">
+                <section key={block.code} className="mb-[3.2mm]">
+                  <h3 className="text-[13px] font-bold text-[#0F2042] border-b border-[#E7E5E4] pb-0.5 mb-1 leading-tight">
                     <span className="font-mono text-[9px] text-[#8B1E1E] mr-1">{block.code}</span>
                     {block.title}
                   </h3>
@@ -168,7 +168,7 @@ export function OnePageSheets({ initialSectionCode = "1", onBack }: OnePageSheet
                     {block.lines.map((line) => (
                       <li
                         key={line}
-                        className="text-[8.15px] leading-[1.26] pl-[7px] relative mb-[1px]"
+                        className="text-[12px] leading-[1.34] pl-[8px] relative mb-[3px]"
                       >
                         <span className="absolute left-0 top-[0.42em] w-[3px] h-[3px] rounded-full bg-[#0F2042]" />
                         {line}

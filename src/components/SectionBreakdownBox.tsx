@@ -11,6 +11,7 @@ interface SectionBreakdownBoxProps {
   activeTopicCode?: string;
   onSelectTopic?: (topicCode: string) => void;
   onOpenFinanceExam?: () => void;
+  onOpenOnePageSheet?: (sectionCode: string) => void;
   className?: string;
 }
 
@@ -20,6 +21,7 @@ export function SectionBreakdownBox({
   activeTopicCode,
   onSelectTopic,
   onOpenFinanceExam,
+  onOpenOnePageSheet,
   className = "",
 }: SectionBreakdownBoxProps) {
   const [revisedCodes, setRevisedCodes] = useState<string[]>([]);
@@ -96,8 +98,25 @@ export function SectionBreakdownBox({
 
         {/* At the side next to the header: Consolidation Document Link for each section & Special Tools */}
         <div className="shrink-0 flex flex-wrap items-center gap-2.5">
+          {onOpenOnePageSheet && (
+            <button
+              type="button"
+              onClick={() => onOpenOnePageSheet(currentSection.code)}
+              className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-[#0F2042] hover:bg-[#1E3A8A] dark:bg-[#38BDF8] dark:hover:bg-[#0284C7] text-white dark:text-[#0F172A] font-semibold text-xs transition-all shadow-sm"
+            >
+              <span className="text-sm">📋</span>
+              <div className="text-left">
+                <span className="block font-bold leading-tight">1-page sheet</span>
+                <span className="block text-[10px] font-normal opacity-80">
+                  Whole of section {currentSection.code}
+                </span>
+              </div>
+            </button>
+          )}
+
           {currentSection.code === "1" && (
             <button
+              type="button"
               onClick={() => setShowFactorsModal(true)}
               className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/60 dark:hover:bg-amber-900/80 border border-amber-300 dark:border-amber-800 text-amber-800 dark:text-amber-200 font-semibold text-xs transition-all shadow-sm cursor-pointer"
             >

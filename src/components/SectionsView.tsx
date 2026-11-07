@@ -7,14 +7,12 @@ import { SYLLABUS_SECTIONS } from "../lib/data/syllabus-topics";
 
 interface SectionsViewProps {
   onSelectTopicForPractice: (sectionCode: string, topicCode: string) => void;
-  onOpenFinanceExam: () => void;
   onReturnToPractice: () => void;
   initialSectionCode?: string;
 }
 
 export function SectionsView({
   onSelectTopicForPractice,
-  onOpenFinanceExam,
   onReturnToPractice,
   initialSectionCode = "1",
 }: SectionsViewProps) {
@@ -88,7 +86,6 @@ export function SectionsView({
             activeSectionCode={activeSectionCode}
             onSelectSection={setActiveSectionCode}
             onSelectTopic={(topicCode) => onSelectTopicForPractice(activeSectionCode, topicCode)}
-            onOpenFinanceExam={onOpenFinanceExam}
             onOpenOnePageSheet={openSheet}
           />
         </div>
@@ -101,7 +98,6 @@ export function SectionsView({
               activeSectionCode={sec.code}
               onSelectSection={setActiveSectionCode}
               onSelectTopic={(topicCode) => onSelectTopicForPractice(sec.code, topicCode)}
-              onOpenFinanceExam={onOpenFinanceExam}
               onOpenOnePageSheet={openSheet}
             />
           ))}

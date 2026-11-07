@@ -5,7 +5,6 @@ import { Paper2PracticeView } from "./components/Paper2PracticeView";
 import { GlossaryView } from "./components/GlossaryView";
 import { DocumentArchive } from "./components/DocumentArchive";
 import { ProgressDashboard } from "./components/ProgressDashboard";
-import { FinanceExamStudio } from "./components/FinanceExamStudio";
 import { DailyQuickQuiz } from "./components/DailyQuickQuiz";
 import { SectionsView } from "./components/SectionsView";
 import { SyllabusRevisionChecklist } from "./components/SyllabusRevisionChecklist";
@@ -81,7 +80,6 @@ export default function App() {
   );
 
   // Modals & Study Space State
-  const [showFinanceExamModal, setShowFinanceExamModal] = useState<boolean>(false);
   const [showAvatarCustomizerModal, setShowAvatarCustomizerModal] = useState<boolean>(false);
   const [showAchievementsModal, setShowAchievementsModal] = useState<boolean>(false);
   const [isStudySpaceExpanded, setIsStudySpaceExpanded] = useState<boolean>(false);
@@ -159,7 +157,6 @@ export default function App() {
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
-        if (showFinanceExamModal) setShowFinanceExamModal(false);
         if (showAvatarCustomizerModal) setShowAvatarCustomizerModal(false);
         if (showAchievementsModal) setShowAchievementsModal(false);
         if (isStudySpaceExpanded) setIsStudySpaceExpanded(false);
@@ -167,7 +164,7 @@ export default function App() {
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [showFinanceExamModal, showAvatarCustomizerModal, showAchievementsModal, isStudySpaceExpanded]);
+  }, [showAvatarCustomizerModal, showAchievementsModal, isStudySpaceExpanded]);
 
   const handleToggleTheme = () => {
     setTheme((prev) => (prev === "light" ? "dark" : "light"));
@@ -251,7 +248,6 @@ export default function App() {
               onSaveSubmission={handleSaveSubmission}
               bookmarkedIds={bookmarkedIds}
               onToggleBookmark={handleToggleBookmark}
-              onOpenFinanceTest={() => setShowFinanceExamModal(true)}
               onOpenQuickQuiz={() => setBusinessTab("quick-quiz")}
               onOpenSections={() => setBusinessTab("sections")}
               initialSectionCode={selectedPracticeSection}
@@ -275,7 +271,6 @@ export default function App() {
                 setSelectedPracticeTopic(topicCode);
                 setBusinessTab("practice");
               }}
-              onOpenFinanceExam={() => setShowFinanceExamModal(true)}
               onReturnToPractice={() => setBusinessTab("practice")}
             />
           )}
@@ -380,13 +375,6 @@ export default function App() {
           onClose={() => setShowAchievementsModal(false)}
         />
 
-        {/* Finance Exam Pop-up Modal */}
-        {showFinanceExamModal && (
-          <FinanceExamStudio
-            onReturnToPractice={() => setShowFinanceExamModal(false)}
-            onSaveSubmission={handleSaveSubmission}
-          />
-        )}
       </div>
 
       {/* Footer */}

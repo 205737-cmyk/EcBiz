@@ -1,0 +1,950 @@
+"use client";
+
+import React, { useState } from "react";
+
+interface ConceptCard {
+  id: string;
+  title: string;
+  icon: string;
+  badge: string;
+  definition: string;
+  points: string[];
+  examTip: string;
+}
+
+interface VisualTab {
+  id: string;
+  label: string;
+  heading: string;
+  blurb: string;
+  cards?: ConceptCard[];
+  panel?: "maslow" | "org" | "fourps" | "plc" | "boston" | "breakeven" | "cash" | "accounts" | "cycle" | "fx";
+}
+
+interface SectionVisual {
+  code: string;
+  badge: string;
+  title: string;
+  icon: string;
+  tabs: VisualTab[];
+}
+
+const SECTIONS: Record<string, SectionVisual> = {
+  "2": {
+    code: "2",
+    badge: "Syllabus 2 · People in business",
+    title: "How people are motivated, organised and heard",
+    icon: "👥",
+    tabs: [
+      {
+        id: "motivation",
+        label: "Motivation",
+        heading: "Three theories, then a method that fits the job",
+        blurb: "Taylor, Maslow and Herzberg answer different questions. Use the theory, then name a financial or non-financial reward that follows from it.",
+        panel: "maslow",
+        cards: [
+          {
+            id: "taylor",
+            title: "Taylor",
+            icon: "⏱️",
+            badge: "Money",
+            definition: "Workers are motivated mainly by money. Study the job, set a target, and pay by output.",
+            points: ["Piece rate raises speed", "Quality can fall if only output is paid", "Best where the task is repetitive and easy to measure"],
+            examTip: "Do not say Taylor is the only correct theory. Say it fits work that can be measured, and that it ignores social needs.",
+          },
+          {
+            id: "maslow",
+            title: "Maslow",
+            icon: "🔺",
+            badge: "Needs in order",
+            definition: "People move up a hierarchy. A need that is already met stops motivating.",
+            points: ["Physical, then security, social, esteem, self-actualisation", "Pay meets lower needs", "Recognition and promotion meet higher needs"],
+            examTip: "Name the level, then the reward that meets it. A bonus does not satisfy self-actualisation.",
+          },
+          {
+            id: "herzberg",
+            title: "Herzberg",
+            icon: "⚖️",
+            badge: "Two factors",
+            definition: "Hygiene factors stop dissatisfaction. Motivators create satisfaction.",
+            points: ["Hygiene: pay, conditions, supervision, company policy", "Motivators: achievement, recognition, responsibility, the work itself", "Raising pay alone may not motivate"],
+            examTip: "A 6-mark answer needs both sides: hygiene prevents complaints; motivators raise effort.",
+          },
+          {
+            id: "rewards",
+            title: "Rewards",
+            icon: "🎁",
+            badge: "Choose the method",
+            definition: "Match the reward to the worker and the job.",
+            points: ["Financial: time rate, piece rate, salary, commission, bonus, profit sharing", "Non-financial: rotation, enlargement, enrichment, teamwork, praise", "Piece rate speeds output; enrichment adds responsibility"],
+            examTip: "Job enlargement adds similar tasks. Job enrichment adds responsibility. They are not the same.",
+          },
+        ],
+      },
+      {
+        id: "structure",
+        label: "Structure",
+        heading: "Who decides, and how far the order travels",
+        blurb: "A chart shows levels, span of control and the chain of command. Leadership is how the person at the top uses that chart.",
+        panel: "org",
+        cards: [
+          {
+            id: "tall",
+            title: "Tall structure",
+            icon: "🏢",
+            badge: "Narrow span",
+            definition: "Many levels. Each manager supervises few people.",
+            points: ["Close control and a clear promotion path", "Slow decisions and a long chain of command", "Higher management cost"],
+            examTip: "Link span of control to the number of levels. A narrow span makes the structure taller.",
+          },
+          {
+            id: "flat",
+            title: "Flat structure",
+            icon: "↔️",
+            badge: "Wide span",
+            definition: "Few levels. Each manager supervises many people.",
+            points: ["Faster communication and more delegation", "Managers can be overloaded", "Delayering removes a level to make the firm flatter"],
+            examTip: "Delegation passes authority. The manager still keeps responsibility.",
+          },
+          {
+            id: "leaders",
+            title: "Leadership",
+            icon: "🎯",
+            badge: "How decisions are made",
+            definition: "Autocratic, democratic and laissez-faire differ in who decides.",
+            points: ["Autocratic: fast, little input, can demotivate", "Democratic: more ideas, slower", "Laissez-faire: experts decide; weak if skill is missing"],
+            examTip: "Recommend a style for the case. A crisis often suits autocratic. Skilled designers often suit laissez-faire.",
+          },
+        ],
+      },
+      {
+        id: "people-flow",
+        label: "Hire & talk",
+        heading: "From a vacancy to a message that is understood",
+        blurb: "Recruitment fills the post. Communication makes sure the message is received and understood.",
+        cards: [
+          {
+            id: "recruit",
+            title: "Recruitment",
+            icon: "📋",
+            badge: "Internal or external",
+            definition: "Job analysis produces a job description (duties) and a person specification (qualities).",
+            points: ["Internal: cheap, known person, motivates staff, leaves a gap", "External: wider skills and new ideas, slower and costlier", "Selection: forms, interviews, tests, references"],
+            examTip: "Dismissal means the worker is at fault. Redundancy means the job has gone.",
+          },
+          {
+            id: "training",
+            title: "Training",
+            icon: "🎓",
+            badge: "Three types",
+            definition: "Induction settles a new worker in. On-the-job is at the workplace. Off-the-job is away from it.",
+            points: ["On-the-job is cheap and specific; the trainer’s output falls", "Off-the-job uses specialists; it costs more", "Training cuts mistakes and labour turnover"],
+            examTip: "Always give one advantage and one cost, then say which the case can afford.",
+          },
+          {
+            id: "comms",
+            title: "Communication",
+            icon: "💬",
+            badge: "Medium + feedback",
+            definition: "The message must be sent, received and understood. Two-way communication allows a reply.",
+            points: ["Verbal is fast but leaves no record", "Written is a record but slower", "Barriers: jargon, noise, a long chain, the wrong medium, no feedback"],
+            examTip: "Name the barrier in the case, then a remedy: shorter chain, the right medium, or feedback.",
+          },
+        ],
+      },
+    ],
+  },
+  "3": {
+    code: "3",
+    badge: "Syllabus 3 · Marketing",
+    title: "Find the customer, then fit the four Ps",
+    icon: "📣",
+    tabs: [
+      {
+        id: "mix",
+        label: "Four Ps",
+        heading: "Product, price, place and promotion must agree",
+        blurb: "A niche luxury product with a low price and a supermarket channel is a broken mix. Each P should suit the same customer.",
+        panel: "fourps",
+        cards: [
+          {
+            id: "product",
+            title: "Product",
+            icon: "📦",
+            badge: "What is sold",
+            definition: "The good or service, including brand, packaging and what makes it different.",
+            points: ["USP = the feature rivals do not offer", "Brand builds loyalty and can support a higher price", "Packaging protects, informs and promotes"],
+            examTip: "Market orientation starts from the customer. Product orientation starts from the product.",
+          },
+          {
+            id: "price",
+            title: "Price",
+            icon: "🏷️",
+            badge: "What is charged",
+            definition: "The amount the customer pays. It must cover cost and fit demand.",
+            points: ["Cost-plus adds a markup and ignores demand", "Penetration starts low. Skimming starts high", "Competitive matches rivals. Promotional is a short cut"],
+            examTip: "PED = % change in quantity ÷ % change in price. Elastic (>1): a price rise cuts revenue.",
+          },
+          {
+            id: "place",
+            title: "Place",
+            icon: "🚚",
+            badge: "How it reaches the buyer",
+            definition: "The channel from producer to consumer.",
+            points: ["Direct: control, no middleman margin", "Retailer, or wholesaler then retailer: wider reach, less control", "More stages mean a smaller share of the selling price"],
+            examTip: "E-commerce is open all hours and needs less rent. Costs include delivery, returns and no chance to try the product.",
+          },
+          {
+            id: "promo",
+            title: "Promotion",
+            icon: "📢",
+            badge: "Inform, persuade, remind",
+            definition: "How the firm tells the target customer about the product.",
+            points: ["Above the line: TV, radio, newspapers, online — wide and costly", "Below the line: BOGOF, coupons, PR, sponsorship — more targeted", "The method must reach the segment the firm can afford"],
+            examTip: "Mass marketing is one product for the whole market. Niche marketing is a small segment, less competition, smaller sales.",
+          },
+        ],
+      },
+      {
+        id: "life",
+        label: "Life cycle",
+        heading: "Sales rise, peak, then fall unless the firm acts",
+        blurb: "The stage tells you the promotion and the price. Extension strategies try to delay decline.",
+        panel: "plc",
+        cards: [
+          {
+            id: "stages",
+            title: "Four stages",
+            icon: "📈",
+            badge: "Introduction to decline",
+            definition: "Introduction has low sales and heavy promotion. Growth is rising sales. Maturity is the peak. Decline is falling sales.",
+            points: ["Introduction often uses skimming or penetration", "Maturity needs a defence against rivals", "Decline: harvest, update, or withdraw"],
+            examTip: "Say which stage the case is in before you recommend a price or a promotion.",
+          },
+          {
+            id: "extend",
+            title: "Extension",
+            icon: "🔁",
+            badge: "Delay decline",
+            definition: "A change that restarts interest before sales fall away.",
+            points: ["New market, new use, updated design", "More promotion or a lower price", "It costs money and may only delay the fall"],
+            examTip: "An extension is not a new product life cycle from zero. It is a lift on an existing product.",
+          },
+        ],
+      },
+      {
+        id: "boston",
+        label: "Boston",
+        heading: "Market growth against market share",
+        blurb: "Cash cows fund stars and problem children. Dogs often tie up cash.",
+        panel: "boston",
+        cards: [
+          {
+            id: "star",
+            title: "Star",
+            icon: "⭐",
+            badge: "High growth, high share",
+            definition: "A leading product in a growing market. It needs investment to stay ahead.",
+            points: ["High promotion and capacity", "Can become a cash cow when growth slows"],
+            examTip: "High share does not mean it throws off spare cash yet. Growth swallows the cash.",
+          },
+          {
+            id: "cow",
+            title: "Cash cow",
+            icon: "🐄",
+            badge: "Low growth, high share",
+            definition: "A leader in a slow market. It funds the rest of the range.",
+            points: ["Low extra investment", "Protect the brand; do not ignore it"],
+            examTip: "In a recommend question, use the cow’s cash for the star or the problem child.",
+          },
+          {
+            id: "problem",
+            title: "Problem child",
+            icon: "❓",
+            badge: "High growth, low share",
+            definition: "A growing market where the firm is weak. Invest or leave.",
+            points: ["Needs cash to gain share", "Risky if rivals are stronger"],
+            examTip: "Also called a question mark. The decision is the point, not the name alone.",
+          },
+          {
+            id: "dog",
+            title: "Dog",
+            icon: "🐕",
+            badge: "Low growth, low share",
+            definition: "A weak product in a slow market. Often dropped.",
+            points: ["Uses management time", "Keep only if it supports another product"],
+            examTip: "Do not say every dog must be sold tomorrow. Give the reason from the case.",
+          },
+        ],
+      },
+    ],
+  },
+  "4": {
+    code: "4",
+    badge: "Syllabus 4 · Operations",
+    title: "How output is made, costed and located",
+    icon: "🏭",
+    tabs: [
+      {
+        id: "methods",
+        label: "Methods",
+        heading: "Job, batch or flow — then lean if waste is the problem",
+        blurb: "The method follows the product. One-off work cannot use a flow line. Identical output can.",
+        cards: [
+          {
+            id: "job",
+            title: "Job",
+            icon: "🛠️",
+            badge: "One-off",
+            definition: "A single product made to the customer’s order.",
+            points: ["High price, skilled labour, flexible", "Slow and hard to gain economies of scale", "Examples: a wedding cake, a bridge"],
+            examTip: "Job production has high unit cost because tools and workers are not specialised for one repeated task.",
+          },
+          {
+            id: "batch",
+            title: "Batch",
+            icon: "📚",
+            badge: "Groups",
+            definition: "A quantity of one product, then the machines are reset for the next.",
+            points: ["Some variety and some scale", "Time is lost in changeover", "Stock of each batch may build up"],
+            examTip: "A bakery making 200 white loaves, then 200 brown, is batch, not flow.",
+          },
+          {
+            id: "flow",
+            title: "Flow",
+            icon: "🔁",
+            badge: "Continuous",
+            definition: "Identical products move along a line without stopping.",
+            points: ["Low unit cost and high output", "Boring work and huge setup cost", "One breakdown stops the line"],
+            examTip: "Flow needs steady demand. If demand is seasonal or unique, the line sits idle.",
+          },
+          {
+            id: "lean",
+            title: "Lean",
+            icon: "🍃",
+            badge: "Less waste",
+            definition: "Cut stock, time and defects. JIT, Kaizen and cell production are the tools.",
+            points: ["JIT: stock arrives as it is needed", "Kaizen: small improvements from workers", "JIT fails if a supplier is late"],
+            examTip: "JIT lowers storage cost and raises the risk of stopping production.",
+          },
+        ],
+      },
+      {
+        id: "break",
+        label: "Break-even",
+        heading: "The output where total revenue equals total cost",
+        blurb: "Below that output the firm makes a loss. Margin of safety is how far current output sits above break-even.",
+        panel: "breakeven",
+        cards: [
+          {
+            id: "costs",
+            title: "Costs",
+            icon: "🧮",
+            badge: "Fixed and variable",
+            definition: "Fixed costs do not change with output. Variable costs do. Total cost is both added.",
+            points: ["Average cost = total cost ÷ output", "Contribution per unit = price − variable cost per unit", "Break-even output = fixed costs ÷ contribution per unit"],
+            examTip: "A rise in rent (fixed) moves break-even to the right. A higher price moves it to the left.",
+          },
+          {
+            id: "scale",
+            title: "Scale",
+            icon: "📉",
+            badge: "Unit cost falls, then may rise",
+            definition: "Economies of scale cut average cost as the firm grows. Diseconomies raise it.",
+            points: ["Purchasing, technical, financial, managerial", "Diseconomies: slow decisions, poor communication, low morale", "The lowest point of the average-cost curve is the efficient scale"],
+            examTip: "Name the economy and say how it cuts cost in this firm. “Bigger is cheaper” earns little.",
+          },
+        ],
+      },
+      {
+        id: "quality",
+        label: "Quality & site",
+        heading: "Check the work, then choose where to do it",
+        blurb: "Quality is checked at the end, at each stage, or by everyone. Location depends on whether the firm makes goods or serves customers.",
+        cards: [
+          {
+            id: "qc",
+            title: "Quality control",
+            icon: "🔍",
+            badge: "At the end",
+            definition: "Inspect finished goods and reject faults.",
+            points: ["Finds defects before the customer", "Waste has already been made", "Inspectors are a cost"],
+            examTip: "Quality control finds faults. It does not stop them being made.",
+          },
+          {
+            id: "qa",
+            title: "Quality assurance",
+            icon: "✅",
+            badge: "At each stage",
+            definition: "Checks during production so faults are caught early.",
+            points: ["Less waste than end inspection", "Workers must be trained to check", "TQM makes quality everyone’s job"],
+            examTip: "TQM needs a culture change. Saying “introduce TQM” without training is a weak recommendation.",
+          },
+          {
+            id: "site",
+            title: "Location",
+            icon: "📍",
+            badge: "Goods or services",
+            definition: "Manufacturers weigh raw materials, labour, power, transport and rent. Services weigh customers.",
+            points: ["Bulk-reducing industry sits near raw materials", "Shops and restaurants sit near customers", "Moving abroad can cut labour cost and raise transport and culture problems"],
+            examTip: "List factors, then pick the one that matters most for this product.",
+          },
+        ],
+      },
+    ],
+  },
+  "5": {
+    code: "5",
+    badge: "Syllabus 5 · Finance",
+    title: "Where money comes from, and what the accounts show",
+    icon: "💹",
+    tabs: [
+      {
+        id: "sources",
+        label: "Sources",
+        heading: "Internal cash the firm already has, or external cash it must ask for",
+        blurb: "Match the source to the amount, how long it is needed, the interest, and whether owners keep control.",
+        cards: [
+          {
+            id: "need",
+            title: "The need",
+            icon: "🎯",
+            badge: "Capital or revenue",
+            definition: "Capital expenditure buys fixed assets that last. Revenue expenditure is a day-to-day cost.",
+            points: ["Start-up capital versus money to expand", "A machine is capital expenditure", "Wages and materials are revenue expenditure"],
+            examTip: "Do not fund a long-term asset with a short-term overdraft if a loan or share issue fits better.",
+          },
+          {
+            id: "internal",
+            title: "Internal",
+            icon: "🏦",
+            badge: "No new lender",
+            definition: "Money from inside the business.",
+            points: ["Retained profit: no interest, but it is limited and shareholders may want dividends", "Sale of unused assets: quick, but the asset is gone", "Owner’s savings: no loss of control, often too small"],
+            examTip: "Retained profit is not cash sitting in a drawer. The firm must also have the cash.",
+          },
+          {
+            id: "external",
+            title: "External",
+            icon: "🤝",
+            badge: "Someone else’s money",
+            definition: "Finance from outside the firm.",
+            points: ["Overdraft: short-term and flexible, interest can be high", "Bank loan: fixed term, interest, often needs security", "Shares: no repayment, but owners can lose control", "Trade credit, leasing, hire purchase, debentures, venture capital, grants"],
+            examTip: "Shares dilute control. Loans raise gearing. Say which risk the case can accept.",
+          },
+        ],
+      },
+      {
+        id: "cash",
+        label: "Cash flow",
+        heading: "Cash is not profit. A profitable firm can still run out of cash.",
+        blurb: "Closing balance = opening balance + cash in − cash out. Working capital is current assets minus current liabilities.",
+        panel: "cash",
+        cards: [
+          {
+            id: "forecast",
+            title: "Forecast",
+            icon: "📅",
+            badge: "Month by month",
+            definition: "A plan of inflows and outflows so a shortage is seen before it arrives.",
+            points: ["Net cash flow = inflows − outflows", "A negative closing balance means the firm cannot pay its bills", "The forecast is an estimate and can be wrong"],
+            examTip: "Show the sum. Opening 2,000 + net cash flow −500 = closing 1,500.",
+          },
+          {
+            id: "fix",
+            title: "If cash is short",
+            icon: "🛟",
+            badge: "Remedies",
+            definition: "Bring cash in sooner or push cash out later.",
+            points: ["Chase receivables, or use an overdraft", "Delay payables and postpone new machines", "Cut inventory. Factoring sells debts to a specialist"],
+            examTip: "Each remedy has a cost: suppliers may refuse, interest is charged, or a discount is lost.",
+          },
+        ],
+      },
+      {
+        id: "accounts",
+        label: "Accounts",
+        heading: "Profit, the statement of financial position, then the ratios",
+        blurb: "The income statement is a period of time. The statement of financial position is one date. Ratios compare the two.",
+        panel: "accounts",
+        cards: [
+          {
+            id: "profit",
+            title: "Income statement",
+            icon: "📄",
+            badge: "Profit for the year",
+            definition: "Revenue − cost of sales = gross profit. Gross profit − expenses = profit for the year.",
+            points: ["Gross profit margin = gross profit ÷ revenue × 100", "Profit margin = profit for the year ÷ revenue × 100", "Stakeholders use it to judge performance"],
+            examTip: "A lower gross margin often means higher cost of sales or lower prices, not higher rent. Rent is an expense.",
+          },
+          {
+            id: "sofp",
+            title: "Financial position",
+            icon: "🧱",
+            badge: "What is owned and owed",
+            definition: "Assets are what the firm owns. Liabilities are what it owes. Capital employed is the long-term finance.",
+            points: ["Non-current assets last. Current assets are inventory, receivables and cash", "Current liabilities are due soon. Non-current liabilities are long-term loans", "Working capital = current assets − current liabilities"],
+            examTip: "A building is a non-current asset. Inventory is a current asset. Do not swap them.",
+          },
+          {
+            id: "ratios",
+            title: "Ratios",
+            icon: "📊",
+            badge: "Profit and liquidity",
+            definition: "Compare this year with last year, or with a rival. One number on its own says little.",
+            points: ["ROCE = profit for the year ÷ capital employed × 100", "Current ratio = current assets ÷ current liabilities", "Acid test = (current assets − inventory) ÷ current liabilities", "Accounts can be out of date and ignore non-financial strengths"],
+            examTip: "A current ratio near 1.5 is often comfortable. Below 1, current liabilities exceed current assets.",
+          },
+        ],
+      },
+    ],
+  },
+  "6": {
+    code: "6",
+    badge: "Syllabus 6 · External influences",
+    title: "The economy, ethics and the world outside the firm",
+    icon: "🌍",
+    tabs: [
+      {
+        id: "economy",
+        label: "Economy",
+        heading: "The business cycle and the government’s three levers",
+        blurb: "Boom and recession change demand, costs and unemployment. The firm does not control them. It responds.",
+        panel: "cycle",
+        cards: [
+          {
+            id: "cycle",
+            title: "The cycle",
+            icon: "〰️",
+            badge: "Growth, boom, recession, recovery",
+            definition: "Activity rises and falls. A recession is falling output and rising unemployment.",
+            points: ["Boom: high demand, higher wages and prices, hard to recruit", "Recession: falling sales, firms cut output and jobs", "Recovery: demand starts to rise again"],
+            examTip: "Apply the stage to this firm’s product. A luxury good suffers more in a recession than a basic food.",
+          },
+          {
+            id: "policy",
+            title: "Policy",
+            icon: "🏛️",
+            badge: "Tax, interest, supply",
+            definition: "Fiscal policy is tax and government spending. Monetary policy is interest rates. Supply-side policy tries to raise productive capacity.",
+            points: ["Higher income tax can cut consumer spending", "Higher interest rates raise loan costs and can cut demand", "Inflation raises costs and can make exports dearer", "Unemployment can make labour cheaper and easier to hire"],
+            examTip: "Trace one chain: interest up → loan cost up → less investment, or consumers spend less.",
+          },
+        ],
+      },
+      {
+        id: "ethics",
+        label: "Ethics",
+        heading: "Costs the firm causes, and costs it chooses to avoid",
+        blurb: "An external cost falls on people outside the firm. Acting ethically can raise cost and protect the brand.",
+        cards: [
+          {
+            id: "externality",
+            title: "Externalities",
+            icon: "🌫️",
+            badge: "Outside the price",
+            definition: "An external cost, such as pollution, is suffered by others. An external benefit, such as training, helps others.",
+            points: ["Pressure groups can boycott or publicise the firm", "Legal controls can fine polluters", "Green packaging costs more and can win customers"],
+            examTip: "Give the cost to the firm and the benefit. A one-sided “it is good to be green” answer stays in a low band.",
+          },
+          {
+            id: "ethical",
+            title: "Ethical choices",
+            icon: "⚖️",
+            badge: "Right versus cheap",
+            definition: "Decisions on child labour, fair wages, animal testing and pollution.",
+            points: ["A lower-cost supplier may damage the brand", "Fair wages raise costs and can cut labour turnover", "Customers and the law may both punish the cheap option"],
+            examTip: "Use the case. If the brand is the firm’s main asset, reputation usually outweighs a small cost saving.",
+          },
+        ],
+      },
+      {
+        id: "world",
+        label: "World trade",
+        heading: "Globalisation, barriers, and the exchange rate",
+        blurb: "A stronger home currency makes imports cheaper and exports dearer. A weaker one does the opposite.",
+        panel: "fx",
+        cards: [
+          {
+            id: "global",
+            title: "Globalisation",
+            icon: "🌐",
+            badge: "Wider market, wider rivals",
+            definition: "Firms buy, sell and produce across more countries.",
+            points: ["Opportunity: new customers and cheaper supplies", "Threat: foreign rivals and longer supply chains", "An MNC can bring jobs and also send profit home"],
+            examTip: "For a host country, give one benefit and one cost of the multinational.",
+          },
+          {
+            id: "trade",
+            title: "Protection",
+            icon: "🚧",
+            badge: "Tariff, quota, subsidy",
+            definition: "Free trade has no barriers. Protection limits imports or helps home firms.",
+            points: ["A tariff is a tax on imports", "A quota is a limit on quantity", "A subsidy cuts the home firm’s cost"],
+            examTip: "A tariff raises the import price. Say who gains (home firms) and who loses (consumers).",
+          },
+          {
+            id: "fx",
+            title: "Exchange rate",
+            icon: "💱",
+            badge: "SPICED",
+            definition: "Appreciation: Stronger currency, Imports Cheaper, Exports Dearer. Depreciation is the reverse.",
+            points: ["An importer gains from a stronger home currency", "An exporter gains from a weaker home currency", "A firm that both imports materials and exports finished goods is pulled both ways"],
+            examTip: "Start from what this firm buys and sells abroad, then apply the currency move.",
+          },
+        ],
+      },
+    ],
+  },
+};
+
+function Panel({ kind }: { kind: NonNullable<VisualTab["panel"]> }) {
+  if (kind === "maslow") {
+    const levels = [
+      ["1", "Physical", "pay enough to live"],
+      ["2", "Security", "a contract, safe work"],
+      ["3", "Social", "teams, belonging"],
+      ["4", "Esteem", "praise, status, promotion"],
+      ["5", "Self-actualisation", "achievement, challenge"],
+    ];
+    return (
+      <div className="grid grid-cols-1 sm:grid-cols-5 gap-2">
+        {levels.map(([step, name, hint]) => (
+          <div key={name} className="rounded-xl border border-slate-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 p-3 text-center">
+            <div className="text-[10px] font-mono font-bold text-[#0F2042] dark:text-[#38BDF8]">{step}</div>
+            <div className="font-academic-serif font-bold text-sm text-[#0F2042] dark:text-white">{name}</div>
+            <div className="text-[11px] text-[#57534E] dark:text-neutral-400 mt-1">{hint}</div>
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  if (kind === "org") {
+    return (
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="rounded-xl border border-slate-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 p-4">
+          <div className="text-[11px] font-mono font-bold text-[#0F2042] dark:text-[#38BDF8] mb-3">TALL · narrow span</div>
+          <div className="flex flex-col items-center gap-1.5 text-[11px] font-semibold text-[#0F2042] dark:text-white">
+            {["Director", "Manager", "Supervisor", "Worker"].map((label) => (
+              <div key={label} className="px-3 py-1.5 rounded-lg bg-[#0F2042] text-white dark:bg-[#38BDF8] dark:text-[#0F172A] w-28 text-center">{label}</div>
+            ))}
+          </div>
+          <p className="text-[11px] text-[#57534E] dark:text-neutral-400 mt-3">Close control. Slow messages. Many levels.</p>
+        </div>
+        <div className="rounded-xl border border-slate-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 p-4">
+          <div className="text-[11px] font-mono font-bold text-emerald-700 dark:text-emerald-300 mb-3">FLAT · wide span</div>
+          <div className="flex flex-col items-center gap-2 text-[11px] font-semibold">
+            <div className="px-3 py-1.5 rounded-lg bg-emerald-700 text-white w-28 text-center">Director</div>
+            <div className="flex gap-1.5">
+              {["A", "B", "C", "D"].map((w) => (
+                <div key={w} className="px-2 py-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950 border border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200">{w}</div>
+              ))}
+            </div>
+          </div>
+          <p className="text-[11px] text-[#57534E] dark:text-neutral-400 mt-3">Faster decisions. The director supervises many people.</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (kind === "fourps") {
+    const ps = [
+      ["Product", "Brand, USP, packaging"],
+      ["Price", "Cost-plus, skim, penetrate"],
+      ["Place", "Direct, shop, online"],
+      ["Promotion", "Advertise or a short offer"],
+    ];
+    return (
+      <div className="grid grid-cols-2 gap-3">
+        <div className="col-span-2 text-center rounded-xl bg-[#0F2042] text-white px-4 py-3">
+          <div className="font-academic-serif font-bold">One target customer</div>
+          <div className="text-[11px] text-blue-100">All four Ps describe the same person</div>
+        </div>
+        {ps.map(([name, hint]) => (
+          <div key={name} className="rounded-xl border border-slate-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 p-3">
+            <div className="font-academic-serif font-bold text-[#0F2042] dark:text-white">{name}</div>
+            <div className="text-[11px] text-[#57534E] dark:text-neutral-400">{hint}</div>
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  if (kind === "plc") {
+    return (
+      <div className="bg-white dark:bg-neutral-900 rounded-xl border border-slate-200 dark:border-neutral-800 p-4">
+        <svg viewBox="0 0 640 220" className="w-full h-auto">
+          <line x1="40" y1="180" x2="610" y2="180" stroke="#94A3B8" strokeWidth="1.5" />
+          <line x1="40" y1="20" x2="40" y2="180" stroke="#94A3B8" strokeWidth="1.5" />
+          <path d="M 50 170 C 120 168, 150 80, 250 60 C 340 44, 400 70, 470 120 C 530 165, 580 175, 600 178" fill="none" stroke="#0F2042" strokeWidth="3" />
+          {[
+            [90, "Introduction"],
+            [230, "Growth"],
+            [370, "Maturity"],
+            [530, "Decline"],
+          ].map(([x, label]) => (
+            <text key={label as string} x={x as number} y="205" textAnchor="middle" className="fill-[#57534E] dark:fill-neutral-400" fontSize="12">{label as string}</text>
+          ))}
+          <text x="16" y="24" className="fill-[#57534E] dark:fill-neutral-400" fontSize="11">Sales</text>
+        </svg>
+      </div>
+    );
+  }
+
+  if (kind === "boston") {
+    const cells = [
+      ["Star", "High growth, high share", "Invest"],
+      ["Problem child", "High growth, low share", "Choose"],
+      ["Cash cow", "Low growth, high share", "Milk"],
+      ["Dog", "Low growth, low share", "Often drop"],
+    ];
+    return (
+      <div>
+        <div className="grid grid-cols-2 gap-2">
+          {cells.map(([name, hint, action]) => (
+            <div key={name} className="rounded-xl border border-slate-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 p-3">
+              <div className="font-academic-serif font-bold text-[#0F2042] dark:text-white">{name}</div>
+              <div className="text-[11px] text-[#57534E] dark:text-neutral-400">{hint}</div>
+              <div className="text-[11px] font-mono font-bold text-emerald-700 dark:text-emerald-300 mt-1">{action}</div>
+            </div>
+          ))}
+        </div>
+        <p className="text-[11px] text-[#78716C] dark:text-neutral-400 mt-2">Top row is high market growth. Left column is high market share.</p>
+      </div>
+    );
+  }
+
+  if (kind === "breakeven") {
+    return (
+      <div className="bg-white dark:bg-neutral-900 rounded-xl border border-slate-200 dark:border-neutral-800 p-4">
+        <svg viewBox="0 0 640 240" className="w-full h-auto">
+          <line x1="50" y1="200" x2="610" y2="200" stroke="#94A3B8" strokeWidth="1.5" />
+          <line x1="50" y1="20" x2="50" y2="200" stroke="#94A3B8" strokeWidth="1.5" />
+          <line x1="50" y1="140" x2="600" y2="140" stroke="#D97706" strokeWidth="2" strokeDasharray="5 4" />
+          <line x1="50" y1="140" x2="600" y2="40" stroke="#0F2042" strokeWidth="2.5" />
+          <line x1="50" y1="200" x2="600" y2="30" stroke="#059669" strokeWidth="2.5" />
+          <circle cx="250" cy="118" r="5" fill="#B91C1C" />
+          <text x="262" y="112" fontSize="12" className="fill-[#B91C1C]">Break-even</text>
+          <text x="430" y="156" fontSize="12" className="fill-[#D97706]">Fixed cost</text>
+          <text x="470" y="78" fontSize="12" className="fill-[#0F2042] dark:fill-sky-300">Total cost</text>
+          <text x="500" y="48" fontSize="12" className="fill-[#059669]">Revenue</text>
+          <text x="300" y="222" fontSize="12" className="fill-[#57534E] dark:fill-neutral-400">Output →</text>
+          <text x="250" y="192" fontSize="11" className="fill-[#57534E] dark:fill-neutral-400">Margin of safety sits to the right of this point</text>
+        </svg>
+        <p className="text-[11px] font-mono text-[#0F2042] dark:text-[#38BDF8] mt-1">Break-even output = fixed costs ÷ (price − variable cost per unit)</p>
+      </div>
+    );
+  }
+
+  if (kind === "cash") {
+    const steps = [
+      ["Opening", "Cash at the start of the month"],
+      ["+ Inflows", "Sales receipts, loans, owner’s capital"],
+      ["− Outflows", "Materials, wages, rent, tax, new assets"],
+      ["= Closing", "Opening + net cash flow"],
+    ];
+    return (
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
+        {steps.map(([name, hint]) => (
+          <div key={name} className="rounded-xl border border-slate-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 p-3">
+            <div className="font-mono font-bold text-sm text-[#0F2042] dark:text-[#38BDF8]">{name}</div>
+            <div className="text-[11px] text-[#57534E] dark:text-neutral-400 mt-1">{hint}</div>
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  if (kind === "accounts") {
+    const rows = [
+      ["Revenue", "sales"],
+      ["− Cost of sales", "materials used in the goods sold"],
+      ["= Gross profit", "revenue − cost of sales"],
+      ["− Expenses", "rent, wages, marketing"],
+      ["= Profit for the year", "what is left"],
+    ];
+    return (
+      <div className="space-y-1.5">
+        {rows.map(([name, hint]) => (
+          <div key={name} className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 px-3 py-2">
+            <span className="font-mono text-xs font-bold text-[#0F2042] dark:text-white">{name}</span>
+            <span className="text-[11px] text-[#57534E] dark:text-neutral-400 text-right">{hint}</span>
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  if (kind === "cycle") {
+    const stages = [
+      ["Recovery", "Demand starts to rise"],
+      ["Growth", "Output and jobs increase"],
+      ["Boom", "High demand, rising prices"],
+      ["Recession", "Output falls, unemployment rises"],
+    ];
+    return (
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
+        {stages.map(([name, hint], i) => (
+          <div key={name} className="rounded-xl border border-slate-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 p-3">
+            <div className="text-[10px] font-mono text-[#78716C]">{i + 1}</div>
+            <div className="font-academic-serif font-bold text-[#0F2042] dark:text-white">{name}</div>
+            <div className="text-[11px] text-[#57534E] dark:text-neutral-400">{hint}</div>
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  const sides = [
+    ["Appreciation", "Imports cheaper", "Exports dearer", "Helps a firm that buys from abroad"],
+    ["Depreciation", "Imports dearer", "Exports cheaper", "Helps a firm that sells abroad"],
+  ];
+  return (
+    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+      {sides.map(([title, a, b, who]) => (
+        <div key={title} className="rounded-xl border border-slate-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 p-4">
+          <div className="font-academic-serif font-bold text-[#0F2042] dark:text-white">{title}</div>
+          <div className="text-sm text-[#1C1917] dark:text-neutral-200 mt-1">{a}</div>
+          <div className="text-sm text-[#1C1917] dark:text-neutral-200">{b}</div>
+          <div className="text-[11px] text-[#57534E] dark:text-neutral-400 mt-2">{who}</div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+interface SectionConceptDiagramProps {
+  sectionCode: string;
+  isOpen?: boolean;
+  onClose?: () => void;
+}
+
+export function SectionConceptDiagram({ sectionCode, isOpen, onClose }: SectionConceptDiagramProps) {
+  const section = SECTIONS[sectionCode];
+  const [tabId, setTabId] = useState(section?.tabs[0]?.id ?? "");
+  const [cardId, setCardId] = useState(section?.tabs[0]?.cards?.[0]?.id ?? "");
+
+  if (isOpen !== undefined && !isOpen) return null;
+  if (!section) return null;
+
+  const activeTab = section.tabs.find((tab) => tab.id === tabId) ?? section.tabs[0];
+  const activeCard = activeTab.cards?.find((card) => card.id === cardId) ?? activeTab.cards?.[0];
+
+  const selectTab = (id: string) => {
+    const next = section.tabs.find((tab) => tab.id === id) ?? section.tabs[0];
+    setTabId(next.id);
+    setCardId(next.cards?.[0]?.id ?? "");
+  };
+
+  const body = (
+    <div className="bg-white dark:bg-neutral-900 border border-slate-200 dark:border-neutral-800 rounded-2xl shadow-xl overflow-hidden">
+      <div className="bg-[#0F2042] dark:bg-black text-white p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-blue-900/50">
+        <div className="flex items-center gap-3">
+          <div className="p-2.5 rounded-xl bg-white/10 border border-white/15 text-2xl">{section.icon}</div>
+          <div>
+            <span className="px-2 py-0.5 rounded bg-amber-400 text-[#0F172A] text-[10px] font-mono font-bold uppercase tracking-wider">
+              {section.badge}
+            </span>
+            <h2 className="font-academic-serif text-xl sm:text-2xl font-bold text-white mt-1">{section.title}</h2>
+          </div>
+        </div>
+        <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center p-1 rounded-lg bg-white/10 text-xs font-medium">
+            {section.tabs.map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => selectTab(tab.id)}
+                className={`px-3 py-1.5 rounded-md transition-all cursor-pointer ${
+                  activeTab.id === tab.id ? "bg-white text-[#0F2042] font-bold shadow-xs" : "text-blue-100 hover:text-white"
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+          {onClose && (
+            <button type="button" onClick={onClose} className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white cursor-pointer" title="Close">
+              ✕
+            </button>
+          )}
+        </div>
+      </div>
+
+      <div className="p-5 sm:p-6 max-h-[80vh] overflow-y-auto space-y-5">
+        <div>
+          <h3 className="font-academic-serif text-xl font-bold text-[#0F2042] dark:text-white">{activeTab.heading}</h3>
+          <p className="text-xs text-[#57534E] dark:text-neutral-400 mt-1 max-w-3xl leading-relaxed">{activeTab.blurb}</p>
+        </div>
+
+        {activeTab.panel && <Panel kind={activeTab.panel} />}
+
+        {activeTab.cards && activeCard && (
+          <>
+            <div className={`grid gap-3 ${activeTab.cards.length > 3 ? "grid-cols-2 lg:grid-cols-4" : "grid-cols-1 sm:grid-cols-3"}`}>
+              {activeTab.cards.map((card) => {
+                const selected = card.id === activeCard.id;
+                return (
+                  <button
+                    key={card.id}
+                    type="button"
+                    onClick={() => setCardId(card.id)}
+                    className={`p-3 rounded-xl border text-left cursor-pointer transition-all ${
+                      selected
+                        ? "border-[#0F2042] dark:border-[#38BDF8] bg-slate-50 dark:bg-neutral-800 ring-2 ring-[#0F2042]/20 dark:ring-[#38BDF8]/40"
+                        : "border-slate-200 dark:border-neutral-800 bg-[#FAF9F6] dark:bg-black hover:border-slate-400"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2 mb-1">
+                      <span className="text-xl">{card.icon}</span>
+                      <span className="text-[10px] font-mono font-bold uppercase px-1.5 py-0.5 rounded bg-white dark:bg-neutral-900 border border-slate-200 dark:border-neutral-700 text-[#0F2042] dark:text-[#38BDF8]">
+                        {card.badge}
+                      </span>
+                    </div>
+                    <div className="font-academic-serif font-bold text-[#0F2042] dark:text-white">{card.title}</div>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+              <div className="lg:col-span-2 space-y-3">
+                <div className="p-4 rounded-xl bg-white dark:bg-neutral-950 border border-slate-200 dark:border-neutral-800">
+                  <span className="text-[11px] font-mono font-bold uppercase tracking-wider text-slate-500 block mb-1">In one line</span>
+                  <p className="font-academic-serif text-sm text-[#1C1917] dark:text-neutral-100 leading-relaxed">{activeCard.definition}</p>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {activeCard.points.map((point) => (
+                    <div key={point} className="flex items-start gap-2 p-2.5 rounded-lg bg-white dark:bg-neutral-950 border border-slate-200 dark:border-neutral-800 text-xs text-[#44403C] dark:text-neutral-300">
+                      <span className="text-emerald-600 font-bold">✓</span>
+                      <span>{point}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+              <div className="p-4 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900 text-xs">
+                <div className="font-bold text-amber-900 dark:text-amber-200 mb-1">How to use this in an answer</div>
+                <p className="text-amber-900/90 dark:text-amber-300 leading-relaxed">{activeCard.examTip}</p>
+              </div>
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-black/70 backdrop-blur-sm overflow-y-auto">
+      <div className="relative w-full max-w-5xl max-h-[92vh] overflow-y-auto rounded-2xl shadow-2xl my-auto">{body}</div>
+    </div>
+  );
+}
+
+export const SECTION_VISUAL_LABELS: Record<string, string> = {
+  "2": "People picture",
+  "3": "Marketing picture",
+  "4": "Operations picture",
+  "5": "Finance picture",
+  "6": "External picture",
+};

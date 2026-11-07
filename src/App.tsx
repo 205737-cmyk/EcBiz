@@ -8,6 +8,7 @@ import { ProgressDashboard } from "./components/ProgressDashboard";
 import { DailyQuickQuiz } from "./components/DailyQuickQuiz";
 import { SectionsView } from "./components/SectionsView";
 import { SyllabusRevisionChecklist } from "./components/SyllabusRevisionChecklist";
+import { CompareNotesView } from "./components/CompareNotesView";
 import { BossBattleArena } from "./components/BossBattleArena";
 import { AvatarCustomizerModal } from "./components/AvatarCustomizerModal";
 import { AchievementsModal } from "./components/AchievementsModal";
@@ -34,7 +35,8 @@ export type BusinessTab =
   | "glossary"
   | "archive"
   | "progress"
-  | "boss-battle";
+  | "boss-battle"
+  | "compare";
 
 export default function App() {
   const [theme, setTheme] = useState<"light" | "dark">(() => {
@@ -60,6 +62,7 @@ export default function App() {
           "archive",
           "progress",
           "boss-battle",
+          "compare",
         ].includes(saved)
       ) {
         return saved as BusinessTab;
@@ -106,6 +109,7 @@ export default function App() {
     }
   };
 
+  const [compareSection, setCompareSection] = useState<string>("1");
   const [selectedPracticeSection, setSelectedPracticeSection] = useState<string>("1");
   const [selectedPracticeTopic, setSelectedPracticeTopic] = useState<string | undefined>("1.1");
 
@@ -148,6 +152,12 @@ export default function App() {
           handleOpenStudySpace();
         } else if (openParam === "quiz" || openParam === "challenge") {
           setBusinessTab("quick-quiz");
+        } else if (openParam === "compare") {
+          setBusinessTab("compare");
+          const sectionParam = params.get("section");
+          if (sectionParam && ["1", "2", "3", "4", "5", "6"].includes(sectionParam)) {
+            setCompareSection(sectionParam);
+          }
         }
       } catch {}
     }
@@ -238,6 +248,10 @@ export default function App() {
           onOpenStudySpace={handleOpenStudySpace}
           onOpenAvatarCustomizer={() => setShowAvatarCustomizerModal(true)}
           onOpenAchievements={() => setShowAchievementsModal(true)}
+          onOpenCompare={(sectionCode) => {
+            setCompareSection(sectionCode);
+            setBusinessTab("compare");
+          }}
         />
 
         {/* View Routing for Business Studies Platform */}
@@ -351,6 +365,13 @@ export default function App() {
           {/* TAB 9: 2D Boss Battle Fighting Game */}
           {businessTab === "boss-battle" && (
             <BossBattleArena onBackToStudio={() => setBusinessTab("practice")} />
+          )}
+
+          {businessTab === "compare" && (
+            <CompareNotesView
+              section={compareSection}
+              onSectionChange={setCompareSection}
+            />
           )}
         </main>
 

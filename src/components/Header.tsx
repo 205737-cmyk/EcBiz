@@ -19,6 +19,7 @@ import {
   Trophy,
   Cpu,
   ExternalLink,
+  Scale,
 } from "lucide-react";
 import { getStudyCoins } from "../lib/cookies";
 
@@ -33,6 +34,7 @@ interface HeaderProps {
   onOpenStudySpace?: () => void;
   onOpenAvatarCustomizer?: () => void;
   onOpenAchievements?: () => void;
+  onOpenCompare?: (sectionCode: string) => void;
 }
 
 export function Header({
@@ -44,6 +46,7 @@ export function Header({
   onOpenStudySpace,
   onOpenAvatarCustomizer,
   onOpenAchievements,
+  onOpenCompare,
 }: HeaderProps) {
   // Dropdown open states for desktop & mobile
   const [openDropdown, setOpenDropdown] = useState<string | null>(null);
@@ -112,6 +115,14 @@ export function Header({
 
   const isQuestionsActive = ["practice", "paper2", "quick-quiz"].includes(activeTab);
   const isResourcesActive = ["glossary", "archive", "progress"].includes(activeTab);
+  const isCompareActive = activeTab === "compare";
+
+  const openCompare = (sectionCode: string) => {
+    setOpenDropdown(null);
+    setMobileMenuOpen(false);
+    if (onOpenCompare) onOpenCompare(sectionCode);
+    else setActiveTab("compare");
+  };
 
   return (
     <header className="sticky top-0 z-40 bg-[#FAF9F6]/95 dark:bg-black/95 backdrop-blur-md border-b border-[#E7E5E4] dark:border-neutral-800 px-4 sm:px-6 py-2.5 transition-colors">
@@ -228,6 +239,56 @@ export function Header({
             <BookOpen className="w-3.5 h-3.5" />
             <span>Sections (1–6)</span>
           </button>
+
+          <div
+            className="relative"
+            onMouseEnter={() => handleMouseEnter("compare")}
+            onMouseLeave={handleMouseLeave}
+          >
+            <button
+              type="button"
+              onClick={() => handleToggleClick("compare")}
+              className={`px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition-colors cursor-pointer ${
+                isCompareActive
+                  ? "bg-[#0F2042] text-white dark:bg-white dark:text-black font-semibold shadow-xs"
+                  : "text-[#57534E] dark:text-neutral-300 hover:text-[#0F2042] dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/5"
+              }`}
+            >
+              <Scale className="w-3.5 h-3.5" />
+              <span>Adv & Disadv</span>
+              <ChevronDown
+                className={`w-3.5 h-3.5 transition-transform duration-200 ${
+                  openDropdown === "compare" ? "rotate-180" : ""
+                }`}
+              />
+            </button>
+            {openDropdown === "compare" && (
+              <div className="absolute top-full left-0 mt-1 w-72 p-2 rounded-2xl bg-white dark:bg-neutral-900 border border-[#E7E5E4] dark:border-neutral-700 shadow-xl z-50">
+                {["1", "2", "3", "4", "5", "6"].map((code) => (
+                  <button
+                    key={code}
+                    type="button"
+                    onClick={() => openCompare(code)}
+                    className="w-full text-left px-3 py-2 rounded-xl text-xs font-semibold text-[#1C1917] dark:text-neutral-200 hover:bg-slate-100 dark:hover:bg-neutral-800 cursor-pointer"
+                  >
+                    Section {code}
+                    <span className="block text-[10px] font-normal opacity-70">
+                      {
+                        {
+                          "1": "Business activity, ownership, objectives",
+                          "2": "Motivation, structure, people, communication",
+                          "3": "Marketing mix, research, strategy",
+                          "4": "Production, costs, quality, location",
+                          "5": "Finance, cash flow, accounts, ratios",
+                          "6": "Economy, ethics, global trade",
+                        }[code]
+                      }
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
 
           {/* TAB 4: 0264 Syllabus Checklist */}
           <button
@@ -515,6 +576,23 @@ export function Header({
           >
             Sections & Chapters (1–6)
           </button>
+
+          <div className="px-3 py-1 text-[11px] font-mono font-bold uppercase tracking-wider text-neutral-400">
+            Adv & Disadv
+          </div>
+          {["1", "2", "3", "4", "5", "6"].map((code) => (
+            <button
+              key={code}
+              onClick={() => openCompare(code)}
+              className={`w-full text-left px-3 py-2 rounded-lg text-xs font-semibold ${
+                activeTab === "compare"
+                  ? "text-[#0F2042] dark:text-white"
+                  : "text-neutral-800 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-neutral-800"
+              }`}
+            >
+              Section {code} advantages and disadvantages
+            </button>
+          ))}
 
           <button
             onClick={() => handleSelectTab("checklist")}

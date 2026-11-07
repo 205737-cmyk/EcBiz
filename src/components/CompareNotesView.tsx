@@ -5,6 +5,8 @@ import {
   COMPARE_NOTES,
   COMPARE_SECTION_LABELS,
   CompareNote,
+  MemoryCard,
+  buildMemoryCards,
 } from "../lib/data/compare-notes";
 
 const SECTIONS = ["1", "2", "3", "4", "5", "6"] as const;
@@ -91,6 +93,148 @@ function NoteCard({ note }: { note: CompareNote }) {
   );
 }
 
+const KIND_LABEL = {
+  advantage: "Advantage",
+  disadvantage: "Disadvantage",
+  purpose: "Purpose",
+} as const;
+
+function MemoryQuiz({ section }: { section: CompareNote["section"] }) {
+  const [deck, setDeck] = useState<MemoryCard[]>(() => buildMemoryCards(section));
+  const [index, setIndex] = useState(0);
+  const [picked, setPicked] = useState<number | null>(null);
+  const [correctCount, setCorrectCount] = useState(0);
+  const [answeredCount, setAnsweredCount] = useState(0);
+
+  useEffect(() => {
+    setDeck(buildMemoryCards(section));
+    setIndex(0);
+    setPicked(null);
+    setCorrectCount(0);
+    setAnsweredCount(0);
+  }, [section]);
+
+  const card = deck[index];
+  const finished = !card;
+
+  const choose = (option: number) => {
+    if (picked !== null || !card) return;
+    setPicked(option);
+    setAnsweredCount((count) => count + 1);
+    if (option === card.answer) setCorrectCount((count) => count + 1);
+  };
+
+  const next = () => {
+    setPicked(null);
+    setIndex((current) => current + 1);
+  };
+
+  const reshuffle = () => {
+    setDeck(buildMemoryCards(section));
+    setIndex(0);
+    setPicked(null);
+    setCorrectCount(0);
+    setAnsweredCount(0);
+  };
+
+  if (finished) {
+    return (
+      <div className="rounded-2xl border border-[#E7E5E4] dark:border-neutral-800 bg-white dark:bg-neutral-950 p-8 text-center">
+        <h2 className="font-academic-serif text-2xl font-bold text-[#0F2042] dark:text-white">
+          Section {section} set complete
+        </h2>
+        <p className="mt-2 text-sm text-[#57534E] dark:text-neutral-400">
+          {correctCount} correct out of {answeredCount}. Shuffle to get a new order of the same section.
+        </p>
+        <button
+          type="button"
+          onClick={reshuffle}
+          className="mt-5 px-4 py-2 rounded-lg bg-[#0F2042] text-white dark:bg-white dark:text-black text-sm font-semibold cursor-pointer"
+        >
+          Shuffle a new set
+        </button>
+      </div>
+    );
+  }
+
+  const tone =
+    card.kind === "advantage"
+      ? "text-emerald-800 dark:text-emerald-300"
+      : card.kind === "disadvantage"
+        ? "text-rose-800 dark:text-rose-300"
+        : "text-sky-800 dark:text-sky-300";
+
+  return (
+    <div className="max-w-2xl mx-auto">
+      <div className="flex items-center justify-between text-xs text-[#78716C] dark:text-neutral-500 mb-3">
+        <span>
+          Card {index + 1} of {deck.length}
+        </span>
+        <span>
+          Score {correctCount}/{answeredCount}
+        </span>
+      </div>
+      <article className="rounded-3xl border border-[#E7E5E4] dark:border-neutral-800 bg-white dark:bg-neutral-950 shadow-sm p-6 sm:p-8">
+        <p className={`text-[11px] font-bold uppercase tracking-wider ${tone}`}>
+          {KIND_LABEL[card.kind]} · Topic {card.topic}
+        </p>
+        <h2 className="font-academic-serif text-2xl sm:text-3xl font-bold text-[#0F2042] dark:text-white mt-2">
+          {KIND_LABEL[card.kind]} of {card.name}
+        </h2>
+        <p className="mt-2 text-sm text-[#57534E] dark:text-neutral-400">
+          Which statement belongs to this, and not to another topic in the section?
+        </p>
+        <div className="mt-5 space-y-2">
+          {card.options.map((option, optionIndex) => {
+            const isAnswer = optionIndex === card.answer;
+            const isPicked = picked === optionIndex;
+            let style =
+              "border-[#E7E5E4] dark:border-neutral-700 hover:bg-[#F5F5F4] dark:hover:bg-neutral-900";
+            if (picked !== null && isAnswer) {
+              style = "border-emerald-600 bg-emerald-50 dark:bg-emerald-950/40";
+            } else if (picked !== null && isPicked) {
+              style = "border-rose-600 bg-rose-50 dark:bg-rose-950/40";
+            }
+            return (
+                <button
+                key={`${card.id}-${optionIndex}`}
+                type="button"
+                onClick={() => choose(optionIndex)}
+                disabled={picked !== null}
+                className={`w-full text-left px-4 py-3 rounded-xl border text-sm leading-relaxed cursor-pointer disabled:cursor-default ${style}`}
+              >
+                <span className="font-semibold mr-2">{String.fromCharCode(65 + optionIndex)}.</span>
+                {option}
+              </button>
+            );
+          })}
+        </div>
+        {picked !== null && (
+          <div className="mt-5 flex items-center justify-between gap-3">
+            <p className="text-sm font-medium text-[#0F2042] dark:text-white">
+              {picked === card.answer ? "Correct." : "Not this one. The highlighted answer is the match."}
+            </p>
+            <button
+              type="button"
+              onClick={next}
+              className="shrink-0 px-4 py-2 rounded-lg bg-[#0F2042] text-white dark:bg-white dark:text-black text-sm font-semibold cursor-pointer"
+            >
+              Next card
+            </button>
+          </div>
+        )}
+      </article>
+      <button
+        type="button"
+        onClick={reshuffle}
+        className="mt-4 text-xs font-semibold text-[#57534E] dark:text-neutral-400 underline cursor-pointer"
+      >
+        Shuffle this section again
+      </button>
+    </div>
+  );
+}
+
 interface CompareNotesViewProps {
   section: string;
   onSectionChange: (section: string) => void;
@@ -99,6 +243,7 @@ interface CompareNotesViewProps {
 export function CompareNotesView({ section, onSectionChange }: CompareNotesViewProps) {
   const [query, setQuery] = useState("");
   const [topic, setTopic] = useState<string>("all");
+  const [mode, setMode] = useState<"notes" | "cards">("notes");
 
   const activeSection = (SECTIONS as readonly string[]).includes(section) ? section : "1";
 
@@ -148,9 +293,34 @@ export function CompareNotesView({ section, onSectionChange }: CompareNotesViewP
           Advantages, disadvantages, and purpose
         </h1>
         <p className="mt-2 text-sm text-[#57534E] dark:text-neutral-400 max-w-3xl">
-          Original exam notes for Sections 1–6. Key terms are in bold. Use them for
-          explain, analyse, and evaluate questions. These are study notes, not extracts from the textbook.
+          Notes follow the Cambridge 0264 syllabus for 2027–2029. Key terms are in bold.
+          Flashcards rotate through a different advantage, disadvantage, or purpose each time.
         </p>
+      </div>
+
+      <div className="flex gap-2 mb-4">
+        <button
+          type="button"
+          onClick={() => setMode("notes")}
+          className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
+            mode === "notes"
+              ? "bg-[#0F2042] text-white dark:bg-white dark:text-black"
+              : "bg-white dark:bg-neutral-900 border border-[#E7E5E4] dark:border-neutral-700"
+          }`}
+        >
+          Notes
+        </button>
+        <button
+          type="button"
+          onClick={() => setMode("cards")}
+          className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
+            mode === "cards"
+              ? "bg-[#0F2042] text-white dark:bg-white dark:text-black"
+              : "bg-white dark:bg-neutral-900 border border-[#E7E5E4] dark:border-neutral-700"
+          }`}
+        >
+          Flashcards
+        </button>
       </div>
 
       <div className="flex flex-wrap gap-2 mb-4">
@@ -176,6 +346,13 @@ export function CompareNotesView({ section, onSectionChange }: CompareNotesViewP
       <p className="text-sm font-medium text-[#0F2042] dark:text-neutral-200 mb-4">
         Section {activeSection}: {COMPARE_SECTION_LABELS[activeSection as CompareNote["section"]]}
       </p>
+
+      {mode === "cards" && (
+        <MemoryQuiz section={activeSection as CompareNote["section"]} />
+      )}
+
+      {mode === "notes" && (
+      <>
 
       <div className="flex flex-col sm:flex-row gap-2 mb-4">
         <input
@@ -221,6 +398,8 @@ export function CompareNotesView({ section, onSectionChange }: CompareNotesViewP
           </p>
         )}
       </div>
+      </>
+      )}
     </div>
   );
 }

@@ -5,8 +5,6 @@ import {
   COMPARE_NOTES,
   COMPARE_SECTION_LABELS,
   CompareNote,
-  MemoryCard,
-  buildMemoryCards,
 } from "../lib/data/compare-notes";
 import { REVISION_SUMMARIES } from "../lib/data/revision-summaries";
 
@@ -104,144 +102,203 @@ function NoteCard({ note }: { note: CompareNote }) {
   );
 }
 
-const KIND_LABEL = {
-  advantage: "Advantage",
-  disadvantage: "Disadvantage",
-  purpose: "Purpose",
-} as const;
+type Recall = "easy" | "medium" | "hard";
 
-function MemoryQuiz({ section }: { section: CompareNote["section"] }) {
-  const [deck, setDeck] = useState<MemoryCard[]>(() => buildMemoryCards(section));
+const RECALL_KEY = "ecbiz_recall_ratings";
+
+const RECALL_COLUMNS: { id: Recall; label: string; hint: string; head: string; cell: string }[] = [
+  {
+    id: "easy",
+    label: "Easy",
+    hint: "I can recall this",
+    head: "bg-emerald-700 text-white",
+    cell: "bg-emerald-50 dark:bg-emerald-950/30",
+  },
+  {
+    id: "medium",
+    label: "Medium",
+    hint: "I remember some of it",
+    head: "bg-amber-600 text-white",
+    cell: "bg-amber-50 dark:bg-amber-950/30",
+  },
+  {
+    id: "hard",
+    label: "Hard",
+    hint: "I need to revise this",
+    head: "bg-rose-700 text-white",
+    cell: "bg-rose-50 dark:bg-rose-950/30",
+  },
+];
+
+function loadRatings(): Record<string, Recall> {
+  if (typeof window === "undefined") return {};
+  try {
+    const parsed = JSON.parse(localStorage.getItem(RECALL_KEY) || "{}");
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function shuffleNotes(notes: CompareNote[]): CompareNote[] {
+  const copy = [...notes];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
+function RecallFlashcards({ section }: { section: CompareNote["section"] }) {
+  const notes = useMemo(
+    () => COMPARE_NOTES.filter((note) => note.section === section),
+    [section],
+  );
+  const [order, setOrder] = useState<string[]>(() => shuffleNotes(notes).map((note) => note.id));
   const [index, setIndex] = useState(0);
-  const [picked, setPicked] = useState<number | null>(null);
-  const [correctCount, setCorrectCount] = useState(0);
-  const [answeredCount, setAnsweredCount] = useState(0);
+  const [flipped, setFlipped] = useState(false);
+  const [ratings, setRatings] = useState<Record<string, Recall>>(() => loadRatings());
 
   useEffect(() => {
-    setDeck(buildMemoryCards(section));
+    setOrder(shuffleNotes(notes).map((note) => note.id));
     setIndex(0);
-    setPicked(null);
-    setCorrectCount(0);
-    setAnsweredCount(0);
-  }, [section]);
+    setFlipped(false);
+  }, [notes]);
 
-  const card = deck[index];
-  const finished = !card;
+  const note = notes.find((item) => item.id === order[index]) ?? notes[0];
 
-  const choose = (option: number) => {
-    if (picked !== null || !card) return;
-    setPicked(option);
-    setAnsweredCount((count) => count + 1);
-    if (option === card.answer) setCorrectCount((count) => count + 1);
+  const rate = (level: Recall) => {
+    if (!note) return;
+    const next = { ...ratings, [note.id]: level };
+    setRatings(next);
+    localStorage.setItem(RECALL_KEY, JSON.stringify(next));
+    setFlipped(false);
+    setIndex((current) => (current + 1) % Math.max(order.length, 1));
   };
 
-  const next = () => {
-    setPicked(null);
-    setIndex((current) => current + 1);
+  const openWord = (id: string) => {
+    const position = order.indexOf(id);
+    if (position >= 0) setIndex(position);
+    setFlipped(true);
   };
-
-  const reshuffle = () => {
-    setDeck(buildMemoryCards(section));
-    setIndex(0);
-    setPicked(null);
-    setCorrectCount(0);
-    setAnsweredCount(0);
-  };
-
-  if (finished) {
-    return (
-      <div className="rounded-2xl border border-[#E7E5E4] dark:border-neutral-800 bg-white dark:bg-neutral-950 p-8 text-center">
-        <h2 className="font-academic-serif text-2xl font-bold text-[#0F2042] dark:text-white">
-          Section {section} set complete
-        </h2>
-        <p className="mt-2 text-sm text-[#57534E] dark:text-neutral-400">
-          {correctCount} correct out of {answeredCount}. Shuffle to get a new order of the same section.
-        </p>
-        <button
-          type="button"
-          onClick={reshuffle}
-          className="mt-5 px-4 py-2 rounded-lg bg-[#0F2042] text-white dark:bg-white dark:text-black text-sm font-semibold cursor-pointer"
-        >
-          Shuffle a new set
-        </button>
-      </div>
-    );
-  }
-
-  const tone =
-    card.kind === "advantage"
-      ? "text-emerald-800 dark:text-emerald-300"
-      : card.kind === "disadvantage"
-        ? "text-rose-800 dark:text-rose-300"
-        : "text-sky-800 dark:text-sky-300";
 
   return (
-    <div className="max-w-2xl mx-auto">
-      <div className="flex items-center justify-between text-xs text-[#78716C] dark:text-neutral-500 mb-3">
-        <span>
-          Card {index + 1} of {deck.length}
-        </span>
-        <span>
-          Score {correctCount}/{answeredCount}
-        </span>
-      </div>
-      <article className="rounded-3xl border border-[#E7E5E4] dark:border-neutral-800 bg-white dark:bg-neutral-950 shadow-sm p-6 sm:p-8">
-        <p className={`text-[11px] font-bold uppercase tracking-wider ${tone}`}>
-          {KIND_LABEL[card.kind]} · Topic {card.topic}
-        </p>
-        <h2 className="font-academic-serif text-2xl sm:text-3xl font-bold text-[#0F2042] dark:text-white mt-2">
-          {KIND_LABEL[card.kind]} of {card.name}
-        </h2>
-        <p className="mt-2 text-sm text-[#57534E] dark:text-neutral-400">
-          Which statement belongs to this, and not to another topic in the section?
-        </p>
-        <div className="mt-5 space-y-2">
-          {card.options.map((option, optionIndex) => {
-            const isAnswer = optionIndex === card.answer;
-            const isPicked = picked === optionIndex;
-            let style =
-              "border-[#E7E5E4] dark:border-neutral-700 hover:bg-[#F5F5F4] dark:hover:bg-neutral-900";
-            if (picked !== null && isAnswer) {
-              style = "border-emerald-600 bg-emerald-50 dark:bg-emerald-950/40";
-            } else if (picked !== null && isPicked) {
-              style = "border-rose-600 bg-rose-50 dark:bg-rose-950/40";
-            }
-            return (
-                <button
-                key={`${card.id}-${optionIndex}`}
-                type="button"
-                onClick={() => choose(optionIndex)}
-                disabled={picked !== null}
-                className={`w-full text-left px-4 py-3 rounded-xl border text-sm leading-relaxed cursor-pointer disabled:cursor-default ${style}`}
-              >
-                <span className="font-semibold mr-2">{String.fromCharCode(65 + optionIndex)}.</span>
-                {option}
-              </button>
-            );
-          })}
-        </div>
-        {picked !== null && (
-          <div className="mt-5 flex items-center justify-between gap-3">
-            <p className="text-sm font-medium text-[#0F2042] dark:text-white">
-              {picked === card.answer ? "Correct." : "Not this one. The highlighted answer is the match."}
-            </p>
-            <button
-              type="button"
-              onClick={next}
-              className="shrink-0 px-4 py-2 rounded-lg bg-[#0F2042] text-white dark:bg-white dark:text-black text-sm font-semibold cursor-pointer"
-            >
-              Next card
-            </button>
+    <div>
+      {note && (
+        <div className="max-w-2xl mx-auto">
+          <div className="flex items-center justify-between text-xs text-[#78716C] dark:text-neutral-500 mb-3">
+            <span>
+              Card {index + 1} of {order.length}
+            </span>
+            <span>Topic {note.topic}</span>
           </div>
-        )}
-      </article>
-      <button
-        type="button"
-        onClick={reshuffle}
-        className="mt-4 text-xs font-semibold text-[#57534E] dark:text-neutral-400 underline cursor-pointer"
-      >
-        Shuffle this section again
-      </button>
+          <button
+            type="button"
+            onClick={() => setFlipped((open) => !open)}
+            className="w-full text-left rounded-3xl border border-[#E7E5E4] dark:border-neutral-800 bg-white dark:bg-neutral-950 shadow-sm min-h-[280px] p-6 sm:p-8 cursor-pointer"
+          >
+            {!flipped ? (
+              <div className="min-h-[220px] flex flex-col items-center justify-center text-center">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-[#8B1E1E] dark:text-[#F87171]">
+                  Recall this term
+                </p>
+                <h2 className="font-academic-serif text-3xl sm:text-4xl font-bold text-[#0F2042] dark:text-white mt-3">
+                  {note.name}
+                </h2>
+                <p className="mt-4 text-sm text-[#78716C] dark:text-neutral-500">
+                  Try to remember the purpose, advantages, and disadvantages. Tap the card to check.
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                <h2 className="font-academic-serif text-2xl font-bold text-[#0F2042] dark:text-white">
+                  {note.name}
+                </h2>
+                <div>
+                  <h3 className="text-[11px] font-bold uppercase tracking-wider text-sky-800 dark:text-sky-300 mb-2">
+                    Purpose
+                  </h3>
+                  <PointList items={note.purpose} tone="purpose" />
+                </div>
+                <div>
+                  <h3 className="text-[11px] font-bold uppercase tracking-wider text-emerald-800 dark:text-emerald-300 mb-2">
+                    Advantages
+                  </h3>
+                  <PointList items={note.advantages} tone="advantage" />
+                </div>
+                <div>
+                  <h3 className="text-[11px] font-bold uppercase tracking-wider text-rose-800 dark:text-rose-300 mb-2">
+                    Disadvantages
+                  </h3>
+                  <PointList items={note.disadvantages} tone="disadvantage" />
+                </div>
+              </div>
+            )}
+          </button>
+          <p className="mt-4 text-sm font-medium text-[#0F2042] dark:text-neutral-200">
+            {flipped ? `How well do you remember ${note.name}?` : "Turn the card over, then rate how well you remembered it."}
+          </p>
+          <div className="mt-2 grid grid-cols-3 gap-2">
+            {RECALL_COLUMNS.map((column) => (
+              <button
+                key={column.id}
+                type="button"
+                onClick={() => rate(column.id)}
+                disabled={!flipped}
+                className={`px-2 py-3 rounded-xl text-sm font-semibold cursor-pointer disabled:opacity-40 disabled:cursor-default ${column.head}`}
+              >
+                {column.label}
+                <span className="block text-[10px] font-normal opacity-90">{column.hint}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <div className="mt-8 overflow-x-auto">
+        <table className="w-full border-collapse text-sm">
+          <thead>
+            <tr>
+              {RECALL_COLUMNS.map((column) => (
+                <th key={column.id} className={`px-3 py-2 text-left font-semibold ${column.head}`}>
+                  {column.label}
+                  <span className="block text-[10px] font-normal opacity-90">
+                    {notes.filter((item) => ratings[item.id] === column.id).length} words
+                  </span>
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            <tr className="align-top">
+              {RECALL_COLUMNS.map((column) => {
+                const words = notes.filter((item) => ratings[item.id] === column.id);
+                return (
+                  <td key={column.id} className={`px-3 py-3 border border-[#E7E5E4] dark:border-neutral-800 ${column.cell}`}>
+                    {words.length === 0 ? (
+                      <p className="text-xs text-[#78716C] dark:text-neutral-500">None yet</p>
+                    ) : (
+                      <ul className="space-y-1.5">
+                        {words.map((item) => (
+                          <li key={item.id}>
+                            <button
+                              type="button"
+                              onClick={() => openWord(item.id)}
+                              className="text-left text-[#0F2042] dark:text-white hover:underline cursor-pointer"
+                            >
+                              {item.name}
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </td>
+                );
+              })}
+            </tr>
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }
@@ -305,7 +362,7 @@ export function CompareNotesView({ section, onSectionChange }: CompareNotesViewP
         </h1>
         <p className="mt-2 text-sm text-[#57534E] dark:text-neutral-400 max-w-3xl">
           Notes follow the Cambridge 0264 syllabus for 2027–2029. Key terms are in bold.
-          Flashcards rotate through a different advantage, disadvantage, or purpose each time.
+          Flashcards show one term at a time. Rate it Easy, Medium, or Hard, and the table keeps the words you need to revise.
         </p>
       </div>
 
@@ -359,7 +416,7 @@ export function CompareNotesView({ section, onSectionChange }: CompareNotesViewP
       </p>
 
       {mode === "cards" && (
-        <MemoryQuiz section={activeSection as CompareNote["section"]} />
+        <RecallFlashcards section={activeSection as CompareNote["section"]} />
       )}
 
       {mode === "notes" && (

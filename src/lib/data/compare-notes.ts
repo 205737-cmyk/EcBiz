@@ -6,6 +6,8 @@ export interface CompareNote {
   purpose: string[];
   advantages: string[];
   disadvantages: string[];
+  /** Exam use, such as how to recommend and justify a choice. */
+  uses?: string[];
 }
 
 function n(
@@ -15,12 +17,13 @@ function n(
   purpose: string[],
   advantages: string[],
   disadvantages: string[],
+  uses?: string[],
 ): CompareNote {
   const id = `${topic}-${name}`
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "");
-  return { id, section, topic, name, purpose, advantages, disadvantages };
+  return { id, section, topic, name, purpose, advantages, disadvantages, uses };
 }
 
 export const COMPARE_SECTION_LABELS: Record<CompareNote["section"], string> = {
@@ -205,73 +208,85 @@ export const COMPARE_NOTES: CompareNote[] = [
     "One person **owns and controls** an unincorporated business.",
     "A simple way to start trading.",
   ], [
-    "The owner keeps all the **profit** and decides alone.",
-    "Accounts stay more **private** than a public company’s.",
-    "It is cheap to **set up** and to close.",
+    "There are few legal rules, so it is cheap and quick to **set up**.",
+    "The owner keeps all the **profit** and has complete control of decisions.",
+    "The owner can choose working **hours** and keep a close link with customers.",
+    "Accounts stay **private**, apart from the tax authority.",
   ], [
-    "The owner usually has **unlimited liability**.",
-    "Finance is limited to one person’s **savings** and what a bank will lend.",
-    "Illness stops the work, and there is nobody to share the **workload**.",
+    "The owner usually has **unlimited liability** for the business’s debts.",
+    "Capital is limited to the owner’s **savings** and what lenders will provide.",
+    "The business often lacks **continuity** if the owner is ill, retires or dies.",
+    "One person may not have every **skill**, and there is nobody to share the workload or discuss problems with.",
   ]),
   n("1", "1.4", "Partnership", [
     "Two or more people own the business and usually agree how **profit** and work are shared.",
     "Combine capital and **skills**.",
   ], [
     "More owners bring extra **capital** and a wider range of skills.",
-    "Losses and workload are **shared**.",
+    "Losses, decisions and the **workload** are shared.",
+    "Partners can cover for each other during **absence**.",
     "Accounts normally stay **private**.",
   ], [
-    "Partners usually have **unlimited liability**.",
+    "Partners usually have **unlimited liability**, including for another partner’s debts.",
     "Disagreements slow decisions, and one partner’s mistakes bind the **others**.",
-    "Profit is **shared**, and the partnership may end if a partner leaves.",
+    "Profit must be **shared**.",
+    "The partnership may end if a partner **leaves** or dies, unless an agreement says otherwise.",
   ]),
   n("1", "1.4", "Private limited company", [
     "A separate legal business whose **shares** are sold privately.",
     "Give owners **limited liability** while control stays with invited shareholders.",
   ], [
-    "Shareholders risk only the money they **invested**.",
-    "Selling shares raises more **capital** than a sole trader usually can.",
-    "The company continues if an owner **dies**.",
+    "Shareholders have **limited liability**: they risk only the money they invested.",
+    "The company is a separate **legal** body, so it continues if an owner dies.",
+    "Selling shares to family or friends raises more **capital** than a sole trader usually can.",
+    "The original owners can keep **control** if they keep most of the shares.",
   ], [
-    "It costs more to set up and accounts must be **filed**.",
-    "Shares cannot be sold freely to the **public**.",
-    "Profit is shared as **dividends**.",
+    "It costs more to set up, and accounts must be sent to the **authorities**.",
+    "Shares cannot be advertised and sold freely to the **public**, so they are harder to sell.",
+    "Profit paid as **dividends** is shared with the other shareholders.",
+    "Legal rules on directors and records take **time** to follow.",
   ]),
   n("1", "1.4", "Public limited company", [
     "Offer **shares to the public**, often on a stock exchange.",
     "Raise very large amounts of **capital**.",
   ], [
-    "Shareholder funds can finance **major** expansion.",
-    "**Limited liability** encourages people to invest.",
-    "A public listing can improve **status** with banks.",
+    "Selling shares to the **public** can raise very large amounts of capital.",
+    "**Limited liability** makes people more willing to buy the shares.",
+    "A stock-exchange listing can raise the firm’s **status** with banks and suppliers.",
+    "Existing shareholders can sell their shares more **easily**.",
   ], [
-    "Issuing shares is **expensive**.",
-    "Accounts are **public** and the original owners can lose **control**.",
-    "Directors may focus on the short-term **share price**.",
+    "Issuing shares and meeting stock-exchange rules is **expensive**.",
+    "Accounts are **public**, so rivals can see the results.",
+    "The original owners can lose **control** if many new shares are sold.",
+    "Directors may aim at a short-term **share price** rather than long-term growth.",
   ]),
   n("1", "1.4", "Franchise for the franchisee", [
     "Trade under an existing firm’s **brand** and methods in return for fees.",
     "Start with a **proven** business idea.",
   ], [
-    "The brand is already **known**, so sales may start sooner.",
-    "The franchisor often supplies **training** and advertising.",
-    "Lenders may see the risk of failure as **lower**.",
+    "The brand, product and methods are already **known**, so the chance of failure is lower.",
+    "The franchisor often provides **training**, advice and national advertising.",
+    "Supplies may be cheaper because the franchisor buys in **bulk**.",
+    "Lenders are often more willing to **lend** to a known brand.",
   ], [
-    "An initial fee and ongoing **royalties** must be paid.",
-    "The franchisee has less freedom over **products** and prices.",
-    "A mistake by the franchisor can damage the outlet’s **sales**.",
+    "An initial fee and an ongoing share of **revenue** must be paid.",
+    "The franchisee has less freedom over **products**, prices and the way the outlet is run.",
+    "A weak outlet or bad news about the brand can cut this outlet’s **sales**.",
+    "The agreement may stop the franchisee selling the outlet freely or opening a **rival** business.",
   ]),
   n("1", "1.4", "Franchise for the franchisor", [
     "Expand the brand by letting others run **outlets**.",
     "Grow without paying for every new **shop**.",
   ], [
     "Expansion is faster because franchisees provide much of the **capital**.",
-    "Fees and a share of sales give an **income**.",
+    "The franchisor receives fees and a share of each outlet’s **sales**.",
     "Franchisees work hard because their own **profit** depends on the outlet.",
+    "The franchisor does not have the day-to-day **management** of every shop.",
   ], [
-    "A weak franchisee can harm the **brand**.",
-    "The franchisor keeps less of each outlet’s **profit**.",
-    "Checking quality across many outlets takes **management** time.",
+    "A weak franchisee can harm the whole **brand**.",
+    "The franchisor keeps less of each outlet’s **profit** than if it owned the shop.",
+    "Checking quality and the use of the brand takes **management** time.",
+    "Franchisees may resent the rules and the share of sales they must **pay**.",
   ]),
   n("1", "1.4", "Joint venture", [
     "Two or more firms run a **shared project** while remaining separate businesses.",
@@ -359,28 +374,49 @@ export const COMPARE_NOTES: CompareNote[] = [
   ]),
 
   n("2", "2.1", "Internal recruitment", [
-    "Fill a vacancy with someone **already employed**.",
-    "Promote or transfer existing staff.",
+    "Fill a vacancy by **promoting** or transferring someone already employed.",
+    "Use when the business already has a person who matches the **person specification**.",
   ], [
-    "The person’s reliability is already **known**.",
-    "It is quicker and **cheaper** than outside advertising.",
-    "A promotion chance can **motivate** other employees.",
+    "It is **quicker** and cheaper than advertising or using an agency.",
+    "The person’s **reliability**, ability and attendance record are already known.",
+    "The person already understands the firm’s **way of working**, so less induction is needed.",
+    "Other employees can be **motivated** by seeing a real chance of promotion.",
   ], [
-    "No new **ideas** come in from outside.",
-    "The best internal person may still be weaker than an **external** candidate.",
-    "The move creates **another** vacancy, and colleagues may resent the choice.",
+    "No new **ideas** or outside experience come into the business.",
+    "The best person already inside the firm may still be weaker than an **external** applicant.",
+    "Colleagues who were not chosen may feel **jealous**, which can hurt teamwork.",
+    "Promoting someone leaves **another** vacancy that still has to be filled.",
   ]),
   n("2", "2.1", "External recruitment", [
     "Hire someone from **outside** the business.",
-    "Use job advertisements, employment agencies or **online** recruitment.",
+    "Reach applicants through advertisements, employment **agencies** or online recruitment.",
   ], [
-    "There is a **wider** choice of applicants.",
-    "New staff can bring skills and **ideas** the firm lacks.",
+    "There is a **wider** choice of applicants than inside one firm.",
+    "The new person can bring skills, experience and **ideas** the business does not already have.",
+    "The firm can hire someone who already has the required **skill**, so less training may be needed.",
     "It does not immediately leave another internal post **empty**.",
   ], [
-    "Advertising and agencies cost **more** and take longer.",
-    "The new person’s real ability is less **certain**.",
-    "Existing staff may lose **motivation** if they feel passed over.",
+    "Advertising, agencies and interviews cost **more** and take longer.",
+    "The person’s real ability and **reliability** are less certain until they start.",
+    "The new employee needs **induction** because they do not know the business.",
+    "Existing staff may lose **motivation** if they expected the job themselves.",
+  ]),
+  n("2", "2.1", "Recommending who to employ", [
+    "Choose which **applicant** should be given the job in a stated situation.",
+    "Use the case facts, not a general claim that one method is always better.",
+  ], [
+    "A justified choice matches the **person specification**: the skills, qualifications and experience the job needs.",
+    "The right person can start **sooner** or at a lower recruitment cost if those facts are in the case.",
+    "Hiring the stronger match protects **quality**, safety or customer service in that business.",
+  ], [
+    "Choosing only because someone is cheaper can leave the firm with the wrong **skill**.",
+    "Ignoring staff already in the firm can damage **motivation**.",
+    "A famous name or a confident interview is not enough if the person fails the **job description**.",
+  ], [
+    "Read the vacancy: duties, wage, and whether the skill is already inside the firm.",
+    "Compare the named applicants with the **job description** and **person specification**.",
+    "Give one advantage of your choice using a fact from the case, then one disadvantage of the rejected person or method.",
+    "Finish with a clear recommendation and a reason tied to that business, such as cost, speed, skill or the effect on existing staff.",
   ]),
   n("2", "2.1", "Employment contract", [
     "Set out **duties**, hours, holiday entitlement and sick pay.",
@@ -411,36 +447,42 @@ export const COMPARE_NOTES: CompareNote[] = [
     "Help the person become safe and useful **quickly**.",
   ], [
     "New staff settle **faster** and make fewer early mistakes.",
-    "Health and safety rules are learned before an **accident**.",
-    "Fewer people **leave** in the first weeks.",
+    "**Health and safety** rules and the layout of the workplace are learned before an accident.",
+    "The new person meets colleagues and learns the firm’s **rules**, so they feel more confident.",
+    "Fewer people **leave** in the first weeks, so the cost of recruiting them is not wasted.",
   ], [
-    "The trainer and the new employee are not doing normal **output**.",
-    "A poor induction wastes the cost of **recruitment**.",
+    "Wages are paid while the new person and the trainer produce less **output**.",
+    "A short or poor induction wastes the cost of **recruitment**.",
     "Too much information on the first day is soon **forgotten**.",
+    "It takes managers’ **time** away from their own work.",
   ]),
   n("2", "2.1", "On-the-job training", [
     "Teach the skill **at the workplace**, often by watching an experienced worker.",
     "Train someone on the firm’s own **equipment**.",
   ], [
-    "It usually costs **less** than a course away from work.",
+    "It usually costs **less** than sending people to a college.",
     "Some **output** continues while the person learns.",
-    "The training matches the firm’s real **methods**.",
+    "Training uses the firm’s own **equipment** and methods.",
+    "It is easy to arrange inside the normal working **day**.",
   ], [
-    "The trainer’s own output **falls**.",
-    "Bad habits can be **copied**.",
-    "Normal production pressure **interrupts** the training.",
+    "The trainer’s own output **falls** while they are teaching.",
+    "The trainer’s bad habits can be **copied**.",
+    "Production pressure **interrupts** the training, and mistakes can spoil real work.",
+    "The worker does not gain a widely recognised **qualification**.",
   ]),
   n("2", "2.1", "Off-the-job training", [
     "Teach skills **away from** the normal job, such as at a college.",
     "Use specialist trainers or a wider **course**.",
   ], [
-    "Experts can teach more up-to-date **skills**.",
-    "Learning is not interrupted by that day’s **production**.",
-    "A qualification can help **motivation** and recruitment.",
+    "Specialist trainers can teach more up-to-date **skills** than a colleague.",
+    "Learning is not interrupted by that day’s **production**, and mistakes do not spoil real output.",
+    "A qualification can raise **motivation** and make the firm more attractive to recruits.",
+    "Several workers can learn a broader skill than the firm’s current methods **alone**.",
   ], [
-    "Fees, travel and lost working time make it **expensive**.",
-    "The course may not match the firm’s exact **methods**.",
-    "A newly skilled worker may leave for a **better-paid** job.",
+    "Course fees, travel and lost working time make it **expensive**.",
+    "The course may not match the firm’s exact **equipment** or methods.",
+    "A newly skilled worker may leave for a **better-paid** job elsewhere.",
+    "Output is lost for the whole time the employee is **away**.",
   ]),
   n("2", "2.2", "Tall organisational structure", [
     "Use many **levels** and a long chain of command.",
@@ -470,25 +512,29 @@ export const COMPARE_NOTES: CompareNote[] = [
     "Employ people for fewer than the normal full **weekly hours**.",
     "Match staffing to busy **periods**.",
   ], [
-    "Hours can be increased at **peak** times.",
-    "Wage costs fall when the business is **quiet**.",
-    "The jobs attract people who cannot work **full time**.",
+    "Hours can be increased at **peak** times and reduced when the business is quiet.",
+    "Two part-time workers can cover a longer **day** than one full-time worker.",
+    "The jobs attract people who cannot work **full time**, such as students or people with caring duties.",
+    "Wage costs are lower than employing the same number of people **full time**.",
   ], [
     "Staff may be less available when a sudden **decision** is needed.",
-    "Training and messages must be repeated for more **people**.",
-    "Some part-time staff may want less **responsibility**.",
+    "Messages and training have to reach more **people**, and some may miss them.",
+    "Part-time staff may feel less **committed** and be less likely to seek promotion.",
+    "They may take longer to learn the job if they work fewer **hours**.",
   ]),
   n("2", "2.2", "Full-time employees", [
     "Employ people for the normal full working **week**.",
     "Build a stable core **workforce**.",
   ], [
-    "Staff learn the business more **deeply**.",
-    "Communication is simpler with one regular **team**.",
-    "Full-time work often brings stronger **commitment**.",
+    "Staff are available through the working **day** and learn the business more deeply.",
+    "Communication and training are simpler with a stable **team**.",
+    "Full-time work often brings stronger **commitment** and a clearer path to promotion.",
+    "The firm can give them more **responsibility** because they are there all week.",
   ], [
-    "Wages continue even when sales are **low**.",
-    "The firm is less flexible if demand is **seasonal**.",
-    "A full-time specialist is costly if only a few hours of that skill are **needed**.",
+    "Wages are paid even when sales are **low**.",
+    "The firm is less flexible if demand is **seasonal** or only at certain hours.",
+    "Recruiting a full-time specialist costs more if only a few hours of that skill are **needed**.",
+    "A full-time vacancy is harder to fill if few people want those **hours**.",
   ]),
   n("2", "2.2", "Delegation", [
     "Pass **authority** for a task to a subordinate.",

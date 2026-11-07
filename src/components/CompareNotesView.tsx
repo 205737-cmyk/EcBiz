@@ -8,6 +8,7 @@ import {
   MemoryCard,
   buildMemoryCards,
 } from "../lib/data/compare-notes";
+import { REVISION_SUMMARIES } from "../lib/data/revision-summaries";
 
 const SECTIONS = ["1", "2", "3", "4", "5", "6"] as const;
 
@@ -89,6 +90,16 @@ function NoteCard({ note }: { note: CompareNote }) {
           <PointList items={note.disadvantages} tone="disadvantage" />
         </section>
       </div>
+      {note.uses && note.uses.length > 0 && (
+        <details className="border-t border-[#E7E5E4] dark:border-neutral-800 bg-[#F8F7F4] dark:bg-neutral-900">
+          <summary className="cursor-pointer px-4 py-3 text-sm font-semibold text-[#0F2042] dark:text-white">
+            How to recommend and justify
+          </summary>
+          <div className="px-4 pb-4">
+            <PointList items={note.uses} tone="purpose" />
+          </div>
+        </details>
+      )}
     </article>
   );
 }
@@ -266,7 +277,7 @@ export function CompareNotesView({ section, onSectionChange }: CompareNotesViewP
     return sectionNotes.filter((note) => {
       if (topic !== "all" && note.topic !== topic) return false;
       if (!q) return true;
-      const haystack = [note.name, note.topic, ...note.purpose, ...note.advantages, ...note.disadvantages]
+      const haystack = [note.name, note.topic, ...note.purpose, ...note.advantages, ...note.disadvantages, ...(note.uses ?? [])]
         .join(" ")
         .toLowerCase();
       return haystack.includes(q);
@@ -380,18 +391,39 @@ export function CompareNotesView({ section, onSectionChange }: CompareNotesViewP
       </p>
 
       <div className="space-y-8">
-        {grouped.map(([topicCode, notes]) => (
+        {grouped.map(([topicCode, notes]) => {
+          const summary = REVISION_SUMMARIES.find(
+            (item) => item.section === activeSection && item.topic === topicCode,
+          );
+          return (
           <section key={topicCode}>
             <h2 className="font-academic-serif text-xl font-bold text-[#0F2042] dark:text-white mb-3">
               Topic {topicCode}
+              {summary ? `: ${summary.title}` : ""}
             </h2>
+            {summary && (
+              <details className="mb-4 rounded-2xl border border-[#E7E5E4] dark:border-neutral-800 bg-white dark:bg-neutral-950">
+                <summary className="cursor-pointer px-4 py-3 text-sm font-semibold text-[#0F2042] dark:text-white">
+                  Revision summary
+                </summary>
+                <ul className="px-4 pb-4 space-y-2">
+                  {summary.points.map((point) => (
+                    <li key={point} className="flex gap-2 text-sm leading-relaxed text-[#44403C] dark:text-neutral-300">
+                      <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-[#0F2042] dark:bg-white" />
+                      <span>{point}</span>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
             <div className="space-y-4">
               {notes.map((note) => (
                 <NoteCard key={note.id} note={note} />
               ))}
             </div>
           </section>
-        ))}
+          );
+        })}
         {grouped.length === 0 && (
           <p className="text-sm text-[#57534E] dark:text-neutral-400">
             No entries match that search in this section.

@@ -60,7 +60,7 @@ export function FactorsOfProductionDiagram({
       rewardExplanation:
         "Wages (time-rate, piece-rate, or hourly pay) and salaries (fixed monthly compensation) represent the return earned by workers for their productive labor time and human capital.",
       examTip:
-        "CIE Exam Tip: Quality of labour is known as 'human capital'. Investment in education, apprenticeships, and healthcare shifts the PPC (Production Possibility Curve) outward by boosting labour productivity.",
+        "Labour is human effort used in production. In a definition, say what the worker does, and name wages as the reward. Do not treat money itself as labour.",
     },
     capital: {
       title: "Capital",
@@ -323,13 +323,13 @@ export function FactorsOfProductionDiagram({
           <div className="bg-[#FAF9F6] dark:bg-black border border-slate-200 dark:border-neutral-800 rounded-2xl p-6 shadow-xs space-y-6">
             <div>
               <span className="text-xs font-mono font-bold text-blue-600 dark:text-blue-400 uppercase tracking-wider block mb-1">
-                Macroeconomic & Business Interaction
+                Syllabus 1.1 · Factors and their rewards
               </span>
               <h3 className="font-academic-serif text-2xl font-bold text-[#0F2042] dark:text-white">
-                Circular Flow of Factor Inputs & Factor Rewards
+                Who supplies each factor, and what they are paid
               </h3>
               <p className="text-xs text-[#57534E] dark:text-neutral-400 mt-1 max-w-2xl leading-relaxed">
-                How firms hire the 4 factors of production from households in factor markets, and pay rent, wages, interest, and profit in return.
+                Households supply land, labour, capital and enterprise. Firms use them to produce goods and services, and pay rent, wages, interest and profit.
               </p>
             </div>
 

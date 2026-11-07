@@ -86,7 +86,7 @@ export const ONE_PAGE_SHEETS: OnePageSheet[] = [
           "Taylor: money is the main motivator, so use piece rate. Maslow: needs rise from physical, to security, social, esteem, then self-actualisation. A need that is already met no longer motivates.",
           "Herzberg: hygiene factors (pay, conditions, supervision) stop dissatisfaction but do not motivate. Motivators (achievement, recognition, responsibility, the work itself) do.",
           "Financial rewards: time rate, piece rate, salary, commission, bonus, profit sharing, fringe benefits. Piece rate speeds output but can hurt quality.",
-          "Non-financial: job rotation, job enlargement, job enrichment, teamworking, praise, and a chance of promotion. Match the method to the worker and the job.",
+          "Non-financial: job rotation, job enrichment, training, a chance of promotion, praise, and employee of the month. Match the method to the worker and the job.",
         ],
       },
       {
@@ -94,11 +94,10 @@ export const ONE_PAGE_SHEETS: OnePageSheet[] = [
         title: "Organisation and management",
         lines: [
           "Hierarchy = levels of authority. Chain of command = the route orders take. Span of control = how many people one manager directly supervises.",
-          "A tall structure has a narrow span and many levels: close control, slow decisions. A flat structure has a wide span and few levels: faster decisions, more delegation.",
-          "Delayering removes levels. It is cheaper and faster, but managers can be overloaded and staff may feel insecure.",
+          "A tall structure has a narrow span and many levels: close control, slow decisions. A flat structure has a wide span and few levels: faster decisions, but managers can be overloaded.",
           "Delegation: a manager passes authority for a task but keeps responsibility. It develops staff. It fails if the task or the person is wrong.",
           "Autocratic leaders decide alone: fast, but it can demotivate. Democratic leaders involve workers: slower, with more ideas. Laissez-faire leaves decisions to workers: good for experts, weak if skill is missing.",
-          "Trade unions bargain on pay, conditions and job security. They can raise wages, or cause strikes and higher costs.",
+          "A trade union represents workers. Membership can help an employee with pay, conditions and job security.",
         ],
       },
       {
@@ -151,18 +150,16 @@ export const ONE_PAGE_SHEETS: OnePageSheet[] = [
         code: "3.3",
         title: "Product",
         lines: [
-          "A USP is what makes the product different. Branding builds loyalty and can support a higher price. Packaging protects the product, informs the buyer and promotes the brand.",
-          "Product life cycle: introduction (low sales, heavy promotion), growth (sales rise), maturity (sales peak, competition), decline (sales fall).",
-          "Extension strategies delay decline: new markets, new uses, an updated design, more promotion, or a lower price.",
-          "Boston Matrix: Star (high growth, high share — invest), Cash cow (low growth, high share — provides cash), Problem child (high growth, low share — decide), Dog (low growth, low share — often drop).",
+          "Brand image builds loyalty and can support a higher price. Packaging protects the product, informs the buyer and carries the brand. A new product can raise sales, but it costs money to develop and it can fail.",
+          "Product life cycle: introduction (low sales), growth (sales rise), maturity (sales level off), decline (sales fall). You need to be able to read this diagram.",
+          "Extension strategies delay decline: a new market, a new use, adapting the product or packaging, or more advertising and sales promotion.",
         ],
       },
       {
         code: "3.4",
         title: "Price",
         lines: [
-          "Cost-plus adds a markup to cost and covers costs, but ignores demand. Penetration starts low to enter a market. Skimming starts high on a new product, then falls. Competitive pricing matches rivals. Promotional pricing is a short-term cut. Dynamic pricing changes with demand.",
-          "Price elasticity of demand = % change in quantity demanded ÷ % change in price. Elastic (greater than 1): a price rise cuts revenue. Inelastic (less than 1): a price rise raises revenue.",
+          "The pricing methods are cost-plus, competitive, penetration, skimming and dynamic. Cost-plus adds a markup to cost. Penetration starts low. Skimming starts high. Competitive matches rivals. Dynamic pricing changes as demand changes.",
         ],
       },
       {
@@ -177,7 +174,7 @@ export const ONE_PAGE_SHEETS: OnePageSheet[] = [
         code: "3.6",
         title: "Promotion",
         lines: [
-          "Promotion informs, persuades and reminds. Above-the-line advertising (TV, radio, newspapers, online) has a wide reach and a high cost. Below-the-line methods (BOGOF, coupons, point of sale, public relations, sponsorship, direct mail) are more targeted.",
+          "Sales promotion includes vouchers, reward schemes, competitions and special offers. Advertising includes social media, targeted emails, leaflets and billboards. Choose the one that reaches the target customer.",
           "Choose a method that reaches the target customer at a cost the firm can afford, and that matches the brand.",
         ],
       },
@@ -204,7 +201,7 @@ export const ONE_PAGE_SHEETS: OnePageSheet[] = [
           "Productivity is output per worker (or per hour). Raise it with training, better machines, motivation and better methods.",
           "Job production makes a one-off item: skilled, high price, slow. Batch production makes a group of the same item, then switches. Flow (mass) production runs continuously: low unit cost, high setup cost, little variety.",
           "Automation raises speed and consistency and cuts labour cost. It is expensive and can cause redundancy.",
-          "Lean production cuts waste. Kaizen means small continuous improvements suggested by workers. Just-in-time means stock arrives as it is needed: less cash tied up, but no buffer if a supplier fails. In cell production a team makes a whole part of the product.",
+          "Lean production cuts waste. Kaizen means small improvements suggested by workers. Just-in-time means inventory arrives as it is needed: less cash is tied up, but production stops if a supplier is late.",
         ],
       },
       {
@@ -212,7 +209,7 @@ export const ONE_PAGE_SHEETS: OnePageSheet[] = [
         title: "Costs, scale of production and break-even",
         lines: [
           "Fixed costs do not change with output (rent). Variable costs do (materials). Total cost = fixed costs + variable costs. Average cost = total cost ÷ output.",
-          "Economies of scale: average cost falls as the firm grows. Purchasing (bulk discounts), technical (better machines), financial (cheaper loans), managerial (specialist managers). Diseconomies: average cost rises because communication is poor, decisions are slow, or morale falls.",
+          "Economies of scale: purchasing, marketing, financial, managerial and technical. Diseconomies: poor communication, lack of commitment, weak coordination and lack of control.",
           "Contribution = selling price − variable cost per unit. Break-even output = fixed costs ÷ contribution. Margin of safety = current output − break-even output.",
           "Revenue = price × quantity. Profit = revenue − total cost. A higher price or lower costs move the break-even point down. Break-even assumes one product, and that all output is sold at one price.",
         ],
@@ -223,8 +220,7 @@ export const ONE_PAGE_SHEETS: OnePageSheet[] = [
         lines: [
           "Quality means meeting what the customer expects. Poor quality causes returns, complaints, a bad reputation and wasted materials.",
           "Quality control inspects at the end. Faults are found late, some faulty goods still get through, and inspectors add cost.",
-          "Quality assurance checks at every stage, including suppliers. Faults are caught earlier, and workers are responsible for their own quality.",
-          "Total Quality Management means quality is everyone’s job, all the time, aiming at zero defects. It cuts waste, but it needs training and commitment.",
+          "Quality assurance checks during production so faults are caught earlier, and workers are responsible for their own quality. The choice in a question is quality control or quality assurance.",
         ],
       },
       {
@@ -248,8 +244,8 @@ export const ONE_PAGE_SHEETS: OnePageSheet[] = [
         code: "5.1",
         title: "Business finance: needs and sources",
         lines: [
-          "Start-up capital launches the firm. Expansion capital grows it. Capital expenditure buys non-current assets. Revenue expenditure is the day-to-day cost of running the business.",
-          "Internal sources: retained profit (no interest, but it may be too small), sale of surplus assets, owners’ savings. External sources: bank overdraft, trade credit, bank loan, leasing, hire purchase, share issue, debentures, venture capital, government grants.",
+          "Finance is needed to start up, to expand, to replace non-current assets, to invest in new technology, and for working capital. Needs can be short-term or long-term.",
+          "Internal sources: owners’ investment, retained profit, sale of unwanted assets, and working capital. External sources: shares, venture capital, bank overdraft, leasing, hire purchase, bank loan, trade credit, government grants and crowdfunding.",
           "Choose a source by the amount, how long it is needed, interest and fees, whether security is required, and whether the owners lose control. Selling shares dilutes control. A loan does not.",
           "Limited companies can sell shares. Sole traders and partnerships cannot. A brand-new firm usually has no retained profit yet.",
         ],
@@ -261,7 +257,7 @@ export const ONE_PAGE_SHEETS: OnePageSheet[] = [
           "Cash is money available now. Profit is revenue minus costs over a period. A firm can be profitable and still run out of cash.",
           "Net cash flow = cash in − cash out. Closing balance = opening balance + net cash flow. A cash-flow forecast shows a future shortage early enough to act.",
           "Working capital = current assets − current liabilities. It pays the day-to-day bills. Too little leads to insolvency. Too much means cash is sitting in stock or unpaid invoices.",
-          "If cash is short: arrange an overdraft, chase receivables, delay payables, cut stock, factor debts, postpone buying assets, or put in more owner funds.",
+          "If cash is short: arrange an overdraft, ask customers to pay more quickly, delay payments to suppliers, or delay buying non-current assets.",
         ],
       },
       {
@@ -303,11 +299,10 @@ export const ONE_PAGE_SHEETS: OnePageSheet[] = [
         code: "6.1",
         title: "Economic issues",
         lines: [
-          "The business cycle moves through growth, boom, recession and slump, then recovery. In a boom, sales rise and unemployment is low, but costs may rise. In a recession, demand and profit fall, and firms may cut output and jobs.",
+          "The business cycle stages are growth, boom, recession and slump. In a boom, sales rise and unemployment is low, but costs may rise. In a recession or slump, demand and profit fall, and firms may cut output and jobs.",
           "Inflation is a general rise in prices. Costs rise, and exporting gets harder if home prices rise faster than prices abroad. Unemployment can hold wages down, but it also cuts demand for many products. Economic growth (a rising GDP) usually means higher sales.",
           "Fiscal policy changes tax and government spending. Higher income tax cuts consumer spending. Higher corporation tax leaves less profit to reinvest. Extra government spending can raise demand.",
-          "Monetary policy changes interest rates. A rise makes borrowing dearer, so firms invest less and consumers with loans spend less. A cut does the opposite.",
-          "Supply-side policies, such as training and more competition, aim to raise how much the economy can produce.",
+          "A rise in interest rates makes borrowing dearer, so firms may invest less and consumers with loans may spend less. A firm can respond by changing its price, output or investment.",
         ],
       },
       {
@@ -316,7 +311,7 @@ export const ONE_PAGE_SHEETS: OnePageSheet[] = [
         lines: [
           "An externality is an effect on someone outside the business. External costs include pollution and congestion. External benefits include jobs and training that others did not pay for.",
           "Pressure groups and boycotts can push a firm to act more cleanly or more fairly. Ignoring them risks lost sales and new laws.",
-          "Ethical issues include child labour, low wages, unsafe conditions, animal testing, misleading advertising and waste. Acting ethically can raise costs now and protect the brand later.",
+          "Ethical issues include child labour, paying fair wages, paying fair prices to suppliers, and using suppliers who do not damage the environment. Acting ethically can raise costs and can also protect the brand.",
           "Sustainable development meets today’s needs without stopping future generations from meeting theirs. Firms may recycle, use renewable energy, or cut packaging. Weigh that cost against reputation, new customers, and legal penalties.",
           "Social responsibility means thinking about employees, customers, suppliers and the community, not only the owners’ profit.",
         ],
@@ -327,8 +322,8 @@ export const ONE_PAGE_SHEETS: OnePageSheet[] = [
         lines: [
           "Globalisation means firms buy, make and sell in more countries, helped by freer trade, cheaper transport and the internet. Opportunities: a larger market, cheaper supplies, new ideas. Threats: more competition, and dependence on foreign economies.",
           "A multinational produces in more than one country. The host country may gain jobs, tax, skills and exports. It may also see profits sent home, local firms squeezed, or pollution.",
-          "Free trade has no barriers. Protection limits imports: a tariff is a tax on imports, a quota is a limit on quantity, and a subsidy helps home firms. Barriers can protect jobs at home, but they raise prices and other countries may retaliate.",
-          "If the currency appreciates (gets stronger), imports become cheaper and exports become dearer. If it depreciates, the opposite happens. Remember SPICED: a Stronger currency means Imports Cheaper and Exports Dearer.",
+          "An import tariff is a tax on imports. An import quota limits how much can be imported. A tariff makes imports dearer. A quota makes fewer imports available.",
+          "If the currency appreciates, imports become cheaper and exports become dearer. If it depreciates, imports become dearer and exports become cheaper. No exchange-rate calculation is required.",
         ],
       },
     ],

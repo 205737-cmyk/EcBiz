@@ -18,7 +18,7 @@ interface VisualTab {
   heading: string;
   blurb: string;
   cards?: ConceptCard[];
-  panel?: "maslow" | "org" | "fourps" | "plc" | "boston" | "breakeven" | "cash" | "accounts" | "cycle" | "fx";
+  panel?: "maslow" | "org" | "fourps" | "plc" | "breakeven" | "cash" | "accounts" | "cycle" | "fx";
 }
 
 interface SectionVisual {
@@ -76,8 +76,8 @@ const SECTIONS: Record<string, SectionVisual> = {
             icon: "🎁",
             badge: "Choose the method",
             definition: "Match the reward to the worker and the job.",
-            points: ["Financial: time rate, piece rate, salary, commission, bonus, profit sharing", "Non-financial: rotation, enlargement, enrichment, teamwork, praise", "Piece rate speeds output; enrichment adds responsibility"],
-            examTip: "Job enlargement adds similar tasks. Job enrichment adds responsibility. They are not the same.",
+            points: ["Financial: time-based pay, piece rate, salary, bonus, commission, profit sharing, fringe benefits", "Non-financial: job enrichment, job rotation, training, promotion, praise, employee of the month", "Piece rate can speed output. Enrichment adds responsibility"],
+            examTip: "Recommend one method and say which benefit it gives this worker: output, attendance, staying, or accepting change.",
           },
         ],
       },
@@ -103,8 +103,8 @@ const SECTIONS: Record<string, SectionVisual> = {
             icon: "↔️",
             badge: "Wide span",
             definition: "Few levels. Each manager supervises many people.",
-            points: ["Faster communication and more delegation", "Managers can be overloaded", "Delayering removes a level to make the firm flatter"],
-            examTip: "Delegation passes authority. The manager still keeps responsibility.",
+            points: ["A short chain of command and faster messages", "A wide span: one manager supervises many people", "Delegation passes authority for a task. The manager still keeps responsibility"],
+            examTip: "Read the chart: count the levels for tall or flat, and count the people under one manager for the span.",
           },
           {
             id: "leaders",
@@ -146,9 +146,9 @@ const SECTIONS: Record<string, SectionVisual> = {
             title: "Communication",
             icon: "💬",
             badge: "Medium + feedback",
-            definition: "The message must be sent, received and understood. Two-way communication allows a reply.",
-            points: ["Verbal is fast but leaves no record", "Written is a record but slower", "Barriers: jargon, noise, a long chain, the wrong medium, no feedback"],
-            examTip: "Name the barrier in the case, then a remedy: shorter chain, the right medium, or feedback.",
+            definition: "Communication can be internal or external. The method has to suit the message and the receiver.",
+            points: ["Methods include meetings, email, text, social media, phone calls, letters, posters and noticeboards", "A barrier means the message is not received or not understood", "Reduce a barrier by choosing a clearer method or checking the message arrived"],
+            examTip: "Recommend one method from the list and say why it fits this message.",
           },
         ],
       },
@@ -173,17 +173,17 @@ const SECTIONS: Record<string, SectionVisual> = {
             icon: "📦",
             badge: "What is sold",
             definition: "The good or service, including brand, packaging and what makes it different.",
-            points: ["USP = the feature rivals do not offer", "Brand builds loyalty and can support a higher price", "Packaging protects, informs and promotes"],
-            examTip: "Market orientation starts from the customer. Product orientation starts from the product.",
+            points: ["Brand image builds loyalty and can support a higher price", "Packaging protects the product and carries the brand", "A new product can raise sales, but development costs money and can fail"],
+            examTip: "Brand image and packaging are the syllabus points. Say what the brand does for loyalty, and what the packaging does for the product.",
           },
           {
             id: "price",
             title: "Price",
             icon: "🏷️",
             badge: "What is charged",
-            definition: "The amount the customer pays. It must cover cost and fit demand.",
-            points: ["Cost-plus adds a markup and ignores demand", "Penetration starts low. Skimming starts high", "Competitive matches rivals. Promotional is a short cut"],
-            examTip: "PED = % change in quantity ÷ % change in price. Elastic (>1): a price rise cuts revenue.",
+            definition: "The syllabus methods are cost-plus, competitive, penetration, skimming and dynamic.",
+            points: ["Cost-plus adds a markup to the cost", "Competitive matches rival prices", "Penetration starts low to enter. Skimming starts high on a new product", "Dynamic pricing changes as demand changes"],
+            examTip: "Name one of the five methods and give one advantage or disadvantage for this product.",
           },
           {
             id: "place",
@@ -191,17 +191,35 @@ const SECTIONS: Record<string, SectionVisual> = {
             icon: "🚚",
             badge: "How it reaches the buyer",
             definition: "The channel from producer to consumer.",
-            points: ["Direct: control, no middleman margin", "Retailer, or wholesaler then retailer: wider reach, less control", "More stages mean a smaller share of the selling price"],
-            examTip: "E-commerce is open all hours and needs less rent. Costs include delivery, returns and no chance to try the product.",
+            points: ["Direct to the customer: the firm keeps control", "Through a retailer, a wholesaler, or an agent: wider reach, less control", "Recommend the channel that suits the product and the customer"],
+            examTip: "Name the channel and one reason it fits this product. Ecommerce is a separate part of the mix.",
           },
           {
             id: "promo",
             title: "Promotion",
             icon: "📢",
             badge: "Inform, persuade, remind",
-            definition: "How the firm tells the target customer about the product.",
-            points: ["Above the line: TV, radio, newspapers, online — wide and costly", "Below the line: BOGOF, coupons, PR, sponsorship — more targeted", "The method must reach the segment the firm can afford"],
-            examTip: "Mass marketing is one product for the whole market. Niche marketing is a small segment, less competition, smaller sales.",
+            definition: "Promotion informs and persuades. The syllabus splits this into sales promotion and advertising.",
+            points: ["Sales promotion: vouchers, reward schemes, competitions, special offers and discounts", "Advertising: social media, direct or targeted emails, leaflets, billboards", "Choose the method that reaches the target customer"],
+            examTip: "Recommend either a sales promotion or an advert, and say which customers will see it.",
+          },
+          {
+            id: "ecommerce",
+            title: "Ecommerce",
+            icon: "💻",
+            badge: "Selling online",
+            definition: "Buying and selling using the internet, such as online shopping, online ticketing, or phone and internet banking.",
+            points: ["A business can reach customers without a shop, at any hour", "Costs include the website, delivery and returns", "Customers can compare prices, but they cannot try the product first"],
+            examTip: "Give one effect on the business and one effect on the customer.",
+          },
+          {
+            id: "strategy",
+            title: "Strategy",
+            icon: "🧭",
+            badge: "The mix together",
+            definition: "The four Ps have to fit the same customer. A firm can also enter a market in another country.",
+            points: ["A new country can raise sales and spread risk", "Problems include culture, lack of knowledge and different laws", "Legal controls protect customers from misleading promotion and faulty goods"],
+            examTip: "If you recommend a mix, make the product, price, place and promotion agree with each other.",
           },
         ],
       },
@@ -218,7 +236,7 @@ const SECTIONS: Record<string, SectionVisual> = {
             icon: "📈",
             badge: "Introduction to decline",
             definition: "Introduction has low sales and heavy promotion. Growth is rising sales. Maturity is the peak. Decline is falling sales.",
-            points: ["Introduction often uses skimming or penetration", "Maturity needs a defence against rivals", "Decline: harvest, update, or withdraw"],
+            points: ["Introduction: sales are low and the product is new", "Growth: sales rise. Maturity: sales level off", "Decline: sales fall. The firm may use an extension strategy"],
             examTip: "Say which stage the case is in before you recommend a price or a promotion.",
           },
           {
@@ -226,54 +244,53 @@ const SECTIONS: Record<string, SectionVisual> = {
             title: "Extension",
             icon: "🔁",
             badge: "Delay decline",
-            definition: "A change that restarts interest before sales fall away.",
-            points: ["New market, new use, updated design", "More promotion or a lower price", "It costs money and may only delay the fall"],
-            examTip: "An extension is not a new product life cycle from zero. It is a lift on an existing product.",
+            definition: "A change that delays decline. The syllabus lists four strategies.",
+            points: ["Sell in a new market, or find a new use", "Adapt the product or the packaging", "Increase advertising or sales promotion", "Each strategy has a cost, and it may only delay the fall"],
+            examTip: "Name the stage from the diagram first, then recommend one of these four strategies for that product.",
           },
         ],
       },
       {
-        id: "boston",
-        label: "Boston",
-        heading: "Market growth against market share",
-        blurb: "Cash cows fund stars and problem children. Dogs often tie up cash.",
-        panel: "boston",
+        id: "research",
+        label: "Research",
+        heading: "Find out what customers want before the firm spends",
+        blurb: "Primary research is collected for this purpose. Secondary research already exists. A sample stands in for the whole market.",
         cards: [
           {
-            id: "star",
-            title: "Star",
-            icon: "⭐",
-            badge: "High growth, high share",
-            definition: "A leading product in a growing market. It needs investment to stay ahead.",
-            points: ["High promotion and capacity", "Can become a cash cow when growth slows"],
-            examTip: "High share does not mean it throws off spare cash yet. Growth swallows the cash.",
+            id: "why-research",
+            title: "Why research",
+            icon: "🔎",
+            badge: "Lower the risk",
+            definition: "Market research finds customer needs, likely demand and what rivals are doing.",
+            points: ["It helps decide the product, price, place and promotion", "Results can be wrong if the sample is too small or biased", "The firm still has to act on what it finds"],
+            examTip: "Say what decision the research helps. Collecting data with no use earns little.",
           },
           {
-            id: "cow",
-            title: "Cash cow",
-            icon: "🐄",
-            badge: "Low growth, high share",
-            definition: "A leader in a slow market. It funds the rest of the range.",
-            points: ["Low extra investment", "Protect the brand; do not ignore it"],
-            examTip: "In a recommend question, use the cow’s cash for the star or the problem child.",
+            id: "primary",
+            title: "Primary",
+            icon: "🗣️",
+            badge: "New data",
+            definition: "Information collected for this investigation.",
+            points: ["Questionnaires or surveys, interviews, focus groups, observation", "It is up to date and specific", "It is slower and costs more than secondary research"],
+            examTip: "Name the method and one advantage and one disadvantage for this firm.",
           },
           {
-            id: "problem",
-            title: "Problem child",
-            icon: "❓",
-            badge: "High growth, low share",
-            definition: "A growing market where the firm is weak. Invest or leave.",
-            points: ["Needs cash to gain share", "Risky if rivals are stronger"],
-            examTip: "Also called a question mark. The decision is the point, not the name alone.",
+            id: "secondary",
+            title: "Secondary",
+            icon: "📚",
+            badge: "Existing data",
+            definition: "Information that already exists.",
+            points: ["Competitor websites, government sources, market reports, trade magazines", "It is quicker and often cheaper", "It may be old, or not quite about this product"],
+            examTip: "Secondary is not worse. It is the right start when the firm needs a fast, low-cost picture.",
           },
           {
-            id: "dog",
-            title: "Dog",
-            icon: "🐕",
-            badge: "Low growth, low share",
-            definition: "A weak product in a slow market. Often dropped.",
-            points: ["Uses management time", "Keep only if it supports another product"],
-            examTip: "Do not say every dog must be sold tomorrow. Give the reason from the case.",
+            id: "sample",
+            title: "Sampling",
+            icon: "🎯",
+            badge: "A part of the market",
+            definition: "A sample asks some people instead of everyone. It is useful because asking the whole market is too slow and costly.",
+            points: ["The sample should represent the target customers", "A small or biased sample makes the result unreliable", "Market share = the firm’s sales ÷ total market sales × 100"],
+            examTip: "If the data looks odd, question the sample before you trust the percentage.",
           },
         ],
       },
@@ -323,8 +340,8 @@ const SECTIONS: Record<string, SectionVisual> = {
             title: "Lean",
             icon: "🍃",
             badge: "Less waste",
-            definition: "Cut stock, time and defects. JIT, Kaizen and cell production are the tools.",
-            points: ["JIT: stock arrives as it is needed", "Kaizen: small improvements from workers", "JIT fails if a supplier is late"],
+            definition: "Lean production cuts waste. On this syllabus the methods are just-in-time inventory and Kaizen.",
+            points: ["JIT: inventory arrives as it is needed, so less is stored", "Kaizen: workers keep suggesting small improvements", "JIT fails if a supplier is late"],
             examTip: "JIT lowers storage cost and raises the risk of stopping production.",
           },
         ],
@@ -351,8 +368,8 @@ const SECTIONS: Record<string, SectionVisual> = {
             icon: "📉",
             badge: "Unit cost falls, then may rise",
             definition: "Economies of scale cut average cost as the firm grows. Diseconomies raise it.",
-            points: ["Purchasing, technical, financial, managerial", "Diseconomies: slow decisions, poor communication, low morale", "The lowest point of the average-cost curve is the efficient scale"],
-            examTip: "Name the economy and say how it cuts cost in this firm. “Bigger is cheaper” earns little.",
+            points: ["Economies: purchasing, marketing, financial, managerial, technical", "Diseconomies: poor communication, weak coordination, lack of control, less loyalty", "Average cost = total cost ÷ output"],
+            examTip: "Name the economy or diseconomy and say how it changes this firm’s cost.",
           },
         ],
       },
@@ -376,9 +393,9 @@ const SECTIONS: Record<string, SectionVisual> = {
             title: "Quality assurance",
             icon: "✅",
             badge: "At each stage",
-            definition: "Checks during production so faults are caught early.",
-            points: ["Less waste than end inspection", "Workers must be trained to check", "TQM makes quality everyone’s job"],
-            examTip: "TQM needs a culture change. Saying “introduce TQM” without training is a weak recommendation.",
+            definition: "Checks during production so faults are prevented, not only found at the end.",
+            points: ["Faults are caught before the product is finished", "Workers need to be trained to check their own work", "The choice is quality control or quality assurance"],
+            examTip: "Recommend one method. Quality control finds faults at the end. Quality assurance tries to stop them being made.",
           },
           {
             id: "site",
@@ -409,10 +426,10 @@ const SECTIONS: Record<string, SectionVisual> = {
             id: "need",
             title: "The need",
             icon: "🎯",
-            badge: "Capital or revenue",
-            definition: "Capital expenditure buys fixed assets that last. Revenue expenditure is a day-to-day cost.",
-            points: ["Start-up capital versus money to expand", "A machine is capital expenditure", "Wages and materials are revenue expenditure"],
-            examTip: "Do not fund a long-term asset with a short-term overdraft if a loan or share issue fits better.",
+            badge: "Short-term or long-term",
+            definition: "Firms need finance to start, to grow, to replace non-current assets, to buy new technology, and for working capital.",
+            points: ["Start-up capital and capital for expansion", "Replacing machinery, or investing in new technology", "Working capital pays day-to-day bills", "A short-term need and a long-term need use different sources"],
+            examTip: "Name the purpose first. A cash gap is short-term. A new factory is long-term.",
           },
           {
             id: "internal",
@@ -420,8 +437,8 @@ const SECTIONS: Record<string, SectionVisual> = {
             icon: "🏦",
             badge: "No new lender",
             definition: "Money from inside the business.",
-            points: ["Retained profit: no interest, but it is limited and shareholders may want dividends", "Sale of unused assets: quick, but the asset is gone", "Owner’s savings: no loss of control, often too small"],
-            examTip: "Retained profit is not cash sitting in a drawer. The firm must also have the cash.",
+            points: ["Owners’ investment, retained profit, and selling unwanted assets", "Working capital can also be used, if current assets are turned into cash", "No new lender, but the amount is limited"],
+            examTip: "Retained profit is only available if the firm has made a profit and kept it.",
           },
           {
             id: "external",
@@ -429,8 +446,8 @@ const SECTIONS: Record<string, SectionVisual> = {
             icon: "🤝",
             badge: "Someone else’s money",
             definition: "Finance from outside the firm.",
-            points: ["Overdraft: short-term and flexible, interest can be high", "Bank loan: fixed term, interest, often needs security", "Shares: no repayment, but owners can lose control", "Trade credit, leasing, hire purchase, debentures, venture capital, grants"],
-            examTip: "Shares dilute control. Loans raise gearing. Say which risk the case can accept.",
+            points: ["Share capital, venture capital, crowdfunding and government grants", "Bank overdraft and bank loan", "Trade credit, leasing and hire purchase", "Choose using the amount, the time, the cost, the firm’s size and legal form, and loans it already has"],
+            examTip: "Match the source to the purpose. A short-term cash gap suits an overdraft. A new machine suits a longer source.",
           },
         ],
       },
@@ -456,8 +473,8 @@ const SECTIONS: Record<string, SectionVisual> = {
             icon: "🛟",
             badge: "Remedies",
             definition: "Bring cash in sooner or push cash out later.",
-            points: ["Chase receivables, or use an overdraft", "Delay payables and postpone new machines", "Cut inventory. Factoring sells debts to a specialist"],
-            examTip: "Each remedy has a cost: suppliers may refuse, interest is charged, or a discount is lost.",
+            points: ["Arrange an overdraft", "Ask customers to pay more quickly", "Delay payments to suppliers", "Delay buying non-current assets"],
+            examTip: "Each remedy has a cost. An overdraft charges interest. Delaying suppliers can damage that relationship.",
           },
         ],
       },
@@ -465,16 +482,16 @@ const SECTIONS: Record<string, SectionVisual> = {
         id: "accounts",
         label: "Accounts",
         heading: "Profit, the statement of financial position, then the ratios",
-        blurb: "The income statement is a period of time. The statement of financial position is one date. Ratios compare the two.",
+        blurb: "The statement of profit or loss covers a period of time. The statement of financial position is one date. Ratios compare them.",
         panel: "accounts",
         cards: [
           {
             id: "profit",
-            title: "Income statement",
+            title: "Profit or loss",
             icon: "📄",
-            badge: "Profit for the year",
-            definition: "Revenue − cost of sales = gross profit. Gross profit − expenses = profit for the year.",
-            points: ["Gross profit margin = gross profit ÷ revenue × 100", "Profit margin = profit for the year ÷ revenue × 100", "Stakeholders use it to judge performance"],
+            badge: "Gross profit, then profit",
+            definition: "Revenue − cost of sales = gross profit. Gross profit − expenses = profit. Profit rewards risk, can be kept as finance, and shows success.",
+            points: ["Gross profit margin = gross profit ÷ revenue × 100", "Profit margin = profit ÷ revenue × 100", "Users include owners, managers, employees, suppliers, government and lenders"],
             examTip: "A lower gross margin often means higher cost of sales or lower prices, not higher rent. Rent is an expense.",
           },
           {
@@ -492,8 +509,8 @@ const SECTIONS: Record<string, SectionVisual> = {
             icon: "📊",
             badge: "Profit and liquidity",
             definition: "Compare this year with last year, or with a rival. One number on its own says little.",
-            points: ["ROCE = profit for the year ÷ capital employed × 100", "Current ratio = current assets ÷ current liabilities", "Acid test = (current assets − inventory) ÷ current liabilities", "Accounts can be out of date and ignore non-financial strengths"],
-            examTip: "A current ratio near 1.5 is often comfortable. Below 1, current liabilities exceed current assets.",
+            points: ["Gross profit margin = gross profit ÷ revenue × 100", "Profit margin = profit ÷ revenue × 100", "ROCE = profit ÷ capital employed × 100", "Current ratio = current assets ÷ current liabilities. Acid test removes inventory first"],
+            examTip: "Compare the ratio with last year or a rival, then say what a user, such as a bank or a manager, would decide. The accounts can be out of date.",
           },
         ],
       },
@@ -508,7 +525,7 @@ const SECTIONS: Record<string, SectionVisual> = {
       {
         id: "economy",
         label: "Economy",
-        heading: "The business cycle and the government’s three levers",
+        heading: "The business cycle, taxes, spending and interest rates",
         blurb: "Boom and recession change demand, costs and unemployment. The firm does not control them. It responds.",
         panel: "cycle",
         cards: [
@@ -516,19 +533,19 @@ const SECTIONS: Record<string, SectionVisual> = {
             id: "cycle",
             title: "The cycle",
             icon: "〰️",
-            badge: "Growth, boom, recession, recovery",
-            definition: "Activity rises and falls. A recession is falling output and rising unemployment.",
-            points: ["Boom: high demand, higher wages and prices, hard to recruit", "Recession: falling sales, firms cut output and jobs", "Recovery: demand starts to rise again"],
-            examTip: "Apply the stage to this firm’s product. A luxury good suffers more in a recession than a basic food.",
+            badge: "Growth, boom, recession, slump",
+            definition: "The stages are growth, boom, recession and slump.",
+            points: ["Growth: output and jobs rise", "Boom: demand is high, prices and wages often rise", "Recession: output falls. Slump: activity is at its lowest and unemployment is high"],
+            examTip: "Name the stage, then one effect on this firm’s sales, costs or workers.",
           },
           {
             id: "policy",
             title: "Policy",
             icon: "🏛️",
-            badge: "Tax, interest, supply",
-            definition: "Fiscal policy is tax and government spending. Monetary policy is interest rates. Supply-side policy tries to raise productive capacity.",
-            points: ["Higher income tax can cut consumer spending", "Higher interest rates raise loan costs and can cut demand", "Inflation raises costs and can make exports dearer", "Unemployment can make labour cheaper and easier to hire"],
-            examTip: "Trace one chain: interest up → loan cost up → less investment, or consumers spend less.",
+            badge: "Tax, spending, interest",
+            definition: "Government can change taxes, its own spending, and interest rates. Firms then respond.",
+            points: ["A tax on profit leaves the firm less profit. A tax on income can cut customer spending", "More government spending can raise demand for some firms", "Higher interest rates raise the cost of loans and can cut spending", "A firm may change price, output or investment"],
+            examTip: "Trace one chain: the policy changes, then say what happens to this firm’s costs or sales.",
           },
         ],
       },
@@ -543,8 +560,8 @@ const SECTIONS: Record<string, SectionVisual> = {
             title: "Externalities",
             icon: "🌫️",
             badge: "Outside the price",
-            definition: "An external cost, such as pollution, is suffered by others. An external benefit, such as training, helps others.",
-            points: ["Pressure groups can boycott or publicise the firm", "Legal controls can fine polluters", "Green packaging costs more and can win customers"],
+            definition: "An external cost, such as pollution, falls on people outside the firm. An external benefit, such as jobs created nearby, helps them.",
+            points: ["Business activity can pollute or use up resources", "A firm may respond to protect its reputation or to raise sales", "Legal controls can change how, what and where a firm produces, and they can raise costs"],
             examTip: "Give the cost to the firm and the benefit. A one-sided “it is good to be green” answer stays in a low band.",
           },
           {
@@ -552,8 +569,8 @@ const SECTIONS: Record<string, SectionVisual> = {
             title: "Ethical choices",
             icon: "⚖️",
             badge: "Right versus cheap",
-            definition: "Decisions on child labour, fair wages, animal testing and pollution.",
-            points: ["A lower-cost supplier may damage the brand", "Fair wages raise costs and can cut labour turnover", "Customers and the law may both punish the cheap option"],
+            definition: "Examples include child labour, fair wages, fair prices to suppliers, and suppliers who do not damage the environment.",
+            points: ["Being ethical can raise costs", "It can also improve reputation and sales", "A pressure group can push the firm to change a decision"],
             examTip: "Use the case. If the brand is the firm’s main asset, reputation usually outweighs a small cost saving.",
           },
         ],
@@ -571,24 +588,24 @@ const SECTIONS: Record<string, SectionVisual> = {
             icon: "🌐",
             badge: "Wider market, wider rivals",
             definition: "Firms buy, sell and produce across more countries.",
-            points: ["Opportunity: new customers and cheaper supplies", "Threat: foreign rivals and longer supply chains", "An MNC can bring jobs and also send profit home"],
+            points: ["Causes include better transport, communication technology, free trade agreements and newly industrialised countries", "A host country may gain jobs, exports, choice and investment", "It may also face more competition, environmental damage, resource use, and profits sent home"],
             examTip: "For a host country, give one benefit and one cost of the multinational.",
           },
           {
             id: "trade",
             title: "Protection",
             icon: "🚧",
-            badge: "Tariff, quota, subsidy",
-            definition: "Free trade has no barriers. Protection limits imports or helps home firms.",
-            points: ["A tariff is a tax on imports", "A quota is a limit on quantity", "A subsidy cuts the home firm’s cost"],
-            examTip: "A tariff raises the import price. Say who gains (home firms) and who loses (consumers).",
+            badge: "Tariff and quota",
+            definition: "An import tariff is a tax on imports. An import quota limits the quantity that can be imported.",
+            points: ["A tariff makes imports dearer, so home firms may sell more", "A quota reduces the amount of the import available", "A firm that imports materials pays more if a tariff is added"],
+            examTip: "Say whether this firm sells against imports or buys imports. The effect is not the same.",
           },
           {
             id: "fx",
             title: "Exchange rate",
             icon: "💱",
-            badge: "SPICED",
-            definition: "Appreciation: Stronger currency, Imports Cheaper, Exports Dearer. Depreciation is the reverse.",
+            badge: "Imports and exports",
+            definition: "Appreciation means the currency buys more foreign currency. Depreciation means it buys less. No calculation is required.",
             points: ["An importer gains from a stronger home currency", "An exporter gains from a weaker home currency", "A firm that both imports materials and exports finished goods is pulled both ways"],
             examTip: "Start from what this firm buys and sells abroad, then apply the currency move.",
           },
@@ -650,10 +667,10 @@ function Panel({ kind }: { kind: NonNullable<VisualTab["panel"]> }) {
 
   if (kind === "fourps") {
     const ps = [
-      ["Product", "Brand, USP, packaging"],
-      ["Price", "Cost-plus, skim, penetrate"],
-      ["Place", "Direct, shop, online"],
-      ["Promotion", "Advertise or a short offer"],
+      ["Product", "Brand image, packaging, life cycle"],
+      ["Price", "Cost-plus, competitive, skim, penetrate, dynamic"],
+      ["Place", "Direct, retailer, wholesaler, agent"],
+      ["Promotion", "Advertising or sales promotion"],
     ];
     return (
       <div className="grid grid-cols-2 gap-3">
@@ -688,29 +705,6 @@ function Panel({ kind }: { kind: NonNullable<VisualTab["panel"]> }) {
           ))}
           <text x="16" y="24" className="fill-[#57534E] dark:fill-neutral-400" fontSize="11">Sales</text>
         </svg>
-      </div>
-    );
-  }
-
-  if (kind === "boston") {
-    const cells = [
-      ["Star", "High growth, high share", "Invest"],
-      ["Problem child", "High growth, low share", "Choose"],
-      ["Cash cow", "Low growth, high share", "Milk"],
-      ["Dog", "Low growth, low share", "Often drop"],
-    ];
-    return (
-      <div>
-        <div className="grid grid-cols-2 gap-2">
-          {cells.map(([name, hint, action]) => (
-            <div key={name} className="rounded-xl border border-slate-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 p-3">
-              <div className="font-academic-serif font-bold text-[#0F2042] dark:text-white">{name}</div>
-              <div className="text-[11px] text-[#57534E] dark:text-neutral-400">{hint}</div>
-              <div className="text-[11px] font-mono font-bold text-emerald-700 dark:text-emerald-300 mt-1">{action}</div>
-            </div>
-          ))}
-        </div>
-        <p className="text-[11px] text-[#78716C] dark:text-neutral-400 mt-2">Top row is high market growth. Left column is high market share.</p>
       </div>
     );
   }
@@ -762,7 +756,7 @@ function Panel({ kind }: { kind: NonNullable<VisualTab["panel"]> }) {
       ["− Cost of sales", "materials used in the goods sold"],
       ["= Gross profit", "revenue − cost of sales"],
       ["− Expenses", "rent, wages, marketing"],
-      ["= Profit for the year", "what is left"],
+      ["= Profit", "gross profit − expenses"],
     ];
     return (
       <div className="space-y-1.5">
@@ -778,10 +772,10 @@ function Panel({ kind }: { kind: NonNullable<VisualTab["panel"]> }) {
 
   if (kind === "cycle") {
     const stages = [
-      ["Recovery", "Demand starts to rise"],
-      ["Growth", "Output and jobs increase"],
-      ["Boom", "High demand, rising prices"],
-      ["Recession", "Output falls, unemployment rises"],
+      ["Growth", "Output and jobs rise"],
+      ["Boom", "Demand is high"],
+      ["Recession", "Output starts to fall"],
+      ["Slump", "Activity is at its lowest"],
     ];
     return (
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">

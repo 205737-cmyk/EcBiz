@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { SectionBreakdownBox } from "./SectionBreakdownBox";
+import { OnePageSheets } from "./OnePageSheets";
 import { SYLLABUS_SECTIONS } from "../lib/data/syllabus-topics";
 
 interface SectionsViewProps {
@@ -18,7 +19,23 @@ export function SectionsView({
   initialSectionCode = "1",
 }: SectionsViewProps) {
   const [activeSectionCode, setActiveSectionCode] = useState<string>(initialSectionCode);
-  const [viewMode, setViewMode] = useState<"focused" | "all">("focused");
+  const [viewMode, setViewMode] = useState<"focused" | "all" | "sheets">("focused");
+  const [sheetSection, setSheetSection] = useState(initialSectionCode);
+
+  const openSheet = (code: string) => {
+    setSheetSection(code);
+    setActiveSectionCode(code);
+    setViewMode("sheets");
+  };
+
+  if (viewMode === "sheets") {
+    return (
+      <OnePageSheets
+        initialSectionCode={sheetSection}
+        onBack={() => setViewMode("focused")}
+      />
+    );
+  }
 
   return (
     <div className="max-w-6xl mx-auto px-6 py-10 transition-colors">
@@ -40,6 +57,14 @@ export function SectionsView({
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => openSheet(activeSectionCode)}
+            className="px-3.5 py-2 text-xs font-semibold rounded-lg border border-[#0F2042]/30 dark:border-[#38BDF8]/40 bg-white dark:bg-neutral-900 hover:bg-[#F5F5F4] dark:hover:bg-neutral-800 text-[#0F2042] dark:text-[#38BDF8] transition-colors"
+          >
+            1-page sheets
+          </button>
+
           <button
             onClick={() => setViewMode(viewMode === "focused" ? "all" : "focused")}
             className="px-3.5 py-2 text-xs font-semibold rounded-lg border border-[#D6D3D1] dark:border-neutral-700 bg-white dark:bg-neutral-900 hover:bg-[#F5F5F4] dark:hover:bg-neutral-800 text-[#57534E] dark:text-neutral-300 transition-colors"
@@ -64,6 +89,7 @@ export function SectionsView({
             onSelectSection={setActiveSectionCode}
             onSelectTopic={(topicCode) => onSelectTopicForPractice(activeSectionCode, topicCode)}
             onOpenFinanceExam={onOpenFinanceExam}
+            onOpenOnePageSheet={openSheet}
           />
         </div>
       ) : (
@@ -76,6 +102,7 @@ export function SectionsView({
               onSelectSection={setActiveSectionCode}
               onSelectTopic={(topicCode) => onSelectTopicForPractice(sec.code, topicCode)}
               onOpenFinanceExam={onOpenFinanceExam}
+              onOpenOnePageSheet={openSheet}
             />
           ))}
         </div>

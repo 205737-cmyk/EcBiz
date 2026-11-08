@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { Analytics } from '@vercel/analytics/react';
 import { Header } from "./components/Header";
 import { PracticeStudio } from "./components/PracticeStudio";
 import { Paper2PracticeView } from "./components/Paper2PracticeView";
@@ -412,6 +413,9 @@ export default function App() {
       <footer className="border-t border-[#E7E5E4] dark:border-neutral-800 bg-[#FAF9F6] dark:bg-black py-4 px-6 text-center text-xs text-[#78716C] dark:text-neutral-500">
         <p>EcBiz • Powered by Local in-Browser Qwen 3.5 0.8B AI</p>
       </footer>
+      
+      {/* Vercel Web Analytics */}
+      <Analytics />
     </div>
   );
 }

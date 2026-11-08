@@ -315,17 +315,14 @@ export function Header({
             )}
           </div>
 
-          {/* Mock Exam Mode Toggle */}
+          {/* Mock Exam Mode — opens the timed exam chooser directly */}
           {onStartMockExam && (
             <button
               type="button"
               onClick={onStartMockExam}
-              className="px-3 py-1.5 rounded-lg flex items-center gap-2 border border-rose-300 dark:border-rose-800/80 bg-rose-50/70 dark:bg-rose-950/30 text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-950/50 transition-colors cursor-pointer text-xs sm:text-sm font-semibold"
-              title="Open Mock Exam Mode: choose a timed Paper 1 or Paper 2 mock with full case study"
+              className="px-3 py-1.5 rounded-lg flex items-center gap-1.5 border border-rose-300 dark:border-rose-800/80 bg-rose-50/70 dark:bg-rose-950/30 text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-950/50 transition-colors cursor-pointer text-xs sm:text-sm font-semibold"
+              title="Open the timed Paper 1 / Paper 2 mock exam chooser"
             >
-              <span className="relative inline-flex h-4 w-7 items-center rounded-full bg-rose-600/80 shrink-0">
-                <span className="inline-block h-3 w-3 rounded-full bg-white translate-x-0.5" />
-              </span>
               <Timer className="w-3.5 h-3.5" />
               <span>Mock Exam</span>
             </button>
@@ -588,7 +585,7 @@ export function Header({
             >
               <span className="flex items-center gap-2">
                 <Timer className="w-3.5 h-3.5" />
-                <span>Mock Exam Mode</span>
+                <span>Start Mock Exam</span>
               </span>
               <span className="text-[10px] font-mono opacity-80">P1 / P2 timed</span>
             </button>

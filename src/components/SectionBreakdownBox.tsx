@@ -12,6 +12,7 @@ interface SectionBreakdownBoxProps {
   activeTopicCode?: string;
   onSelectTopic?: (topicCode: string) => void;
   onOpenOnePageSheet?: (sectionCode: string) => void;
+  onOpenCompare?: (sectionCode: string) => void;
   className?: string;
 }
 
@@ -21,6 +22,7 @@ export function SectionBreakdownBox({
   activeTopicCode,
   onSelectTopic,
   onOpenOnePageSheet,
+  onOpenCompare,
   className = "",
 }: SectionBreakdownBoxProps) {
   const [revisedCodes, setRevisedCodes] = useState<string[]>([]);
@@ -103,6 +105,24 @@ export function SectionBreakdownBox({
 
         {/* At the side next to the header: Consolidation Document Link for each section & Special Tools */}
         <div className="shrink-0 flex flex-wrap items-center gap-2.5">
+          {onOpenCompare && (
+            <button
+              type="button"
+              onClick={() => onOpenCompare?.(currentSection.code)}
+              className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-900/60 border border-rose-200 dark:border-rose-800/80 text-rose-800 dark:text-rose-200 font-semibold text-xs transition-all shadow-sm cursor-pointer"
+            >
+              <span className="text-sm">⚖️</span>
+              <div className="text-left">
+                <span className="block font-bold leading-tight">
+                  Advantages & Disadvantages
+                </span>
+                <span className="block text-[10px] font-normal opacity-80">
+                  Open Section {currentSection.code} page
+                </span>
+              </div>
+            </button>
+          )}
+
           {onOpenOnePageSheet && (
             <button
               type="button"

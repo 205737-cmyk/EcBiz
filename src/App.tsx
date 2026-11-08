@@ -296,6 +296,10 @@ export default function App() {
                 setBusinessTab("practice");
               }}
               onReturnToPractice={() => setBusinessTab("practice")}
+              onOpenCompare={(sectionCode) => {
+                setCompareSection(sectionCode);
+                setBusinessTab("compare");
+              }}
             />
           )}
 

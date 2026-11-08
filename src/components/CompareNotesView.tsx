@@ -30,12 +30,100 @@ function RichText({ text }: { text: string }) {
   );
 }
 
+function displayName(name: string): string {
+  return name.charAt(0).toUpperCase() + name.slice(1);
+}
+
+/** Return roughly the first quarter of the words in an answer point. */
+function firstQuarterHint(text: string): string {
+  const plain = text.replace(/\*\*/g, "").trim();
+  if (!plain) return "";
+  const words = plain.split(/\s+/);
+  const count = Math.max(1, Math.ceil(words.length * 0.25));
+  return words.slice(0, count).join(" ");
+}
+
+type RevealState = "hidden" | "hint" | "full";
+
+function HintPoint({
+  text,
+  dot,
+  hintSignal,
+}: {
+  text: string;
+  dot: string;
+  hintSignal?: number;
+}) {
+  const [state, setState] = useState<RevealState>("hidden");
+  const hint = firstQuarterHint(text);
+  const nextState: RevealState =
+    state === "hidden" ? "hint" : state === "hint" ? "full" : "hidden";
+  const label =
+    state === "hidden" ? "Hint" : state === "hint" ? "Show answer" : "Hide";
+
+  useEffect(() => {
+    if (hintSignal && hintSignal > 0) setState("hint");
+  }, [hintSignal]);
+
+  return (
+    <li className="flex gap-2 text-sm leading-relaxed text-[#44403C] dark:text-neutral-300">
+      <span className={`mt-2 h-1.5 w-1.5 shrink-0 rounded-full ${dot}`} />
+      <div className="flex min-w-0 flex-1 flex-wrap items-start gap-x-2 gap-y-1">
+        <div className="min-w-[10rem] flex-1">
+          {state === "full" && <RichText text={text} />}
+          {state === "hint" && (
+            <span className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+              <span className="font-medium text-[#1C1917] dark:text-neutral-200">
+                {hint}
+              </span>
+              <span className="text-[#78716C] dark:text-neutral-500">…</span>
+              <span
+                className="inline-block h-3 w-16 rounded-sm bg-[#D6D3D1] dark:bg-neutral-700"
+                aria-hidden="true"
+              />
+              <span className="text-[10px] italic text-[#78716C] dark:text-neutral-500">
+                rest hidden
+              </span>
+            </span>
+          )}
+          {state === "hidden" && (
+            <span className="flex flex-wrap items-center gap-2 text-[#78716C] dark:text-neutral-500">
+              <span
+                className="inline-block h-3 w-24 rounded-sm bg-[#E7E5E4] dark:bg-neutral-800"
+                aria-hidden="true"
+              />
+              <span className="text-[10px] italic">Answer hidden</span>
+            </span>
+          )}
+        </div>
+        <button
+          type="button"
+          onClick={() => setState(nextState)}
+          aria-expanded={state !== "hidden"}
+          title={
+            state === "hidden"
+              ? "Hint reveals only the first quarter of this answer"
+              : state === "hint"
+                ? "Reveal the full answer"
+                : "Hide this answer again"
+          }
+          className="shrink-0 self-start rounded-md border border-[#D6D3D1] dark:border-neutral-700 bg-white dark:bg-neutral-900 px-2 py-0.5 text-[10px] font-mono font-bold text-[#0F2042] dark:text-neutral-200 hover:bg-[#F5F5F4] dark:hover:bg-neutral-800 cursor-pointer"
+        >
+          {label}
+        </button>
+      </div>
+    </li>
+  );
+}
+
 function PointList({
   items,
   tone,
+  hintSignal,
 }: {
   items: string[];
   tone: "purpose" | "advantage" | "disadvantage";
+  hintSignal?: number;
 }) {
   const dot =
     tone === "advantage"
@@ -44,20 +132,55 @@ function PointList({
         ? "bg-rose-600"
         : "bg-sky-700";
   return (
-    <ul className="space-y-2">
-      {items.map((item) => (
-        <li key={item} className="flex gap-2 text-sm leading-relaxed text-[#44403C] dark:text-neutral-300">
-          <span className={`mt-2 h-1.5 w-1.5 shrink-0 rounded-full ${dot}`} />
-          <span>
-            <RichText text={item} />
-          </span>
-        </li>
+    <ul className="space-y-2.5">
+      {items.map((item, index) => (
+        <HintPoint
+          key={`${item}-${index}`}
+          text={item}
+          dot={dot}
+          hintSignal={hintSignal}
+        />
       ))}
     </ul>
   );
 }
 
+function TopicContentBlocks({
+  note,
+  hintSignal,
+}: {
+  note: CompareNote;
+  hintSignal?: number;
+}) {
+  const title = displayName(note.name);
+  return (
+    <div className="space-y-3">
+      <section className="rounded-xl border border-sky-200/80 dark:border-sky-900/70 bg-sky-50/60 dark:bg-sky-950/15 p-4">
+        <h4 className="text-sm font-bold text-sky-800 dark:text-sky-300 mb-3">
+          Purpose of {title}
+        </h4>
+        <PointList items={note.purpose} tone="purpose" hintSignal={hintSignal} />
+      </section>
+
+      <section className="rounded-xl border border-emerald-200/80 dark:border-emerald-900/70 bg-emerald-50/60 dark:bg-emerald-950/15 p-4">
+        <h4 className="text-sm font-bold text-emerald-800 dark:text-emerald-300 mb-3">
+          Advantages of {title}
+        </h4>
+        <PointList items={note.advantages} tone="advantage" hintSignal={hintSignal} />
+      </section>
+
+      <section className="rounded-xl border border-rose-200/80 dark:border-rose-900/70 bg-rose-50/60 dark:bg-rose-950/15 p-4">
+        <h4 className="text-sm font-bold text-rose-800 dark:text-rose-300 mb-3">
+          Disadvantages of {title}
+        </h4>
+        <PointList items={note.disadvantages} tone="disadvantage" hintSignal={hintSignal} />
+      </section>
+    </div>
+  );
+}
+
 function NoteCard({ note }: { note: CompareNote }) {
+  const title = displayName(note.name);
   return (
     <article className="rounded-2xl border border-[#E7E5E4] dark:border-neutral-800 bg-white dark:bg-neutral-950 shadow-xs overflow-hidden">
       <header className="px-4 py-3 border-b border-[#E7E5E4] dark:border-neutral-800 flex flex-wrap items-center gap-2">
@@ -65,33 +188,18 @@ function NoteCard({ note }: { note: CompareNote }) {
           {note.topic}
         </span>
         <h3 className="font-academic-serif text-lg font-bold text-[#0F2042] dark:text-white">
-          {note.name}
+          {title}
         </h3>
       </header>
-      <div className="grid lg:grid-cols-3 divide-y lg:divide-y-0 lg:divide-x divide-[#E7E5E4] dark:divide-neutral-800">
-        <section className="p-4">
-          <h4 className="text-[11px] font-bold uppercase tracking-wider text-sky-800 dark:text-sky-300 mb-3">
-            Purpose
-          </h4>
-          <PointList items={note.purpose} tone="purpose" />
-        </section>
-        <section className="p-4 bg-emerald-50/40 dark:bg-emerald-950/15">
-          <h4 className="text-[11px] font-bold uppercase tracking-wider text-emerald-800 dark:text-emerald-300 mb-3">
-            Advantages
-          </h4>
-          <PointList items={note.advantages} tone="advantage" />
-        </section>
-        <section className="p-4 bg-rose-50/40 dark:bg-rose-950/15">
-          <h4 className="text-[11px] font-bold uppercase tracking-wider text-rose-800 dark:text-rose-300 mb-3">
-            Disadvantages
-          </h4>
-          <PointList items={note.disadvantages} tone="disadvantage" />
-        </section>
+
+      <div className="p-4">
+        <TopicContentBlocks note={note} />
       </div>
+
       {note.uses && note.uses.length > 0 && (
         <details className="border-t border-[#E7E5E4] dark:border-neutral-800 bg-[#F8F7F4] dark:bg-neutral-900">
           <summary className="cursor-pointer px-4 py-3 text-sm font-semibold text-[#0F2042] dark:text-white">
-            How to recommend and justify
+            How to recommend and justify {title}
           </summary>
           <div className="px-4 pb-4">
             <PointList items={note.uses} tone="purpose" />
@@ -157,12 +265,14 @@ function RecallFlashcards({ section }: { section: CompareNote["section"] }) {
   const [order, setOrder] = useState<string[]>(() => shuffleNotes(notes).map((note) => note.id));
   const [index, setIndex] = useState(0);
   const [flipped, setFlipped] = useState(false);
+  const [cardHintSignal, setCardHintSignal] = useState(0);
   const [ratings, setRatings] = useState<Record<string, Recall>>(() => loadRatings());
 
   useEffect(() => {
     setOrder(shuffleNotes(notes).map((note) => note.id));
     setIndex(0);
     setFlipped(false);
+    setCardHintSignal(0);
   }, [notes]);
 
   const note = notes.find((item) => item.id === order[index]) ?? notes[0];
@@ -173,12 +283,14 @@ function RecallFlashcards({ section }: { section: CompareNote["section"] }) {
     setRatings(next);
     localStorage.setItem(RECALL_KEY, JSON.stringify(next));
     setFlipped(false);
+    setCardHintSignal(0);
     setIndex((current) => (current + 1) % Math.max(order.length, 1));
   };
 
   const openWord = (id: string) => {
     const position = order.indexOf(id);
     if (position >= 0) setIndex(position);
+    setCardHintSignal(0);
     setFlipped(true);
   };
 
@@ -192,13 +304,13 @@ function RecallFlashcards({ section }: { section: CompareNote["section"] }) {
             </span>
             <span>Topic {note.topic}</span>
           </div>
-          <button
-            type="button"
-            onClick={() => setFlipped((open) => !open)}
-            className="w-full text-left rounded-3xl border border-[#E7E5E4] dark:border-neutral-800 bg-white dark:bg-neutral-950 shadow-sm min-h-[280px] p-6 sm:p-8 cursor-pointer"
-          >
+          <div className="w-full text-left rounded-3xl border border-[#E7E5E4] dark:border-neutral-800 bg-white dark:bg-neutral-950 shadow-sm min-h-[280px] p-6 sm:p-8">
             {!flipped ? (
-              <div className="min-h-[220px] flex flex-col items-center justify-center text-center">
+              <button
+                type="button"
+                onClick={() => setFlipped(true)}
+                className="w-full min-h-[220px] flex flex-col items-center justify-center text-center cursor-pointer"
+              >
                 <p className="text-[11px] font-bold uppercase tracking-wider text-[#8B1E1E] dark:text-[#F87171]">
                   Recall this term
                 </p>
@@ -208,33 +320,46 @@ function RecallFlashcards({ section }: { section: CompareNote["section"] }) {
                 <p className="mt-4 text-sm text-[#78716C] dark:text-neutral-500">
                   Try to remember the purpose, advantages, and disadvantages. Tap the card to check.
                 </p>
-              </div>
+              </button>
             ) : (
               <div className="space-y-4">
-                <h2 className="font-academic-serif text-2xl font-bold text-[#0F2042] dark:text-white">
-                  {note.name}
-                </h2>
-                <div>
-                  <h3 className="text-[11px] font-bold uppercase tracking-wider text-sky-800 dark:text-sky-300 mb-2">
-                    Purpose
-                  </h3>
-                  <PointList items={note.purpose} tone="purpose" />
+                <div className="flex items-start justify-between gap-3">
+                  <h2 className="font-academic-serif text-2xl font-bold text-[#0F2042] dark:text-white">
+                    {displayName(note.name)}
+                  </h2>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFlipped(false);
+                      setCardHintSignal(0);
+                    }}
+                    className="shrink-0 rounded-lg border border-[#D6D3D1] dark:border-neutral-700 bg-white dark:bg-neutral-900 px-2.5 py-1 text-[10px] font-semibold text-[#57534E] dark:text-neutral-300 hover:bg-[#F5F5F4] dark:hover:bg-neutral-800 cursor-pointer"
+                  >
+                    Flip back
+                  </button>
                 </div>
-                <div>
-                  <h3 className="text-[11px] font-bold uppercase tracking-wider text-emerald-800 dark:text-emerald-300 mb-2">
-                    Advantages
-                  </h3>
-                  <PointList items={note.advantages} tone="advantage" />
-                </div>
-                <div>
-                  <h3 className="text-[11px] font-bold uppercase tracking-wider text-rose-800 dark:text-rose-300 mb-2">
-                    Disadvantages
-                  </h3>
-                  <PointList items={note.disadvantages} tone="disadvantage" />
+                <TopicContentBlocks
+                  key={note.id}
+                  note={note}
+                  hintSignal={cardHintSignal}
+                />
+                <div className="pt-1 flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-[11px] text-[#78716C] dark:text-neutral-500">
+                    Each point starts hidden. Use its Hint button, or reveal the
+                    first quarter of every point at once.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setCardHintSignal((signal) => signal + 1)}
+                    className="shrink-0 rounded-lg border border-amber-300 dark:border-amber-800/80 bg-amber-50 dark:bg-amber-950/30 px-2.5 py-1 text-[10px] font-mono font-bold text-amber-800 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-950/50 cursor-pointer"
+                    title="Reveal the first quarter of every answer point on this card"
+                  >
+                    Hint all points
+                  </button>
                 </div>
               </div>
             )}
-          </button>
+          </div>
           <p className="mt-4 text-sm font-medium text-[#0F2042] dark:text-neutral-200">
             {flipped ? `How well do you remember ${note.name}?` : "Turn the card over, then rate how well you remembered it."}
           </p>
@@ -362,7 +487,9 @@ export function CompareNotesView({ section, onSectionChange }: CompareNotesViewP
         </h1>
         <p className="mt-2 text-sm text-[#57534E] dark:text-neutral-400 max-w-3xl">
           Notes follow the Cambridge 0264 syllabus for 2027–2029. Key terms are in bold.
-          Flashcards show one term at a time. Rate it Easy, Medium, or Hard, and the table keeps the words you need to revise.
+          Each answer point starts hidden — use Hint to reveal the first quarter, then
+          Show answer to check the rest. Flashcards show one term at a time. Rate it
+          Easy, Medium, or Hard, and the table keeps the words you need to revise.
         </p>
       </div>
 

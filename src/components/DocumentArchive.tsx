@@ -29,13 +29,6 @@ export function DocumentArchive() {
       isLocal: true,
     },
     {
-      title: "Cambridge IGCSE and O Level Business Sixth Edition Textbook",
-      description: "Core approved textbook resource covering all units: business activity, people, marketing, operations, finance, and external influences.",
-      category: "Core Textbook",
-      url: "https://drive.google.com/file/d/1rXshxk0VuDQBny9pVhUbVnAwDzS3gWoI/view?usp=drive_link",
-      isLocal: false,
-    },
-    {
       title: "CAIE IGCSE Business Studies Revision Guide",
       description: "Comprehensive structured revision summary of all chapters and CIE examination technique guidelines.",
       category: "Revision Guide",
@@ -51,7 +44,7 @@ export function DocumentArchive() {
           Cambridge Examination Document Archive
         </h1>
         <p className="text-sm text-[#57534E] dark:text-neutral-400 leading-relaxed">
-          Zero-cost access to official Cambridge International Education (CIE) 0264 specimen papers, mark schemes, case inserts, syllabus specifications, and textbook references.
+          Zero-cost access to official Cambridge International Education (CIE) 0264 specimen papers, mark schemes, case inserts, and syllabus specifications.
         </p>
       </div>
 

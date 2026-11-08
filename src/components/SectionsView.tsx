@@ -1,11 +1,9 @@
 "use client";
 
 import React, { useState } from "react";
-import { ArrowRight, Scale } from "lucide-react";
 import { SectionBreakdownBox } from "./SectionBreakdownBox";
 import { OnePageSheets } from "./OnePageSheets";
 import { SYLLABUS_SECTIONS } from "../lib/data/syllabus-topics";
-import { COMPARE_SECTION_LABELS, CompareNote } from "../lib/data/compare-notes";
 
 interface SectionsViewProps {
   onSelectTopicForPractice: (sectionCode: string, topicCode: string) => void;
@@ -82,50 +80,6 @@ export function SectionsView({
           </button>
         </div>
       </div>
-
-      {/* Direct links to every Advantages & Disadvantages page */}
-      {onOpenCompare && (
-        <section className="mb-8 rounded-2xl border border-[#E7E5E4] dark:border-neutral-800 bg-white dark:bg-neutral-900 p-4 sm:p-5 shadow-xs">
-          <div className="flex items-start gap-3 mb-4">
-            <span className="w-9 h-9 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/70 text-rose-700 dark:text-rose-300 flex items-center justify-center shrink-0">
-              <Scale className="w-4 h-4" />
-            </span>
-            <div>
-              <h2 className="font-academic-serif text-lg font-bold text-[#0F2042] dark:text-white">
-                Advantages & Disadvantages pages
-              </h2>
-              <p className="text-xs text-[#57534E] dark:text-neutral-400">
-                Open the dedicated purpose, advantages and disadvantages page for
-                any section.
-              </p>
-            </div>
-          </div>
-
-          <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-            {SYLLABUS_SECTIONS.map((sec) => (
-              <button
-                key={sec.code}
-                type="button"
-                onClick={() => onOpenCompare?.(sec.code)}
-                className="group text-left rounded-xl border border-[#E7E5E4] dark:border-neutral-700 bg-[#FAF9F6] dark:bg-black px-3.5 py-3 hover:border-[#0F2042]/50 dark:hover:border-[#38BDF8]/50 hover:bg-white dark:hover:bg-neutral-900 transition-colors cursor-pointer flex items-start justify-between gap-3"
-              >
-                <span className="min-w-0">
-                  <span className="block text-[10px] font-mono font-bold uppercase tracking-wider text-[#8B1E1E] dark:text-[#F87171]">
-                    Section {sec.code}
-                  </span>
-                  <span className="block text-xs font-bold text-[#0F2042] dark:text-white mt-0.5">
-                    Section {sec.code}: Advantages & Disadvantages
-                  </span>
-                  <span className="block text-[10px] text-[#78716C] dark:text-neutral-400 mt-0.5 leading-snug">
-                    {COMPARE_SECTION_LABELS[sec.code as CompareNote["section"]]}
-                  </span>
-                </span>
-                <ArrowRight className="w-4 h-4 shrink-0 mt-0.5 text-[#0F2042] dark:text-[#38BDF8] group-hover:translate-x-0.5 transition-transform" />
-              </button>
-            ))}
-          </div>
-        </section>
-      )}
 
       {/* Primary Section Breakdown Box */}
       {viewMode === "focused" ? (

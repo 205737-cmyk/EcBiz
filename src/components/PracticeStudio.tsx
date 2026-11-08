@@ -28,7 +28,7 @@ import {
 } from "../lib/data/paper2-case-studies";
 import { VERIFIED_QUESTIONS, VerifiedQuestion } from "../lib/data/verified-questions";
 import { evaluateStudentEssay, scanApplicationKeywords, scanEvaluationKeywords } from "../lib/engine/evaluator";
-import { checkWebGPUSupport, initializeWebLLM, WebLLMStatus } from "../lib/engine/webllm";
+import { checkWebGPUSupport, initializeWebLLM, WebLLMStatus, isQwenCachedLocally } from "../lib/engine/webllm";
 import { formatTime } from "../lib/utils";
 import {
   saveAnswerDraft,
@@ -406,8 +406,10 @@ export function PracticeStudio({
   const [timerSeconds, setTimerSeconds] = useState<number>(0);
   const [timerRunning, setTimerRunning] = useState<boolean>(false);
 
-  // Engine: Instant CIE Examiner vs Local Qwen 2.5 0.5B (WebLLM)
-  const [aiEngineType, setAiEngineType] = useState<"instant" | "webllm">("instant");
+  // Engine: Instant CIE Examiner vs Local Qwen 3.5 0.8B (WebLLM)
+  const [aiEngineType, setAiEngineType] = useState<"instant" | "webllm">(() => {
+    return isQwenCachedLocally() ? "webllm" : "webllm";
+  });
   const [webllmStatus, setWebllmStatus] = useState<WebLLMStatus>({
     isSupported: false,
     isLoading: false,
@@ -418,10 +420,20 @@ export function PracticeStudio({
   });
   const [webllmEngine, setWebllmEngine] = useState<any>(null);
 
-  // Initialize WebGPU detection
+  // Initialize WebGPU detection and auto-load Qwen 3.5 0.8B if supported/cached
   useEffect(() => {
     checkWebGPUSupport().then((supported) => {
       setWebllmStatus((prev) => ({ ...prev, isSupported: supported }));
+      if (supported && isQwenCachedLocally()) {
+        initializeWebLLM((status) => setWebllmStatus(status))
+          .then((engine) => {
+            if (engine) {
+              setWebllmEngine(engine);
+              setAiEngineType("webllm");
+            }
+          })
+          .catch((err) => console.warn("Qwen 3.5 0.8B initial check skipped:", err));
+      }
     });
   }, []);
 
@@ -436,9 +448,14 @@ export function PracticeStudio({
     return () => clearInterval(interval);
   }, [timerRunning]);
 
-  // Load WebLLM
+  // Load WebLLM (Qwen 3.5 0.8B)
   const handleLoadWebLLM = async () => {
     try {
+      setWebllmStatus((prev) => ({
+        ...prev,
+        isLoading: true,
+        progressText: "Loading Qwen 3.5 0.8B weights...",
+      }));
       const engine = await initializeWebLLM((status) => {
         setWebllmStatus(status);
       });
@@ -632,6 +649,18 @@ export function PracticeStudio({
         };
       }
 
+      let engineToUse = webllmEngine;
+      if (aiEngineType === "webllm" && !engineToUse && webllmStatus.isSupported) {
+        try {
+          engineToUse = await initializeWebLLM((status) => setWebllmStatus(status));
+          if (engineToUse) {
+            setWebllmEngine(engineToUse);
+          }
+        } catch (e) {
+          console.warn("Could not initialize Qwen 3.5 0.8B, using fallback examiner:", e);
+        }
+      }
+
       const result = await evaluateStudentEssay({
         questionTitle: title,
         questionPrompt: prompt,
@@ -639,7 +668,7 @@ export function PracticeStudio({
         marks: targetMarks,
         rubric,
         studentAnswer,
-        webllmEngine: aiEngineType === "webllm" ? webllmEngine : undefined,
+        webllmEngine: aiEngineType === "webllm" ? (engineToUse || undefined) : undefined,
         validAppWords,
         deterministicRules,
         modelAnswer,
@@ -703,7 +732,7 @@ export function PracticeStudio({
             Paper 1 Examination Studio
           </h1>
           <p className="text-xs sm:text-sm text-[#57534E] dark:text-neutral-400">
-            Paper 1 Topical Case Studies · 2, 4, 6, 8 Mark Prompts · Rule-Based Application & Qwen 0.5B Interpretation
+            Paper 1 Topical Case Studies · 2, 4, 6, 8 Mark Prompts · Rule-Based Application & Qwen 3.5 0.8B Interpretation
           </p>
         </div>
 
@@ -733,20 +762,10 @@ export function PracticeStudio({
           {/* AI Engine Switcher */}
           <div className="flex items-center gap-1.5 bg-[#F5F5F4] dark:bg-neutral-900 p-1 rounded-lg border border-[#E7E5E4] dark:border-neutral-700 text-xs">
             <button
-              onClick={() => setAiEngineType("instant")}
-              className={`px-3 py-1.5 font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
-                aiEngineType === "instant"
-                  ? "bg-white dark:bg-black text-[#0F2042] dark:text-white shadow-xs font-semibold"
-                  : "text-[#57534E] dark:text-neutral-400 hover:text-[#1C1917] dark:hover:text-white"
-              }`}
-            >
-              Instant Examiner
-            </button>
-            <button
               onClick={() => {
                 if (!webllmEngine && webllmStatus.isSupported) {
                   handleLoadWebLLM();
-                } else if (webllmEngine) {
+                } else {
                   setAiEngineType("webllm");
                 }
               }}
@@ -756,10 +775,23 @@ export function PracticeStudio({
                   : "text-[#57534E] dark:text-neutral-400 hover:text-[#1C1917] dark:hover:text-white"
               }`}
             >
-              <span>Local Qwen 0.5B</span>
+              <span>Local Qwen 3.5 0.8B</span>
               {webllmStatus.isLoading && (
                 <span className="text-[10px] text-amber-500 font-mono animate-pulse">({webllmStatus.progressPercent}%)</span>
               )}
+              {webllmStatus.isReady && (
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" title="Qwen 3.5 0.8B Active" />
+              )}
+            </button>
+            <button
+              onClick={() => setAiEngineType("instant")}
+              className={`px-3 py-1.5 font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+                aiEngineType === "instant"
+                  ? "bg-white dark:bg-black text-[#0F2042] dark:text-white shadow-xs font-semibold"
+                  : "text-[#57534E] dark:text-neutral-400 hover:text-[#1C1917] dark:hover:text-white"
+              }`}
+            >
+              Instant Examiner
             </button>
           </div>
         </div>
@@ -1121,7 +1153,7 @@ export function PracticeStudio({
                     onClick={handleSubmitEvaluation}
                     className="w-full sm:w-auto px-6 py-2.5 text-xs font-bold rounded-lg bg-[#0F2042] dark:bg-white text-white dark:text-black hover:opacity-95 disabled:opacity-40 shadow-xs transition-all flex items-center justify-center gap-2 cursor-pointer"
                   >
-                    {isEvaluating ? "Evaluating with Rules & Qwen Interpretation..." : "Submit for Assessment ✓"}
+                    {isEvaluating ? "Evaluating with Rules & Qwen 3.5 0.8B..." : "Submit for Assessment ✓"}
                   </button>
                 </div>
 
@@ -1443,7 +1475,7 @@ export function PracticeStudio({
               </button>
 
               <span className="px-3 py-1.5 rounded-xl bg-[#FAF9F6] dark:bg-black border border-[#E7E5E4] dark:border-neutral-700 text-xs font-mono font-bold text-[#0F2042] dark:text-white">
-                {evaluationResult.isAiEvaluated ? "Qwen 0.5B WebGPU + Rules" : "Website Rules + CIE Examiner"}
+                {evaluationResult.isAiEvaluated ? "Qwen 3.5 0.8B WebGPU + Rules" : "Website Rules + CIE Examiner"}
               </span>
             </div>
           </div>

@@ -1043,7 +1043,7 @@ export function PracticeStudio({
                   })}
                 </div>
               </div>
-              <div className="bg-white dark:bg-neutral-900 border border-[#E7E5E4] dark:border-neutral-800 rounded-xl p-5 sm:p-6 shadow-xs space-y-4">
+              <div className="practice bg-[#edf2e7] dark:bg-neutral-900 border border-[#d4d9cf] dark:border-neutral-800 rounded-xl p-5 sm:p-6 shadow-xs space-y-4">
                 {/* Header info */}
                 <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#E7E5E4] dark:border-neutral-800">
                   <div className="flex items-center gap-2">
@@ -1151,7 +1151,7 @@ export function PracticeStudio({
                     type="button"
                     disabled={isEvaluating || !studentAnswer.trim()}
                     onClick={handleSubmitEvaluation}
-                    className="w-full sm:w-auto px-6 py-2.5 text-xs font-bold rounded-lg bg-[#0F2042] dark:bg-white text-white dark:text-black hover:opacity-95 disabled:opacity-40 shadow-xs transition-all flex items-center justify-center gap-2 cursor-pointer"
+                    className="btn-primary w-full sm:w-auto px-6 py-2.5 text-xs font-bold rounded-lg disabled:opacity-40 shadow-xs transition-all flex items-center justify-center gap-2 cursor-pointer"
                   >
                     {isEvaluating ? "Evaluating with Rules & Qwen 3.5 0.8B..." : "Submit for Assessment ✓"}
                   </button>

@@ -259,7 +259,7 @@ export function DailyQuickQuiz({ onOpenFullGlossary, onOpenStudySpace }: DailyQu
       {activeMode === "challenge" ? (
         <DailyWeeklyChallenge onOpenStudySpace={onOpenStudySpace} />
       ) : (
-        <div className="bg-white dark:bg-neutral-900 border border-[#E7E5E4] dark:border-neutral-800 rounded-2xl p-6 sm:p-7 shadow-xs transition-colors">
+        <div className="practice bg-[#edf2e7] dark:bg-neutral-900 border border-[#d4d9cf] dark:border-neutral-800 rounded-2xl p-6 sm:p-7 shadow-xs transition-colors">
           {/* Quiz Header Deck */}
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-4 mb-6 border-b border-[#E7E5E4] dark:border-neutral-800">
         <div className="flex items-center gap-2.5">
@@ -466,7 +466,7 @@ export function DailyQuickQuiz({ onOpenFullGlossary, onOpenStudySpace }: DailyQu
               <button
                 type="button"
                 onClick={handleNextQuestion}
-                className="bg-[#0F2042] dark:bg-white hover:bg-[#1E3A8A] dark:hover:bg-neutral-200 text-white dark:text-black font-bold text-xs py-2.5 px-6 rounded-xl transition-colors shadow-xs cursor-pointer"
+                className="btn-primary font-bold text-xs py-2.5 px-6 rounded-xl transition-colors shadow-xs cursor-pointer"
               >
                 {currentIndex < questions.length - 1 ? "Next Question →" : "Finish Quiz & View Results →"}
               </button>

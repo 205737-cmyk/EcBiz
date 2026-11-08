@@ -241,7 +241,7 @@ export default function App() {
 
   return (
     <div
-      className={`min-h-screen flex flex-col justify-between bg-[#FAF9F6] dark:bg-black text-[#1C1917] dark:text-white transition-colors ${
+      className={`min-h-screen flex flex-col justify-between bg-[var(--paper,#f6f4ed)] dark:bg-[#0d1613] text-[var(--ink,#192e28)] dark:text-white transition-colors ${
         theme === "dark" ? "dark" : ""
       }`}
     >
@@ -328,7 +328,7 @@ export default function App() {
                   </button>
                   <button
                     onClick={() => setBusinessTab("practice")}
-                    className="px-3.5 py-2 bg-[#0F2042] hover:bg-[#1E3A8A] dark:bg-[#38BDF8] dark:hover:bg-[#0284C7] text-white dark:text-[#0F172A] text-xs font-semibold rounded-lg transition-colors"
+                    className="btn-primary px-3.5 py-2 text-xs font-semibold rounded-lg transition-colors cursor-pointer"
                   >
                     Practice Studio →
                   </button>
@@ -413,7 +413,7 @@ export default function App() {
       </div>
 
       {/* Footer */}
-      <footer className="border-t border-[#E7E5E4] dark:border-neutral-800 bg-[#FAF9F6] dark:bg-black py-4 px-6 text-center text-xs text-[#78716C] dark:text-neutral-500">
+      <footer className="border-t border-[var(--line,#d4d9cf)] dark:border-neutral-800 bg-[var(--paper,#f6f4ed)] dark:bg-[#0d1613] py-4 px-6 text-center text-xs text-[var(--muted,#4b5c54)] dark:text-neutral-400">
         <p>EcBiz • Powered by Local in-Browser Qwen 3.5 0.8B AI</p>
       </footer>
     </div>

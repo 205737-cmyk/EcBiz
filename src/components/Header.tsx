@@ -139,7 +139,7 @@ export function Header({
             title="EcBiz"
             className="text-left group flex items-center gap-2 focus:outline-none cursor-pointer"
           >
-            <span className="font-academic-serif text-lg sm:text-xl md:text-2xl font-bold tracking-tight text-[#0F2042] dark:text-white whitespace-nowrap">
+            <span className="font-academic-serif text-lg sm:text-xl md:text-2xl font-bold tracking-tight text-[var(--green,#203e32)] dark:text-white whitespace-nowrap">
               EcBiz
             </span>
           </button>
@@ -451,9 +451,9 @@ export function Header({
             <ExternalLink className="w-3 h-3 opacity-60 group-hover:opacity-100 transition-opacity" />
           </a>
 
-          {/* Study Coins Pill */}
+          {/* Study Coins Sticker Badge */}
           <div
-            className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-100/70 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800/80 text-amber-800 dark:text-amber-300 font-mono text-xs font-bold shadow-2xs"
+            className="sticker-badge flex items-center gap-1.5 px-3 py-1 font-mono text-xs font-bold shadow-2xs cursor-default"
             title="Earn coins by completing Topical and Paper 2 questions"
           >
             <span>🪙</span>

@@ -86,15 +86,15 @@ export function SectionBreakdownBox({
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 mb-6 border-b border-[#E7E5E4] dark:border-neutral-800">
         <div>
           <div className="flex items-center gap-2 mb-1">
-            <span className="text-xs font-mono font-bold px-2 py-0.5 rounded bg-[#0F2042]/10 dark:bg-[#38BDF8]/10 text-[#0F2042] dark:text-[#38BDF8] uppercase">
+            <span className="business-category text-xs font-mono font-bold px-2.5 py-0.5 rounded-lg border border-[#d4d9cf] uppercase">
               Section {currentSection.code} Breakdown
             </span>
-            <span className="text-xs text-[#78716C] dark:text-neutral-400">
+            <span className="text-xs text-[var(--muted,#4b5c54)] dark:text-neutral-400">
               {currentSection.topics.length} Key Syllabus Topics
             </span>
           </div>
 
-          <h3 className="font-academic-serif text-xl sm:text-2xl font-bold text-[#0F2042] dark:text-white">
+          <h3 className="font-academic-serif text-xl sm:text-2xl font-bold text-[var(--green,#203e32)] dark:text-white">
             {currentSection.title}
           </h3>
 
@@ -132,7 +132,7 @@ export function SectionBreakdownBox({
               <button
                 type="button"
                 onClick={() => onOpenOnePageSheet(currentSection.code)}
-                className="inline-flex items-center gap-2 px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-lg bg-[#0F2042] hover:bg-[#1E3A8A] dark:bg-[#38BDF8] dark:hover:bg-[#0284C7] text-white dark:text-[#0F172A] font-semibold transition-all shadow-2xs cursor-pointer text-left w-full min-w-0"
+                className="btn-primary inline-flex items-center gap-2 px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-lg font-semibold transition-all shadow-2xs cursor-pointer text-left w-full min-w-0"
               >
                 <span className="text-sm shrink-0">📋</span>
                 <div className="min-w-0 flex-1">

@@ -875,8 +875,8 @@ export function Paper2PracticeView({
             </div>
           </div>
 
-          {/* Active Question Box */}
-          <div className="bg-white dark:bg-neutral-900 border border-[#E7E5E4] dark:border-neutral-800 rounded-2xl p-5 sm:p-6 shadow-xs space-y-4">
+          {/* Active Question Box (Practice Container) */}
+          <div className="practice bg-[#edf2e7] dark:bg-neutral-900 border border-[#d4d9cf] dark:border-neutral-800 rounded-2xl p-5 sm:p-6 shadow-xs space-y-4">
             {/* Question Header */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[#E7E5E4] dark:border-neutral-800 pb-3">
               <div className="flex items-center gap-2">
@@ -948,7 +948,7 @@ export function Paper2PracticeView({
                   type="button"
                   onClick={handleSubmitCurrentQuestion}
                   disabled={isEvaluating || !(answers[currentQuestionIdx] || "").trim()}
-                  className="px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-[#0F2042] dark:bg-[#38BDF8] text-white dark:text-black hover:bg-[#1E3A8A] dark:hover:bg-[#0284C7] disabled:opacity-50 disabled:cursor-not-allowed transition-all cursor-pointer shadow-sm flex items-center gap-2"
+                  className="btn-primary px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold disabled:opacity-50 disabled:cursor-not-allowed transition-all cursor-pointer shadow-sm flex items-center gap-2"
                 >
                   {isEvaluating ? (
                     <>

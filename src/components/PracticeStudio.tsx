@@ -49,6 +49,7 @@ interface PracticeStudioProps {
   onOpenQuickQuiz?: () => void;
   onOpenSections?: () => void;
   onOpenStudySpace?: () => void;
+  onOpenMockExam?: () => void;
   initialSectionCode?: string;
   initialTopicCode?: string;
   initialPracticeMode?: "paper1_database" | "paper2_case_study" | "verified_archive";
@@ -62,6 +63,7 @@ export function PracticeStudio({
   onOpenQuickQuiz,
   onOpenSections,
   onOpenStudySpace,
+  onOpenMockExam,
   initialSectionCode,
   initialPracticeMode,
 }: PracticeStudioProps) {
@@ -707,6 +709,19 @@ export function PracticeStudio({
 
         {/* Engine & Timer Controls */}
         <div className="flex flex-wrap items-center gap-2.5">
+          {onOpenMockExam && (
+            <button
+              onClick={onOpenMockExam}
+              className="px-3.5 py-1.5 rounded-lg border border-rose-500/40 bg-gradient-to-r from-rose-500/10 to-amber-500/10 hover:from-rose-500/20 hover:to-amber-500/20 text-rose-700 dark:text-rose-300 text-xs font-semibold transition-all flex items-center gap-2 cursor-pointer shadow-xs active:scale-95"
+              title="Choose a timed Paper 1 or Paper 2 mock with the full case study and appendices"
+            >
+              <span className="relative inline-flex h-4 w-7 items-center rounded-full bg-rose-600/80">
+                <span className="inline-block h-3 w-3 rounded-full bg-white translate-x-0.5" />
+              </span>
+              <span>Mock Exam Mode</span>
+            </button>
+          )}
+
           {onOpenStudySpace && (
             <button
               onClick={onOpenStudySpace}

@@ -12,6 +12,7 @@ import { CompareNotesView } from "./components/CompareNotesView";
 import { BossBattleArena } from "./components/BossBattleArena";
 import { AvatarCustomizerModal } from "./components/AvatarCustomizerModal";
 import { AchievementsModal } from "./components/AchievementsModal";
+import { MockExamMode } from "./components/MockExamMode";
 import StudySpace from "./components/StudySpace";
 import { GLOSSARY_TERMS } from "./lib/data/glossary";
 import {
@@ -85,6 +86,7 @@ export default function App() {
   // Modals & Study Space State
   const [showAvatarCustomizerModal, setShowAvatarCustomizerModal] = useState<boolean>(false);
   const [showAchievementsModal, setShowAchievementsModal] = useState<boolean>(false);
+  const [isMockExamMode, setIsMockExamMode] = useState<boolean>(false);
   const [isStudySpaceExpanded, setIsStudySpaceExpanded] = useState<boolean>(false);
   const [isStudySpaceActive, setIsStudySpaceActive] = useState<boolean>(() => {
     if (typeof window !== "undefined") {
@@ -231,6 +233,12 @@ export default function App() {
     saveSubmissions([]);
   };
 
+  // Timed Mock Exam Mode deliberately strips away all navigation, study-space
+  // widgets and modals so the student sits the paper under strict conditions.
+  if (isMockExamMode) {
+    return <MockExamMode onExit={() => setIsMockExamMode(false)} />;
+  }
+
   return (
     <div
       className={`min-h-screen flex flex-col justify-between bg-[#FAF9F6] dark:bg-black text-[#1C1917] dark:text-white transition-colors ${
@@ -252,6 +260,7 @@ export default function App() {
             setCompareSection(sectionCode);
             setBusinessTab("compare");
           }}
+          onStartMockExam={() => setIsMockExamMode(true)}
         />
 
         {/* View Routing for Business Studies Platform */}
@@ -268,6 +277,7 @@ export default function App() {
               initialTopicCode={selectedPracticeTopic}
               initialPracticeMode={practiceMode}
               onOpenStudySpace={handleOpenStudySpace}
+              onOpenMockExam={() => setIsMockExamMode(true)}
             />
           )}
 

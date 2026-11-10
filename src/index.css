@@ -21,6 +21,19 @@
   --sticker-badge: #f6bb83;    /* Sticker Badges: Sandy Orange */
   --practice-bg: #edf2e7;      /* Practice Blocks: Light Olive Tint */
 
+  /* Visual study sheets: card surfaces, diagram fills and chart accents */
+  --sheet-surface: #fbfaf5;
+  --sheet-surface-strong: #f3f0e6;
+  --sheet-blush: #f5e4e8;
+  --sheet-blush-line: #e4c6cc;
+  --sheet-sage: #edf2e7;
+  --sheet-sage-line: #c9d6b9;
+  --sheet-sand: #f7eedf;
+  --sheet-sand-line: #e4d0af;
+  --sheet-rose: #fbefef;
+  --sheet-rose-line: #e8c9cd;
+  --sheet-ink-soft: #6d4a51;
+
   --font-serif: "Source Serif 4", Georgia, "Playfair Display", serif;
   --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --font-mono: "IBM Plex Mono", "JetBrains Mono", monospace;
@@ -41,6 +54,17 @@
 html.dark,
 .dark {
   color-scheme: dark;
+  --sheet-surface: #151b17;
+  --sheet-surface-strong: #1b221d;
+  --sheet-blush: #35262b;
+  --sheet-blush-line: #4d343b;
+  --sheet-sage: #1b2a17;
+  --sheet-sage-line: #3c4f33;
+  --sheet-sand: #2e271c;
+  --sheet-sand-line: #4b3f2d;
+  --sheet-rose: #2d1d1f;
+  --sheet-rose-line: #4c2e32;
+  --sheet-ink-soft: #e7c9cf;
 }
 
 html.dark body,
@@ -130,6 +154,28 @@ button[data-primary="true"]:focus-visible {
 .practice-block {
   background-color: #edf2e7 !important;
   border-color: #d4d9cf !important;
+}
+
+/* Interactive Lessons: hidden terms revealed by hint */
+@keyframes lesson-term-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(1px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.lesson-revealed-term {
+  animation: lesson-term-reveal 180ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lesson-revealed-term {
+    animation: none;
+  }
 }
 
 /* Business Category Theme: Dusty Rose / Blush Pink (#f5e4e8) for business section headers and accents */

@@ -21,6 +21,7 @@ import {
   ExternalLink,
   Scale,
   Timer,
+  GraduationCap,
 } from "lucide-react";
 import { getStudyCoins } from "../lib/cookies";
 
@@ -116,7 +117,7 @@ export function Header({
     }
   };
 
-  const isQuestionsActive = ["practice", "paper2", "quick-quiz"].includes(activeTab);
+  const isQuestionsActive = ["practice", "paper2", "quick-quiz", "lessons"].includes(activeTab);
   const isResourcesActive = ["glossary", "archive", "progress"].includes(activeTab);
   const isChecklistActive = ["checklist", "compare"].includes(activeTab);
 
@@ -150,7 +151,7 @@ export function Header({
         {/* ========================================================= */}
         <nav
           ref={navRef}
-          className="hidden md:flex items-center gap-1.5 lg:gap-2.5 text-xs sm:text-sm font-medium"
+          className="hidden xl:flex items-center gap-1.5 lg:gap-2.5 text-xs sm:text-sm font-medium"
         >
           {/* DROPDOWN 1: Questions (Topical Questions, Paper 2, Quick Quiz) */}
           <div
@@ -178,6 +179,34 @@ export function Header({
 
             {openDropdown === "questions" && (
               <div className="absolute top-full left-0 mt-1 w-64 p-2 rounded-2xl bg-white dark:bg-neutral-900 border border-[#E7E5E4] dark:border-neutral-700 shadow-xl backdrop-blur-xl z-50 animate-in fade-in zoom-in-95 duration-150">
+                <button
+                  onClick={() => handleSelectTab("lessons")}
+                  className={`w-full text-left px-3 py-2 rounded-xl flex items-start gap-2.5 transition cursor-pointer ${
+                    activeTab === "lessons"
+                      ? "bg-[#203e32] text-white font-semibold"
+                      : "text-[#1C1917] dark:text-neutral-200 hover:bg-[#f4f8ec] dark:hover:bg-neutral-800"
+                  }`}
+                >
+                  <GraduationCap
+                    className={`w-4 h-4 mt-0.5 shrink-0 ${
+                      activeTab === "lessons"
+                        ? "text-[#e4eeb2]"
+                        : "text-[#5f7d4a] dark:text-[#b9d3a3]"
+                    }`}
+                  />
+                  <div>
+                    <div className="text-xs font-bold flex items-center gap-1.5">
+                      <span>Interactive Lessons</span>
+                      <span className="text-[9px] px-1.5 py-0.2 rounded-full bg-[#e4eeb2] text-[#213b30] font-mono">
+                        24
+                      </span>
+                    </div>
+                    <div className="text-[10px] opacity-75">
+                      Guided concept + practice cards (Sections 1–6)
+                    </div>
+                  </div>
+                </button>
+
                 <button
                   onClick={() => handleSelectTab("practice")}
                   className={`w-full text-left px-3 py-2 rounded-xl flex items-start gap-2.5 transition cursor-pointer ${
@@ -442,7 +471,7 @@ export function Header({
             href="https://forms.gle/6X2CAR1LkSQGRBx68"
             target="_blank"
             rel="noopener noreferrer"
-            className="px-2.5 py-1.5 rounded-lg border border-amber-300 dark:border-amber-700/80 bg-amber-50/90 hover:bg-amber-100 dark:bg-amber-950/50 dark:hover:bg-amber-900/60 text-amber-900 dark:text-amber-200 transition-colors text-xs font-semibold flex items-center gap-1.5 shadow-2xs group cursor-pointer"
+            className="hidden sm:flex px-2.5 py-1.5 rounded-lg border border-amber-300 dark:border-amber-700/80 bg-amber-50/90 hover:bg-amber-100 dark:bg-amber-950/50 dark:hover:bg-amber-900/60 text-amber-900 dark:text-amber-200 transition-colors text-xs font-semibold items-center gap-1.5 shadow-2xs group cursor-pointer"
             title="Report a bug or suggest an improvement (Google Forms)"
           >
             <span className="text-amber-600 dark:text-amber-400 group-hover:scale-110 transition-transform">💡</span>
@@ -507,7 +536,7 @@ export function Header({
           <button
             type="button"
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            className="md:hidden p-1.5 rounded-lg border border-[#D6D3D1] dark:border-neutral-700 bg-white dark:bg-neutral-900 text-[#1C1917] dark:text-white"
+            className="xl:hidden p-1.5 rounded-lg border border-[#D6D3D1] dark:border-neutral-700 bg-white dark:bg-neutral-900 text-[#1C1917] dark:text-white"
           >
             {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
           </button>
@@ -518,7 +547,7 @@ export function Header({
       {/* MOBILE EXPANDED MENU                                     */}
       {/* ========================================================= */}
       {mobileMenuOpen && (
-        <div className="md:hidden mt-3 pt-3 border-t border-[#E7E5E4] dark:border-neutral-800 space-y-1.5">
+        <div className="xl:hidden mt-3 pt-3 border-t border-[#E7E5E4] dark:border-neutral-800 space-y-1.5">
           {/* Bug / Suggestion Link in Mobile Menu */}
           <a
             href="https://forms.gle/6X2CAR1LkSQGRBx68"
@@ -540,6 +569,23 @@ export function Header({
           <div className="px-3 py-1 text-[11px] font-mono font-bold uppercase tracking-wider text-neutral-400">
             Questions
           </div>
+          <button
+            onClick={() => handleSelectTab("lessons")}
+            className={`w-full text-left px-3 py-2 rounded-lg text-xs font-bold flex items-center justify-between ${
+              activeTab === "lessons"
+                ? "bg-[#203e32] text-white"
+                : "text-[#203e32] dark:text-[#e4eeb2] hover:bg-[#f4f8ec] dark:hover:bg-neutral-800"
+            }`}
+          >
+            <span className="flex items-center gap-2">
+              <GraduationCap className="w-3.5 h-3.5" />
+              Interactive Lessons
+            </span>
+            <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-[#e4eeb2] text-[#213b30] font-mono">
+              24
+            </span>
+          </button>
+
           <button
             onClick={() => handleSelectTab("practice")}
             className={`w-full text-left px-3 py-2 rounded-lg text-xs font-semibold flex items-center justify-between ${

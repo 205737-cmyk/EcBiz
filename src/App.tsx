@@ -9,6 +9,7 @@ import { DailyQuickQuiz } from "./components/DailyQuickQuiz";
 import { SectionsView } from "./components/SectionsView";
 import { SyllabusRevisionChecklist } from "./components/SyllabusRevisionChecklist";
 import { CompareNotesView } from "./components/CompareNotesView";
+import { InteractiveLessonsView } from "./components/InteractiveLessonsView";
 import { BossBattleArena } from "./components/BossBattleArena";
 import { AvatarCustomizerModal } from "./components/AvatarCustomizerModal";
 import { AchievementsModal } from "./components/AchievementsModal";
@@ -37,7 +38,8 @@ export type BusinessTab =
   | "archive"
   | "progress"
   | "boss-battle"
-  | "compare";
+  | "compare"
+  | "lessons";
 
 export default function App() {
   const [theme, setTheme] = useState<"light" | "dark">(() => {
@@ -47,7 +49,7 @@ export default function App() {
     return "light";
   });
 
-  // Business Tab state: "practice" | "paper2" | "quick-quiz" | "sections" | "checklist" | "glossary" | "archive" | "progress" | "boss-battle"
+  // Business Tab state: "practice" | "paper2" | "quick-quiz" | "sections" | "checklist" | "glossary" | "archive" | "progress" | "boss-battle" | "compare" | "lessons"
   const [businessTab, setBusinessTab] = useState<BusinessTab>(() => {
     if (typeof window !== "undefined") {
       const saved = localStorage.getItem("ecbiz_business_tab");
@@ -64,6 +66,7 @@ export default function App() {
           "progress",
           "boss-battle",
           "compare",
+          "lessons",
         ].includes(saved)
       ) {
         return saved as BusinessTab;
@@ -146,6 +149,8 @@ export default function App() {
         const openParam = params.get("open") || params.get("tab");
         if (openParam === "paper2") {
           setBusinessTab("paper2");
+        } else if (openParam === "lessons") {
+          setBusinessTab("lessons");
         } else if (openParam === "practice") {
           setBusinessTab("practice");
         } else if (openParam === "glossary") {
@@ -284,6 +289,19 @@ export default function App() {
           {/* TAB 2: Dedicated Paper 2 Practice Studio (100 Case Studies, Appendices 1-3, Qwen 3.5 0.8B) */}
           {businessTab === "paper2" && (
             <Paper2PracticeView onOpenStudySpace={handleOpenStudySpace} />
+          )}
+
+          {/* TAB: Interactive Lessons (24 guided concept + practice cards) */}
+          {businessTab === "lessons" && (
+            <InteractiveLessonsView
+              onOpenPractice={(sectionCode) => {
+                setSelectedPracticeSection(sectionCode);
+                setSelectedPracticeTopic(undefined);
+                setPracticeMode("paper1_database");
+                setBusinessTab("practice");
+              }}
+              onOpenChecklist={() => setBusinessTab("checklist")}
+            />
           )}
 
           {/* TAB 3: Sections & Chapters Breakdown (Sections 1-6) */}

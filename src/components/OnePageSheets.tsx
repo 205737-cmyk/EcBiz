@@ -4,52 +4,21 @@ import React, { useEffect, useMemo, useState } from "react";
 import {
   ArrowLeft,
   ArrowRight,
+  Lightbulb,
   Search,
+  Sparkles,
   X,
 } from "lucide-react";
-import { ONE_PAGE_SHEETS, SheetBlock } from "../lib/data/one-page-sheets";
+import { ONE_PAGE_SHEETS } from "../lib/data/one-page-sheets";
+import { OnePageSheetBlockCard } from "./OnePageSheetBlock";
 
 interface OnePageSheetsProps {
   initialSectionCode?: string;
   onBack: () => void;
 }
 
-/**
- * Formats summary lines by highlighting defined terms and equations for effortless scanning
- */
-function FormattedSummaryLine({ text }: { text: string }) {
-  const colonIndex = text.indexOf(":");
-  const equalsIndex = text.indexOf("=");
-
-  let splitIndex = -1;
-  let delimiter = "";
-
-  if (equalsIndex > 0 && equalsIndex < 40 && (colonIndex === -1 || equalsIndex < colonIndex)) {
-    splitIndex = equalsIndex;
-    delimiter = "=";
-  } else if (colonIndex > 0 && colonIndex < 40) {
-    splitIndex = colonIndex;
-    delimiter = ":";
-  }
-
-  if (splitIndex > 0) {
-    const term = text.slice(0, splitIndex).trim();
-    const rest = text.slice(splitIndex + 1).trim();
-    return (
-      <span className="text-[12.5px] leading-relaxed text-[#292524] dark:text-neutral-200">
-        <strong className="font-semibold text-[#0F2042] dark:text-[#38BDF8] mr-1.5">
-          {term} {delimiter === "=" ? "=" : "·"}
-        </strong>
-        {rest}
-      </span>
-    );
-  }
-
-  return (
-    <span className="text-[12.5px] leading-relaxed text-[#292524] dark:text-neutral-200">
-      {text}
-    </span>
-  );
+function getBlockSearchText(block: (typeof ONE_PAGE_SHEETS)[number]["blocks"][number]) {
+  return JSON.stringify(block).toLowerCase().replaceAll("**", "");
 }
 
 export function OnePageSheets({ initialSectionCode = "1", onBack }: OnePageSheetsProps) {
@@ -71,209 +40,274 @@ export function OnePageSheets({ initialSectionCode = "1", onBack }: OnePageSheet
   );
 
   const prevSheet = activeIndex > 0 ? ONE_PAGE_SHEETS[activeIndex - 1] : null;
-  const nextSheet = activeIndex < ONE_PAGE_SHEETS.length - 1 ? ONE_PAGE_SHEETS[activeIndex + 1] : null;
+  const nextSheet =
+    activeIndex < ONE_PAGE_SHEETS.length - 1 ? ONE_PAGE_SHEETS[activeIndex + 1] : null;
 
-  // Filter blocks if user searches for keywords
   const filteredBlocks = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
     if (!query) return activeSheet.blocks;
-    return activeSheet.blocks.filter(
-      (b) =>
-        b.code.toLowerCase().includes(query) ||
-        b.title.toLowerCase().includes(query) ||
-        b.lines.some((l) => l.toLowerCase().includes(query))
+    return activeSheet.blocks.filter((block) =>
+      getBlockSearchText(block).includes(query)
     );
   }, [activeSheet, searchQuery]);
 
+  const visualCount = activeSheet.blocks.reduce(
+    (total, block) => total + block.visuals.length,
+    0
+  );
+  const ideaCount = activeSheet.blocks.reduce(
+    (total, block) => total + block.points.length,
+    0
+  );
+  const hasCharts = activeSheet.blocks.some((block) =>
+    block.visuals.some((visual) => visual.kind === "chart")
+  );
+
+  const selectSection = (code: string) => {
+    setActiveCode(code);
+    setSearchQuery("");
+  };
+
   return (
-    <div className="one-page-sheet-root max-w-6xl mx-auto px-4 sm:px-6 py-6 transition-colors">
+    <div className="one-page-sheet-root mx-auto max-w-6xl px-4 py-6 transition-colors sm:px-6">
       {/* ========================================================= */}
-      {/* 1. BRAND HEADER & CONTROLS (Brand strictly "EcBiz")       */}
+      {/* 1. BRAND HEADER & CONTROLS                                */}
       {/* ========================================================= */}
-      <div className="sheet-chrome space-y-4 mb-6">
-        {/* Top Control Bar: Brand name strictly EcBiz on the left, Search & Back on the right */}
-        <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-neutral-900 border border-[#E7E5E4] dark:border-neutral-800 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          {/* Top-Left: Strict "EcBiz" wordmark (no monogram / no icon) */}
-          <div className="flex items-center justify-between sm:justify-start gap-3">
-            <div className="flex flex-col">
-              <div className="flex items-center gap-2">
-                <span className="font-academic-serif text-2xl sm:text-3xl font-bold tracking-tight text-[#0F2042] dark:text-white leading-none">
-                  EcBiz
-                </span>
-                <span className="text-[10px] font-mono font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-blue-50 dark:bg-blue-950/60 text-[#0F2042] dark:text-sky-300 border border-blue-200 dark:border-blue-800 shrink-0">
-                  1-Page Summary
+      <div className="sheet-chrome mb-5 space-y-3">
+        <div className="rounded-2xl border border-[var(--line)] bg-[var(--white)] p-3.5 shadow-xs dark:bg-neutral-900 sm:p-4">
+          <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex flex-col">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-academic-serif text-2xl font-bold leading-none tracking-tight text-[var(--green)] dark:text-white">
+                    EcBiz
+                  </span>
+                  <span className="rounded-full border border-[var(--sheet-blush-line)] bg-[var(--sheet-blush)] px-2 py-0.5 font-mono text-[8.5px] font-bold uppercase tracking-wide text-[var(--sheet-ink-soft)]">
+                    1-Page Summary
+                  </span>
+                  <span className="hidden rounded-full border border-[var(--line)] bg-[var(--sheet-surface)] px-2 py-0.5 font-mono text-[8.5px] font-bold uppercase tracking-wide text-[var(--muted)] sm:inline-flex">
+                    Visual study sheet
+                  </span>
+                </div>
+                <span className="mt-1 font-mono text-[9.5px] text-[var(--muted)] dark:text-neutral-400">
+                  Cambridge IGCSE&trade; Business 0264 / 0450
                 </span>
               </div>
-              <span className="text-[11px] font-mono text-[#78716C] dark:text-neutral-400 mt-1 truncate">
-                Cambridge IGCSE™ Business 0264 / 0450
-              </span>
+
+              <button
+                type="button"
+                onClick={onBack}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] bg-[var(--paper)] px-2.5 py-1.5 text-[10px] font-semibold text-[var(--ink)] transition-colors hover:bg-[var(--sheet-surface)] sm:hidden dark:bg-neutral-800 dark:text-neutral-200"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" />
+                <span>Back</span>
+              </button>
             </div>
 
-            <button
-              type="button"
-              onClick={onBack}
-              className="sm:hidden inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#D6D3D1] dark:border-neutral-700 bg-[#FAF9F6] dark:bg-neutral-800 text-xs font-semibold text-[#44403C] dark:text-neutral-200 cursor-pointer"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              <span>Back</span>
-            </button>
-          </div>
+            <div className="flex w-full items-center gap-2 sm:w-auto">
+              <div className="relative flex-1 sm:w-60">
+                <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--muted)] dark:text-neutral-400" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(event) => setSearchQuery(event.target.value)}
+                  placeholder="Search this sheet..."
+                  aria-label="Search this summary sheet"
+                  className="w-full rounded-lg border border-[var(--line)] bg-[var(--paper)] py-2 pl-8 pr-8 text-[10.5px] text-[var(--ink)] placeholder:text-[var(--muted)] focus:border-[#97532b] focus:outline-none dark:bg-neutral-800 dark:text-white dark:placeholder:text-neutral-400"
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery("")}
+                    aria-label="Clear search"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full p-0.5 text-[var(--muted)] hover:text-[var(--ink)] dark:text-neutral-400 dark:hover:text-white"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
 
-          {/* Top-Right: Search Input & Back to Sections button */}
-          <div className="flex items-center gap-2.5 sm:gap-3 w-full sm:w-auto">
-            {/* Quick Search */}
-            <div className="relative flex-1 sm:w-64">
-              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search topics..."
-                className="w-full pl-8 pr-7 py-2 rounded-xl bg-slate-50 dark:bg-neutral-800 border border-[#E7E5E4] dark:border-neutral-700 text-xs text-[#1C1917] dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-[#0F2042] dark:focus:ring-[#38BDF8]"
-              />
-              {searchQuery && (
-                <button
-                  type="button"
-                  onClick={() => setSearchQuery("")}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-neutral-200"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={onBack}
+                className="hidden shrink-0 items-center gap-1.5 rounded-lg border border-[var(--line)] bg-[var(--white)] px-3 py-2 text-[10px] font-semibold text-[var(--ink)] transition-colors hover:bg-[var(--sheet-surface)] dark:bg-neutral-900 dark:text-neutral-200 sm:inline-flex"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" />
+                <span>Back to Sections</span>
+              </button>
             </div>
-
-            <button
-              type="button"
-              onClick={onBack}
-              className="hidden sm:inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-[#D6D3D1] dark:border-neutral-700 bg-white dark:bg-neutral-900 text-xs font-semibold text-[#57534E] dark:text-neutral-300 hover:bg-[#F5F5F4] dark:hover:bg-neutral-800 transition-colors cursor-pointer shadow-2xs shrink-0"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              <span>Back to Sections</span>
-            </button>
           </div>
         </div>
 
-        {/* Section Navigation Tabs (Sections 1–6 in a 3-column by 2-row layout) */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 sm:gap-2.5 p-2 rounded-2xl bg-white dark:bg-neutral-900 border border-[#E7E5E4] dark:border-neutral-800 shadow-xs">
-          {ONE_PAGE_SHEETS.map((sheet) => {
-            const isActive = sheet.code === activeCode;
-            return (
-              <button
-                key={sheet.code}
-                type="button"
-                onClick={() => {
-                  setActiveCode(sheet.code);
-                  setSearchQuery("");
-                }}
-                className={`px-3 py-2.5 sm:px-3.5 sm:py-2.5 rounded-xl text-xs font-semibold text-left transition-all cursor-pointer flex flex-col justify-between ${
-                  isActive
-                    ? "bg-[#0F2042] text-white dark:bg-white dark:text-[#0F172A] shadow-xs font-bold"
-                    : "text-[#57534E] dark:text-neutral-300 hover:bg-slate-50 dark:hover:bg-neutral-800"
-                }`}
-              >
-                <div className="flex items-center justify-between gap-1.5 w-full">
-                  <span className="font-bold whitespace-nowrap text-xs sm:text-sm">
-                    Section {sheet.code}
-                  </span>
+        {/* Section navigation */}
+        <div className="rounded-2xl border border-[var(--line)] bg-[var(--white)] p-2 shadow-xs dark:bg-neutral-900">
+          <div className="flex items-center justify-between px-1.5 pb-1.5">
+            <span className="font-mono text-[8px] font-bold uppercase tracking-[0.12em] text-[var(--muted)] dark:text-neutral-400">
+              Six visual summary sheets
+            </span>
+            <span className="hidden font-mono text-[8px] font-bold uppercase tracking-[0.12em] text-[var(--muted)] dark:text-neutral-400 sm:inline">
+              {activeSheet.blocks.length} sub-topics · {visualCount} diagrams
+            </span>
+          </div>
+          <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+            {ONE_PAGE_SHEETS.map((sheet) => {
+              const isActive = sheet.code === activeCode;
+              return (
+                <button
+                  key={sheet.code}
+                  type="button"
+                  onClick={() => selectSection(sheet.code)}
+                  aria-pressed={isActive}
+                  className={`group relative overflow-hidden rounded-xl border px-2.5 py-2 text-left transition-all ${
+                    isActive
+                      ? "border-[var(--green)] bg-[var(--green)] text-white shadow-sm"
+                      : "border-[var(--line)] bg-[var(--white)] text-[var(--ink)] hover:border-[var(--sheet-blush-line)] hover:bg-[var(--sheet-surface)] dark:bg-neutral-900 dark:text-white dark:hover:bg-neutral-800"
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-1.5">
+                    <span
+                      className={`font-mono text-[8px] font-bold uppercase tracking-[0.1em] ${
+                        isActive
+                          ? "text-[#e4eeb2]"
+                          : "text-[var(--sheet-ink-soft)] dark:text-[#e7c9cf]"
+                      }`}
+                    >
+                      Section {sheet.code}
+                    </span>
+                    <span
+                      className={`rounded-full px-1.5 py-0.5 font-mono text-[7.5px] font-bold ${
+                        isActive
+                          ? "bg-white/15 text-[#e4eeb2]"
+                          : "bg-[var(--sheet-blush)] text-[var(--sheet-ink-soft)] dark:bg-[#35262b] dark:text-[#e7c9cf]"
+                      }`}
+                    >
+                      {sheet.blocks.length}
+                    </span>
+                  </div>
                   <span
-                    className={`text-[9.5px] font-mono px-1.5 py-0.5 rounded shrink-0 ${
-                      isActive
-                        ? "bg-white/20 text-white dark:bg-black/10 dark:text-black font-bold"
-                        : "bg-slate-100 dark:bg-neutral-800 text-slate-600 dark:text-neutral-400"
+                    className={`mt-0.5 line-clamp-2 block text-[10px] font-semibold leading-tight ${
+                      isActive ? "text-white" : ""
                     }`}
                   >
-                    {sheet.blocks.length}
+                    {sheet.title}
                   </span>
-                </div>
-                <span className="text-[10px] sm:text-[11px] font-normal opacity-85 truncate block mt-1">
-                  {sheet.title}
-                </span>
-              </button>
-            );
-          })}
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
 
       {/* ========================================================= */}
-      {/* 2. AUTHENTIC 1-PAGE SUMMARY SHEET DOCUMENT                */}
+      {/* 2. VISUAL SUMMARY SHEET                                   */}
       {/* ========================================================= */}
-      <article className="screen-sheet-document bg-white dark:bg-neutral-900 border border-[#E7E5E4] dark:border-neutral-800 rounded-2xl shadow-sm overflow-hidden">
-        {/* Document Sheet Top Header: strictly EcBiz brand and title */}
-        <header className="p-6 sm:p-8 border-b-2 border-[#0F2042] dark:border-[#38BDF8] bg-[#FAF9F6]/60 dark:bg-black/20 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-          <div className="space-y-2">
-            <div className="flex items-center gap-2.5">
-              <span className="font-academic-serif text-xl sm:text-2xl font-bold text-[#0F2042] dark:text-white tracking-tight">
-                EcBiz
-              </span>
-              <span className="text-slate-300 dark:text-neutral-700">|</span>
-              <span className="text-[11px] font-mono uppercase font-bold tracking-wider text-[#8B1E1E] dark:text-rose-400">
-                1-Page Summary Sheet
-              </span>
-              <span className="text-slate-300 dark:text-neutral-700">|</span>
-              <span className="text-[10px] font-mono text-[#78716C] dark:text-neutral-400">
-                Syllabus 0264 / 0450
-              </span>
+      <article className="screen-sheet-document overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--white)] shadow-sm dark:bg-neutral-900">
+        <header className="relative overflow-hidden border-b border-[var(--line)] bg-[var(--white)] px-4 py-5 dark:bg-neutral-900 sm:px-6 sm:py-6">
+          <div className="absolute inset-x-0 top-0 h-1.5 bg-[var(--sheet-blush)]" />
+          <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="rounded-full bg-[var(--sheet-blush)] px-2.5 py-1 font-mono text-[8.5px] font-bold uppercase tracking-wide text-[var(--sheet-ink-soft)]">
+                  Section {activeSheet.code} of 6
+                </span>
+                <span className="font-mono text-[8.5px] font-bold uppercase tracking-[0.12em] text-[var(--muted)] dark:text-neutral-400">
+                  1-Page Summary Sheet
+                </span>
+              </div>
+              <h1 className="mt-2 font-academic-serif text-2xl font-bold tracking-tight text-[var(--green)] dark:text-white sm:text-3xl">
+                {activeSheet.title}
+              </h1>
+              <p className="mt-1 max-w-3xl text-[11.5px] leading-relaxed text-[var(--muted)] dark:text-neutral-300 sm:text-xs">
+                {activeSheet.strap}
+              </p>
             </div>
 
-            <h1 className="font-academic-serif text-2xl sm:text-3xl font-bold text-[#0F2042] dark:text-white tracking-tight">
-              Section {activeSheet.code}: {activeSheet.title}
-            </h1>
-
-            <p className="text-xs sm:text-sm text-[#57534E] dark:text-neutral-300 max-w-3xl leading-relaxed">
-              {activeSheet.strap}
-            </p>
+            <div className="grid shrink-0 grid-cols-3 gap-1.5 sm:flex">
+              <div className="rounded-xl border border-[var(--line)] bg-[var(--sheet-surface)] px-2.5 py-2 text-center">
+                <div className="font-academic-serif text-xl font-bold leading-none text-[var(--green)] dark:text-[#dce9c8]">
+                  {activeSheet.code}
+                  <span className="text-[11px] text-[var(--muted)]">/6</span>
+                </div>
+                <div className="mt-0.5 font-mono text-[7.5px] font-bold uppercase tracking-wide text-[var(--muted)]">
+                  Section
+                </div>
+              </div>
+              <div className="rounded-xl border border-[var(--line)] bg-[var(--sheet-surface)] px-2.5 py-2 text-center">
+                <div className="font-academic-serif text-xl font-bold leading-none text-[var(--green)] dark:text-[#dce9c8]">
+                  {visualCount}
+                </div>
+                <div className="mt-0.5 font-mono text-[7.5px] font-bold uppercase tracking-wide text-[var(--muted)]">
+                  Diagrams
+                </div>
+              </div>
+              <div className="rounded-xl border border-[var(--line)] bg-[var(--sheet-surface)] px-2.5 py-2 text-center">
+                <div className="font-academic-serif text-xl font-bold leading-none text-[var(--green)] dark:text-[#dce9c8]">
+                  {activeSheet.blocks.length}
+                </div>
+                <div className="mt-0.5 font-mono text-[7.5px] font-bold uppercase tracking-wide text-[var(--muted)]">
+                  Sub-topics
+                </div>
+              </div>
+            </div>
           </div>
 
-          <div className="shrink-0 sm:text-right flex sm:flex-col items-center sm:items-end justify-between border-t sm:border-t-0 pt-3 sm:pt-0 border-slate-200 dark:border-neutral-800">
-            <div className="text-2xl sm:text-3xl font-academic-serif font-bold text-[#0F2042] dark:text-[#38BDF8] leading-none">
-              {activeSheet.code}/6
-            </div>
-            <div className="text-[10px] font-mono uppercase tracking-wider text-[#78716C] dark:text-neutral-400 mt-1">
-              {activeSheet.blocks.length} Syllabus Sub-topics
-            </div>
+          <div className="mt-4 grid gap-1.5 border-t border-dashed border-[var(--line)] pt-3 font-mono text-[8px] font-bold uppercase tracking-wide text-[var(--muted)] dark:text-neutral-400 sm:flex sm:flex-wrap sm:items-center sm:gap-x-4">
+            <span className="inline-flex items-center gap-1.5">
+              <Sparkles className="h-3 w-3 shrink-0 text-[#97532b]" />
+              {hasCharts
+                ? "Tap chart stages & pyramid tiers"
+                : "Diagrams, formulas & comparison cards"}
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2 w-2 rounded-full border border-[var(--sheet-blush-line)] bg-[var(--sheet-blush)]" />
+              Blush = topic anchor
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2 w-2 rounded-full border border-[var(--sheet-sage-line)] bg-[var(--sheet-sage)]" />
+              Sage = exam takeaway
+            </span>
           </div>
         </header>
 
-        {/* Document Sheet Body: Clean multi-column text document layout without card boxes */}
-        <div className="p-6 sm:p-8 md:p-9">
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-x-10 gap-y-8">
-            {filteredBlocks.map((block: SheetBlock) => (
-              <section key={block.code} className="space-y-2.5">
-                {/* Topic Header: clean document section title with underline */}
-                <div className="flex items-baseline justify-between gap-2 pb-1.5 border-b border-[#0F2042]/20 dark:border-neutral-700">
-                  <h2 className="text-sm sm:text-base font-bold text-[#0F2042] dark:text-[#38BDF8] flex items-baseline gap-2">
-                    <span className="font-mono text-xs font-bold text-[#8B1E1E] dark:text-rose-400 shrink-0">
-                      {block.code}
-                    </span>
-                    <span className="font-academic-serif">{block.title}</span>
-                  </h2>
-                  <span className="text-[10px] font-mono text-[#78716C] dark:text-neutral-400 shrink-0">
-                    {block.lines.length} key points
-                  </span>
-                </div>
+        <div className="bg-[var(--paper)] p-3 dark:bg-[#0d1613] sm:p-5">
+          {searchQuery && (
+            <div
+              role="status"
+              aria-live="polite"
+              className="mb-3 flex items-center justify-between gap-3 rounded-xl border border-[var(--line)] bg-[var(--white)] px-3 py-2 text-[10px] text-[var(--muted)] dark:bg-neutral-900 dark:text-neutral-400"
+            >
+              <span>
+                {filteredBlocks.length} of {activeSheet.blocks.length} sub-topics
+                match &ldquo;{searchQuery}&rdquo;
+              </span>
+              <button
+                type="button"
+                onClick={() => setSearchQuery("")}
+                className="font-semibold text-[#97532b] hover:underline dark:text-[#e6b39b]"
+              >
+                Clear
+              </button>
+            </div>
+          )}
 
-                {/* Subtopic Lines */}
-                <ul className="space-y-2 pl-1">
-                  {block.lines.map((line, idx) => (
-                    <li key={idx} className="flex items-start gap-2.5">
-                      <span className="w-1.5 h-1.5 rounded-full bg-[#0F2042] dark:bg-[#38BDF8] shrink-0 mt-2" />
-                      <FormattedSummaryLine text={line} />
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            ))}
-          </div>
-
-          {filteredBlocks.length === 0 && (
-            <div className="p-8 rounded-xl border border-dashed border-slate-300 dark:border-neutral-700 text-center my-4">
-              <p className="text-sm text-slate-500">
+          {filteredBlocks.length > 0 ? (
+            <div className="space-y-3.5">
+              {filteredBlocks.map((block) => (
+                <OnePageSheetBlockCard key={block.code} block={block} />
+              ))}
+            </div>
+          ) : (
+            <div className="rounded-xl border border-dashed border-[var(--line)] bg-[var(--white)] px-5 py-10 text-center dark:bg-neutral-900">
+              <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-full bg-[var(--sheet-sage)] text-[var(--green)] dark:text-[#dce9c8]">
+                <Search className="h-4 w-4" />
+              </div>
+              <p className="mt-2 text-xs font-semibold text-[var(--ink)] dark:text-white">
                 No sub-topics matched &ldquo;{searchQuery}&rdquo;.
               </p>
               <button
                 type="button"
                 onClick={() => setSearchQuery("")}
-                className="mt-2 text-xs font-semibold text-blue-600 dark:text-sky-400 hover:underline cursor-pointer"
+                className="mt-2 text-[10px] font-semibold text-[#97532b] hover:underline dark:text-[#e6b39b]"
               >
                 Clear search filter
               </button>
@@ -281,29 +315,35 @@ export function OnePageSheets({ initialSectionCode = "1", onBack }: OnePageSheet
           )}
         </div>
 
-        {/* Document Sheet Footer */}
-        <footer className="px-6 sm:px-8 py-3.5 border-t border-[#E7E5E4] dark:border-neutral-800 bg-[#FAF9F6]/50 dark:bg-black/20 flex flex-col sm:flex-row items-center justify-between gap-2 text-[10px] font-mono text-[#78716C] dark:text-neutral-400">
-          <span>EcBiz · Section {activeSheet.code} 1-Page Summary · Cambridge IGCSE Business 0264 / 0450</span>
-          <span>Define · Explain · Calculate · Recommend</span>
+        <footer className="flex flex-col items-center justify-between gap-1.5 border-t border-[var(--line)] bg-[var(--white)] px-4 py-3 font-mono text-[8px] text-[var(--muted)] dark:bg-neutral-900 dark:text-neutral-400 sm:flex-row sm:px-6">
+          <span>
+            EcBiz · Section {activeSheet.code} visual summary · Cambridge IGCSE
+            Business 0264 / 0450
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <Lightbulb className="h-2.5 w-2.5 text-[#97532b]" />
+            {ideaCount} key ideas · Define · Explain · Calculate · Recommend
+          </span>
         </footer>
       </article>
 
-      {/* Bottom Pager Controls */}
-      <div className="sheet-chrome mt-6 pt-4 border-t border-[#E7E5E4] dark:border-neutral-800 flex items-center justify-between gap-3">
+      {/* ========================================================= */}
+      {/* 3. PAGER                                                  */}
+      {/* ========================================================= */}
+      <div className="sheet-chrome mt-5 flex items-center justify-between gap-3 border-t border-[var(--line)] pt-4">
         {prevSheet ? (
           <button
             type="button"
-            onClick={() => {
-              setActiveCode(prevSheet.code);
-              setSearchQuery("");
-            }}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-[#D6D3D1] dark:border-neutral-700 bg-white dark:bg-neutral-900 text-xs font-semibold text-[#44403C] dark:text-neutral-200 hover:bg-[#FAF9F6] dark:hover:bg-neutral-800 cursor-pointer shadow-xs"
+            onClick={() => selectSection(prevSheet.code)}
+            className="inline-flex items-center gap-2 rounded-xl border border-[var(--line)] bg-[var(--white)] px-3 py-2 text-left text-[10px] font-semibold text-[var(--ink)] shadow-xs transition-colors hover:bg-[var(--sheet-surface)] dark:bg-neutral-900 dark:text-neutral-200"
           >
-            <ArrowLeft className="w-4 h-4" />
-            <div className="text-left">
-              <span className="block text-[10px] text-slate-400">Previous</span>
-              <span>Section {prevSheet.code}: {prevSheet.title}</span>
-            </div>
+            <ArrowLeft className="h-3.5 w-3.5" />
+            <span>
+              <span className="block font-mono text-[7.5px] font-bold uppercase tracking-wide text-[var(--muted)]">
+                Previous
+              </span>
+              Section {prevSheet.code}: {prevSheet.title}
+            </span>
           </button>
         ) : (
           <div />
@@ -312,17 +352,16 @@ export function OnePageSheets({ initialSectionCode = "1", onBack }: OnePageSheet
         {nextSheet ? (
           <button
             type="button"
-            onClick={() => {
-              setActiveCode(nextSheet.code);
-              setSearchQuery("");
-            }}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-[#D6D3D1] dark:border-neutral-700 bg-white dark:bg-neutral-900 text-xs font-semibold text-[#44403C] dark:text-neutral-200 hover:bg-[#FAF9F6] dark:hover:bg-neutral-800 cursor-pointer shadow-xs text-right"
+            onClick={() => selectSection(nextSheet.code)}
+            className="inline-flex items-center gap-2 rounded-xl border border-[var(--line)] bg-[var(--white)] px-3 py-2 text-right text-[10px] font-semibold text-[var(--ink)] shadow-xs transition-colors hover:bg-[var(--sheet-surface)] dark:bg-neutral-900 dark:text-neutral-200"
           >
-            <div>
-              <span className="block text-[10px] text-slate-400">Next</span>
-              <span>Section {nextSheet.code}: {nextSheet.title}</span>
-            </div>
-            <ArrowRight className="w-4 h-4" />
+            <span>
+              <span className="block font-mono text-[7.5px] font-bold uppercase tracking-wide text-[var(--muted)]">
+                Next
+              </span>
+              Section {nextSheet.code}: {nextSheet.title}
+            </span>
+            <ArrowRight className="h-3.5 w-3.5" />
           </button>
         ) : (
           <div />

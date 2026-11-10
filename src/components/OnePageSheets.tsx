@@ -69,7 +69,7 @@ export function OnePageSheets({ initialSectionCode = "1", onBack }: OnePageSheet
   };
 
   return (
-    <div className="one-page-sheet-root mx-auto max-w-6xl px-4 py-6 transition-colors sm:px-6">
+    <div className="one-page-sheet-root mx-auto w-full max-w-[210mm] px-3 py-6 transition-colors sm:px-4 sm:py-8">
       {/* ========================================================= */}
       {/* 1. BRAND HEADER & CONTROLS                                */}
       {/* ========================================================= */}
@@ -199,10 +199,10 @@ export function OnePageSheets({ initialSectionCode = "1", onBack }: OnePageSheet
       </div>
 
       {/* ========================================================= */}
-      {/* 2. VISUAL SUMMARY SHEET                                   */}
+      {/* 2. AUTHENTIC CENTERED A4 REVISION SHEET                   */}
       {/* ========================================================= */}
-      <article className="screen-sheet-document overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--white)] shadow-sm dark:bg-neutral-900">
-        <header className="relative overflow-hidden border-b border-[var(--line)] bg-[var(--white)] px-4 py-5 dark:bg-neutral-900 sm:px-6 sm:py-6">
+      <article className="screen-sheet-document a4-sheet-container mx-auto w-full max-w-[210mm] min-h-[297mm] overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--white)] shadow-[0_12px_45px_-12px_rgba(25,46,40,0.18),0_2px_8px_rgba(0,0,0,0.04)] ring-1 ring-black/5 dark:bg-[#111915] dark:ring-white/10 transition-all flex flex-col justify-between">
+        <header className="relative overflow-hidden border-b-2 border-[var(--green)] bg-[var(--white)] px-4 py-5 dark:bg-neutral-900 sm:px-6 sm:py-6">
           <div className="absolute inset-x-0 top-0 h-1.5 bg-[var(--sheet-blush)]" />
           <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
             <div className="min-w-0">
@@ -211,7 +211,7 @@ export function OnePageSheets({ initialSectionCode = "1", onBack }: OnePageSheet
                   Section {activeSheet.code} of 6
                 </span>
                 <span className="font-mono text-[8.5px] font-bold uppercase tracking-[0.12em] text-[var(--muted)] dark:text-neutral-400">
-                  1-Page Summary Sheet
+                  Cambridge 0264 / 0450 · 1-Page Revision Sheet
                 </span>
               </div>
               <h1 className="mt-2 font-academic-serif text-2xl font-bold tracking-tight text-[var(--green)] dark:text-white sm:text-3xl">
@@ -223,7 +223,7 @@ export function OnePageSheets({ initialSectionCode = "1", onBack }: OnePageSheet
             </div>
 
             <div className="grid shrink-0 grid-cols-3 gap-1.5 sm:flex">
-              <div className="rounded-xl border border-[var(--line)] bg-[var(--sheet-surface)] px-2.5 py-2 text-center">
+              <div className="rounded-xl border border-[var(--line)] bg-[var(--sheet-surface)] px-2.5 py-2 text-center min-w-[60px]">
                 <div className="font-academic-serif text-xl font-bold leading-none text-[var(--green)] dark:text-[#dce9c8]">
                   {activeSheet.code}
                   <span className="text-[11px] text-[var(--muted)]">/6</span>
@@ -232,7 +232,7 @@ export function OnePageSheets({ initialSectionCode = "1", onBack }: OnePageSheet
                   Section
                 </div>
               </div>
-              <div className="rounded-xl border border-[var(--line)] bg-[var(--sheet-surface)] px-2.5 py-2 text-center">
+              <div className="rounded-xl border border-[var(--line)] bg-[var(--sheet-surface)] px-2.5 py-2 text-center min-w-[60px]">
                 <div className="font-academic-serif text-xl font-bold leading-none text-[var(--green)] dark:text-[#dce9c8]">
                   {visualCount}
                 </div>
@@ -240,7 +240,7 @@ export function OnePageSheets({ initialSectionCode = "1", onBack }: OnePageSheet
                   Diagrams
                 </div>
               </div>
-              <div className="rounded-xl border border-[var(--line)] bg-[var(--sheet-surface)] px-2.5 py-2 text-center">
+              <div className="rounded-xl border border-[var(--line)] bg-[var(--sheet-surface)] px-2.5 py-2 text-center min-w-[60px]">
                 <div className="font-academic-serif text-xl font-bold leading-none text-[var(--green)] dark:text-[#dce9c8]">
                   {activeSheet.blocks.length}
                 </div>
@@ -265,6 +265,9 @@ export function OnePageSheets({ initialSectionCode = "1", onBack }: OnePageSheet
             <span className="inline-flex items-center gap-1.5">
               <span className="h-2 w-2 rounded-full border border-[var(--sheet-sage-line)] bg-[var(--sheet-sage)]" />
               Sage = exam takeaway
+            </span>
+            <span className="hidden sm:inline-flex items-center gap-1 text-[7.5px] font-mono text-[var(--muted)] dark:text-neutral-400 ml-auto">
+              A4 Sheet · 210 × 297 mm
             </span>
           </div>
         </header>
@@ -317,8 +320,7 @@ export function OnePageSheets({ initialSectionCode = "1", onBack }: OnePageSheet
 
         <footer className="flex flex-col items-center justify-between gap-1.5 border-t border-[var(--line)] bg-[var(--white)] px-4 py-3 font-mono text-[8px] text-[var(--muted)] dark:bg-neutral-900 dark:text-neutral-400 sm:flex-row sm:px-6">
           <span>
-            EcBiz · Section {activeSheet.code} visual summary · Cambridge IGCSE
-            Business 0264 / 0450
+            EcBiz · Section {activeSheet.code} 1-Page Revision Sheet · Cambridge IGCSE™ Business 0264 / 0450 · Page 1 of 1
           </span>
           <span className="inline-flex items-center gap-1.5">
             <Lightbulb className="h-2.5 w-2.5 text-[#97532b]" />
@@ -370,3 +372,6 @@ export function OnePageSheets({ initialSectionCode = "1", onBack }: OnePageSheet
     </div>
   );
 }
+
+export { OnePageSheets as OnePageSummary };
+export default OnePageSheets;

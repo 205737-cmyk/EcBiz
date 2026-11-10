@@ -242,3 +242,34 @@ button[data-primary="true"]:focus-visible {
 .dark ::-webkit-scrollbar-thumb:hover {
   background: #404040;
 }
+
+/* ========================================================= */
+/* 4. AUTHENTIC A4 REVISION SHEET DIMENSIONS & PRINT STYLES  */
+/* ========================================================= */
+.a4-sheet-container {
+  width: 100%;
+  max-width: 210mm;
+  min-height: 297mm;
+}
+
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 8mm;
+  }
+  .sheet-chrome {
+    display: none !important;
+  }
+  .one-page-sheet-root {
+    padding: 0 !important;
+    max-width: 100% !important;
+  }
+  .screen-sheet-document {
+    max-width: 100% !important;
+    min-height: auto !important;
+    box-shadow: none !important;
+    border: none !important;
+    border-radius: 0 !important;
+  }
+}
+

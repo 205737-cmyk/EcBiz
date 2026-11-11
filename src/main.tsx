@@ -1,15 +1,13 @@
 import { createRoot } from "react-dom/client";
 import { StrictMode } from "react";
 import { ClerkProvider } from "@clerk/react";
+import { Analytics } from "@vercel/analytics/react";
 import App from "./App.tsx";
 import SignInPage from "./pages/SignInPage.tsx";
 import SignUpPage from "./pages/SignUpPage.tsx";
 import StudyDashboard from "./pages/StudyDashboard.tsx";
+import { CLERK_PUBLISHABLE_KEY } from "./lib/clerkKey";
 import "./index.css";
-
-const clerkPublishableKey = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY as
-  | string
-  | undefined;
 
 function currentPath() {
   return window.location.pathname.replace(/\/+$/, "") || "/";
@@ -63,12 +61,12 @@ function Root() {
     return <App />;
   }
 
-  if (!clerkPublishableKey) {
+  if (!CLERK_PUBLISHABLE_KEY) {
     return <MissingClerkKey />;
   }
 
   return (
-    <ClerkProvider publishableKey={clerkPublishableKey}>
+    <ClerkProvider publishableKey={CLERK_PUBLISHABLE_KEY}>
       {isSignInPath(path) ? (
         <SignInPage />
       ) : isSignUpPath(path) ? (
@@ -83,5 +81,6 @@ function Root() {
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <Root />
+    <Analytics />
   </StrictMode>
 );

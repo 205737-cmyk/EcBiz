@@ -1,13 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import { useUser } from "@clerk/react";
-
-/**
- * Google Apps Script Web App URL.
- * In Vite, only variables prefixed with VITE_ are exposed to the browser.
- */
-const APPS_SCRIPT_URL = import.meta.env.VITE_APPS_SCRIPT_URL as
-  | string
-  | undefined;
+import { APPS_SCRIPT_URL, requestScript } from "../lib/appsScript";
+import { getSession } from "../lib/auth";
 
 export interface StudentRecord {
   access_code: string;
@@ -29,10 +22,7 @@ export interface StudentRecord {
   [key: string]: unknown;
 }
 
-function createInitialStudent(
-  accessCode: string,
-  name: string
-): StudentRecord {
+function createInitialStudent(accessCode: string, name: string): StudentRecord {
   return {
     access_code: accessCode,
     student_id: accessCode,
@@ -54,71 +44,56 @@ function createInitialStudent(
 }
 
 export function useStudentDatabase() {
-  const { isLoaded, isSignedIn, user } = useUser();
+  const session = getSession();
+  const username = session?.code ?? undefined;
+  const fullName = session?.name || username || "Student";
+
   const [studentData, setStudentData] = useState<StudentRecord | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
-  // Prefer the Clerk username, but fall back to the primary email address so
-  // students are not locked out if usernames are not enabled in Clerk.
-  const username =
-    user?.username || user?.primaryEmailAddress?.emailAddress || undefined;
-  const fullName = user?.fullName || username || "Student";
-
-  // 1. Fetch the student row from the Google Sheet on login
+  // 1. Fetch the student row from the Google Sheet
   const loadStudentData = useCallback(async () => {
     if (!username) return;
 
     setIsLoading(true);
     const fallback = createInitialStudent(username, fullName);
+    const token = getSession()?.token;
 
-    if (!APPS_SCRIPT_URL) {
-      console.warn(
-        "VITE_APPS_SCRIPT_URL is not configured. Using local student data only."
-      );
+    if (!APPS_SCRIPT_URL || !token) {
       setStudentData((current) => current ?? fallback);
       setIsLoading(false);
       return;
     }
 
-    try {
-      const res = await fetch(
-        `${APPS_SCRIPT_URL}?access_code=${encodeURIComponent(username)}`
-      );
+    const result = await requestScript<StudentRecord>(
+      `${APPS_SCRIPT_URL}?action=student&token=${encodeURIComponent(token)}`
+    );
 
-      if (!res.ok) {
-        throw new Error(`Google Sheet request failed (${res.status})`);
-      }
-
-      const result = await res.json();
-
-      if (result.success && result.data) {
-        setStudentData(result.data as StudentRecord);
-      } else {
-        // Initial state for a new student
-        setStudentData(fallback);
-      }
-    } catch (err) {
-      console.error("Error loading data from Google Sheet:", err);
-      // Keep any optimistic local data, otherwise start from a clean record.
+    if (result.success && result.data) {
+      setStudentData(result.data);
+    } else if (result.success) {
+      // New student: no row yet.
+      setStudentData(fallback);
+    } else {
+      console.error("Error loading data from Google Sheet:", result.error);
       setStudentData((current) => current ?? fallback);
-    } finally {
-      setIsLoading(false);
     }
+
+    setIsLoading(false);
   }, [username, fullName]);
 
   useEffect(() => {
-    if (isLoaded && isSignedIn && username) {
-      loadStudentData();
+    if (username) {
+      void loadStudentData();
     }
-  }, [isLoaded, isSignedIn, username, loadStudentData]);
+  }, [username, loadStudentData]);
 
   // 2. Save updated scores/progress to the Google Sheet
   const saveStudentProgress = useCallback(
     async (updatedFields: Partial<StudentRecord>) => {
       if (!username) return;
 
-      const current =
-        studentData ?? createInitialStudent(username, fullName);
+      const current = studentData ?? createInitialStudent(username, fullName);
 
       const fullPayload: StudentRecord = {
         ...current,
@@ -131,32 +106,28 @@ export function useStudentDatabase() {
       // Optimistic update so the UI responds immediately.
       setStudentData(fullPayload);
 
-      if (!APPS_SCRIPT_URL) {
-        console.warn(
-          "VITE_APPS_SCRIPT_URL is not configured. Progress was not saved to Google Sheets."
-        );
+      const token = getSession()?.token;
+      if (!APPS_SCRIPT_URL || !token) {
+        console.warn("Not signed in — progress was not saved to Google Sheets.");
         return;
       }
 
-      try {
-        const res = await fetch(APPS_SCRIPT_URL, {
-          method: "POST",
-          headers: { "Content-Type": "text/plain;charset=utf-8" },
-          body: JSON.stringify(fullPayload),
-        });
+      const result = await requestScript(APPS_SCRIPT_URL, {
+        method: "POST",
+        // text/plain avoids a CORS preflight, which Apps Script cannot answer.
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify({ ...fullPayload, action: "student", token }),
+      });
 
-        if (!res.ok) {
-          throw new Error(`Google Sheet save failed (${res.status})`);
-        }
-      } catch (err) {
-        console.error("Error saving data to Google Sheet:", err);
+      if (!result.success) {
+        console.error("Error saving data to Google Sheet:", result.error);
       }
     },
     [studentData, username, fullName]
   );
 
   return {
-    isReady: isLoaded && isSignedIn && !!username,
+    isReady: !!username,
     username,
     studentData,
     isLoading,

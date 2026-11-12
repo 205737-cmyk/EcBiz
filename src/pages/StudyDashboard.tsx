@@ -1,9 +1,9 @@
-import { useEffect } from "react";
-import { SignOutButton, UserButton, useAuth } from "@clerk/react";
+import { useEffect, useState } from "react";
 import {
   useStudentDatabase,
   type StudentRecord,
 } from "../hooks/useStudentDatabase";
+import { clearSession, getSession } from "../lib/auth";
 
 type ScoreKey =
   | "two_mark_scores"
@@ -13,18 +13,18 @@ type ScoreKey =
   | "twelve_mark_scores";
 
 export default function StudyDashboard() {
-  const { isLoaded, isSignedIn } = useAuth();
+  const [session] = useState(() => getSession());
   const { isReady, username, studentData, isLoading, saveStudentProgress } =
     useStudentDatabase();
 
-  // Protect this page: signed-out students go to the dedicated sign-in page.
+  // Protect this page: signed-out students go to the sign-in page.
   useEffect(() => {
-    if (isLoaded && !isSignedIn) {
+    if (!getSession()) {
       window.location.replace("/sign-in");
     }
-  }, [isLoaded, isSignedIn]);
+  }, []);
 
-  if (!isLoaded || (isLoaded && !isSignedIn)) {
+  if (!session) {
     return (
       <div className="min-h-screen bg-[#f6f4ed] flex items-center justify-center text-[#57534E]">
         Redirecting to sign in…
@@ -68,6 +68,11 @@ export default function StudyDashboard() {
     void saveStudentProgress(updates);
   };
 
+  const handleSignOut = () => {
+    clearSession();
+    window.location.replace("/sign-in");
+  };
+
   const completedQuestions =
     (studentData?.two_mark_scores?.length || 0) +
     (studentData?.four_mark_scores?.length || 0) +
@@ -85,14 +90,13 @@ export default function StudyDashboard() {
           >
             ← Back to EcBiz
           </a>
-          <div className="flex items-center gap-3">
-            <UserButton />
-            <SignOutButton redirectUrl="/sign-in">
-              <button className="text-sm font-semibold text-[#57534E] hover:text-[#8B1E1E]">
-                Sign out
-              </button>
-            </SignOutButton>
-          </div>
+          <button
+            type="button"
+            onClick={handleSignOut}
+            className="text-sm font-semibold text-[#57534E] hover:text-[#8B1E1E]"
+          >
+            Sign out
+          </button>
         </div>
       </header>
 

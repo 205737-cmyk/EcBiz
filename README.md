@@ -1,35 +1,129 @@
 # EcBiz
 
-Cambridge 0264 Business Studies revision platform (Vite + React + Tailwind, with Supabase for the study-space access codes).
+Cambridge 0264 Business Studies revision platform (Vite + React + Tailwind).
 
-## Clerk student sign-in setup
+**All student data — accounts, marks, coins, streaks, progress — lives in one Google Sheet.** There is no database, no Clerk, and no Supabase.
 
-Students sign in with their **6-digit student number as the Clerk username** and a password they choose themselves.
+## How sign-in works
 
-1. Create a Clerk application and copy the **Publishable key**.
-2. Add it to `.env.local` (never commit this file):
+Students sign up and sign in with:
 
-   ```bash
-   VITE_CLERK_PUBLISHABLE_KEY=pk_test_your-publishable-key
-   VITE_APPS_SCRIPT_URL=https://script.google.com/macros/s/your-deployment-id/exec
-   ```
+- **Student number** — exactly 6 digits, used as the username
+- **Password** — chosen by the student, at least 6 characters, no breach checks
 
-3. In the Clerk dashboard, open **Configure → User & Authentication**:
-   - Enable **Username** and make it a sign-in identifier.
-   - Enable **Password** so students can choose their own EcBiz password.
-   - Leave **Email address** off unless you want email-based account recovery.
-   - Under username restrictions, enforce exactly 6 digits with a pattern such as `^\d{6}$`.
-   - Allow sign-ups so first-time students can claim their 6-digit username and choose a password. If you pre-create every account, you can restrict sign-ups.
-4. Add `http://localhost:3000` and your production domain to the allowed origins.
-5. For production, create a Clerk production instance and replace the test key with `pk_live_...`.
+The Apps Script backend (`apps-script/Code.gs`) checks the credentials against the `Users` tab. Passwords are stored as salted, iterated SHA-256 hashes — never plaintext — and five wrong attempts locks that account for 15 minutes.
 
-The sign-in and sign-up pages remind students to use their 6-digit username and never their school email or school password.
+After a successful sign-in the browser receives an HMAC-signed session token (30 days). Every read and write sends that token, and the access code is taken from the token rather than the request, so knowing someone's 6-digit number is not enough to read their row.
 
-Routes:
+## Setup
 
-- `/` — study app (unchanged, still uses the anonymous access-code system)
+### 1. Create the spreadsheet
+
+One spreadsheet, three tabs, these exact header rows (one value per cell):
+
+**`Users`**
+
+```
+access_code
+name
+password_hash
+salt
+failed_attempts
+locked_until
+created_at
+updated_at
+```
+
+**`Students`**
+
+```
+access_code
+student_id
+name
+coins
+streak
+time_spent_sec
+mcq_completed
+mcq_errors
+two_mark_scores
+four_mark_scores
+six_mark_scores
+eight_mark_scores
+twelve_mark_scores
+missed_marks_breakdown
+topical_log
+recommended_focus
+updated_at
+```
+
+**`Progress`**
+
+```
+access_code
+coins
+streak
+unlocked_themes
+progress_json
+updated_at
+```
+
+The script creates any missing tab or header automatically, so you can also just create the spreadsheet and let it fill in the headers on first use.
+
+Keep the spreadsheet **private** — do not share it with students. They only ever talk to the Web App, which checks the session token.
+
+### 2. Deploy the Web App
+
+1. In the spreadsheet: **Extensions → Apps Script**.
+2. Delete the placeholder code and paste all of `apps-script/Code.gs`.
+3. Save, then **Deploy → New deployment → gear icon → Web app**.
+   - Execute as: **Me**
+   - Who has access: **Anyone**
+4. Authorise it (**Advanced → Go to project → Allow**).
+5. Copy the `/exec` URL.
+
+The first run creates the `ECBIZ_TOKEN_SECRET` script property automatically.
+
+### 3. Connect the app
+
+Put the URL in `.env.local`:
+
+```bash
+VITE_APPS_SCRIPT_URL=https://script.google.com/macros/s/YOUR_ID/exec
+```
+
+And in **Vercel → Settings → Environment Variables** (same name), then redeploy. Vite inlines `VITE_` variables at build time, so a redeploy is required.
+
+### 4. Test
+
+Open this in a browser:
+
+```
+https://script.google.com/macros/s/YOUR_ID/exec?action=student&token=nonsense
+```
+
+Expected: `{"success":false,"error":"unauthorized"}`. That proves the gate is working.
+
+## Routes
+
+- `/` — study app (no account required; progress syncs once signed in)
 - `/sign-in` — student sign-in
-- `/sign-up` — student account creation / password choice
-- `/dashboard` — protected student dashboard that loads and saves progress
+- `/sign-up` — creates the `Users` row
+- `/dashboard` — protected dashboard, loads and saves the `Students` row
 
-The dashboard lives in `src/pages/StudyDashboard.tsx` and the data hook in `src/hooks/useStudentDatabase.ts`.
+## How progress is stored
+
+`src/lib/sheetSync.ts` snapshots every `ecbiz_*` localStorage key into `progress_json` on the `Progress` tab.
+
+- Writes are debounced 4 s and flushed when the tab is hidden.
+- A failed request never overwrites the Sheet — a row is only seeded when the Sheet confirms it genuinely does not exist.
+- Components keep reading localStorage, so nothing else had to change.
+
+## Resetting a student's password
+
+Clear the `password_hash` cell for that student in the `Users` tab. They can then sign up again with the same number. To remove them entirely, delete the row.
+
+## Security notes
+
+- The `/exec` URL is public to anyone who has it, which is unavoidable for a static site. Login attempts are rate limited per account; data requests require a valid signed token.
+- Salted SHA-256 is weaker than bcrypt. Apps Script has no bcrypt or PBKDF2, so this is a deliberate classroom trade-off. Do not store anything you would not be comfortable losing in the Sheet.
+- Session tokens expire after 30 days and are invalidated by clearing the browser's localStorage.

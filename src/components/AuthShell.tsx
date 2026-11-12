@@ -32,13 +32,12 @@ export function AuthShell({
         >
           <p className="text-sm font-bold flex items-center gap-2">
             <span aria-hidden="true">⚠️</span>
-            Your username is your 6-digit student number
+            Your login is your 6-digit student number
           </p>
           <p className="text-sm mt-1 leading-relaxed">
-            Type the 6 numbers sent to your email into the{" "}
-            <strong>Username</strong> box.{" "}
+            Enter your 6-digit number in the <strong>Student number</strong> box.{" "}
             {isSignUp
-              ? "Then choose your own EcBiz password."
+              ? "Then choose your own EcBiz password (at least 6 characters)."
               : "Then enter the EcBiz password you chose."}{" "}
             <strong>Never use your school email or school password.</strong>
           </p>
@@ -48,8 +47,8 @@ export function AuthShell({
 
         <p className="text-xs text-center text-[#57534E] mt-6 leading-relaxed">
           {isSignUp
-            ? "Use your own 6-digit student number. If it says the username is already taken, sign in instead or ask your teacher."
-            : "Can't find your 6 numbers? Check your email inbox and spam folder, then ask your teacher to confirm your EcBiz username."}
+            ? "Use your own 6-digit student number. If it says the number is already registered, sign in instead or ask your teacher."
+            : "Forgotten your password? Ask your teacher to reset it — they can clear it from the class Google Sheet."}
         </p>
 
         <div className="mt-8 border-t border-[#d4d9cf] pt-5 text-center">

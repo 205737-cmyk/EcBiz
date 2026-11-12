@@ -116,6 +116,7 @@ Expected: `{"success":false,"error":"unauthorized"}`. That proves the gate is wo
 
 - Writes are debounced 4 s and flushed when the tab is hidden.
 - A failed request never overwrites the Sheet — a row is only seeded when the Sheet confirms it genuinely does not exist.
+- The first time a signed-in student opens any page, a zeroed row is also created in `Students`, so the tab works as a class roster without anyone pressing the demo button on `/dashboard`.
 - Components keep reading localStorage, so nothing else had to change.
 
 ## Resetting a student's password

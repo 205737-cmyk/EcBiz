@@ -13,6 +13,8 @@
  *   `progress_json`, so components keep reading localStorage as before and do
  *   not need to know a Sheet exists.
  * - Writes are debounced and flushed when the tab is hidden.
+ * - On the first load after signing in, a zeroed `Students` row is created too,
+ *   so the teacher sees every student in both tabs instead of empty sheets.
  */
 
 import { APPS_SCRIPT_URL, postToScript, requestScript } from "./appsScript";
@@ -21,6 +23,7 @@ import { getSession } from "./auth";
 const STORAGE_PREFIX = "ecbiz_";
 const DEBOUNCE_MS = 4000;
 const RELOAD_FLAG = "ecbiz_sheet_hydrated";
+const ROSTER_FLAG = "ecbiz_roster_seeded";
 
 /** Keys that describe the session, not the student's progress. */
 const SESSION_KEYS = new Set([
@@ -160,6 +163,70 @@ export async function pullProgress(): Promise<PullResult> {
   return changed ? "changed" : "present";
 }
 
+/**
+ * Create the student's `Students` row the first time they open the app.
+ *
+ * Nothing in the main study app writes that tab — only the demo button on
+ * `/dashboard` did — so it stayed permanently empty. The teacher uses it as the
+ * class roster, so seed a zeroed row instead of leaving it blank.
+ *
+ * Runs at most once per tab: a `sessionStorage` flag stops a GET on every page
+ * load.
+ */
+async function ensureStudentRow() {
+  const session = getSession();
+  if (!session || !APPS_SCRIPT_URL) return;
+
+  const flag = `${ROSTER_FLAG}_${session.code}`;
+  try {
+    if (sessionStorage.getItem(flag)) return;
+  } catch {
+    /* storage unavailable — fall through and check anyway */
+  }
+
+  const url = `${APPS_SCRIPT_URL}?action=student&token=${encodeURIComponent(
+    session.token
+  )}`;
+  const existing = await requestScript<unknown>(url);
+
+  // Only create a row when the request succeeded and the row is genuinely gone.
+  if (!existing.success || existing.data) {
+    try {
+      sessionStorage.setItem(flag, "1");
+    } catch {
+      /* ignore */
+    }
+    return;
+  }
+
+  await postToScript({
+    action: "student",
+    token: session.token,
+    access_code: session.code,
+    student_id: session.code,
+    name: session.name || "Student",
+    coins: 0,
+    streak: 0,
+    time_spent_sec: 0,
+    mcq_completed: 0,
+    mcq_errors: [],
+    two_mark_scores: [],
+    four_mark_scores: [],
+    six_mark_scores: [],
+    eight_mark_scores: [],
+    twelve_mark_scores: [],
+    missed_marks_breakdown: [],
+    topical_log: {},
+    recommended_focus: "General Review",
+  });
+
+  try {
+    sessionStorage.setItem(flag, "1");
+  } catch {
+    /* ignore */
+  }
+}
+
 function scheduleSave() {
   if (restoring) return;
   if (!hydrated) {
@@ -225,6 +292,10 @@ export function startSheetSync() {
   }
 
   patchStorage();
+
+  // Give the teacher a roster entry in the `Students` tab as soon as the
+  // student opens the app, not only after they use the demo dashboard button.
+  void ensureStudentRow();
 
   window.addEventListener("pagehide", () => flushProgress());
   document.addEventListener("visibilitychange", () => {

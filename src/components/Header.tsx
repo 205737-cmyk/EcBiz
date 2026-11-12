@@ -162,7 +162,7 @@ export function Header({
 
   const isQuestionsActive = ["practice", "paper2", "quick-quiz", "lessons"].includes(activeTab);
   const isResourcesActive = ["glossary", "archive", "progress"].includes(activeTab);
-  const isChecklistActive = ["checklist", "compare"].includes(activeTab);
+  const isChecklistActive = ["checklist", "compare", "sections"].includes(activeTab);
 
   const openCompare = (sectionCode: string) => {
     setOpenDropdown(null);
@@ -319,21 +319,7 @@ export function Header({
             )}
           </div>
 
-          {/* TAB 3: Syllabus Sections Overview */}
-          <button
-            type="button"
-            onClick={() => handleSelectTab("sections")}
-            className={`px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition-colors cursor-pointer text-xs sm:text-sm font-medium ${
-              activeTab === "sections"
-                ? "bg-[#0F2042] text-white dark:bg-white dark:text-black shadow-xs"
-                : "text-[#57534E] dark:text-neutral-300 hover:text-[#0F2042] dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/5"
-            }`}
-          >
-            <BookOpen className="w-3.5 h-3.5" />
-            <span>Sections (1–6)</span>
-          </button>
-
-          {/* DROPDOWN: Checklist (Syllabus Checklist + Advantages & Disadvantages) */}
+          {/* DROPDOWN: Checklist (Syllabus Checklist + Sections + Advantages & Disadvantages) */}
           <div
             className="relative"
             onMouseEnter={() => handleMouseEnter("checklist")}
@@ -371,6 +357,21 @@ export function Header({
                   <div>
                     <div className="text-xs font-bold">0264 Syllabus Checklist</div>
                     <div className="text-[10px] opacity-75">Rate and track every syllabus point</div>
+                  </div>
+                </button>
+
+                <button
+                  onClick={() => handleSelectTab("sections")}
+                  className={`w-full text-left px-3 py-2 rounded-xl flex items-start gap-2.5 transition cursor-pointer mt-1 ${
+                    activeTab === "sections"
+                      ? "bg-[#0F2042] text-white dark:bg-white dark:text-black font-semibold"
+                      : "text-[#1C1917] dark:text-neutral-200 hover:bg-slate-100 dark:hover:bg-neutral-800"
+                  }`}
+                >
+                  <BookOpen className="w-4 h-4 mt-0.5 shrink-0 opacity-70" />
+                  <div>
+                    <div className="text-xs font-bold">Sections & Chapters (1–6)</div>
+                    <div className="text-[10px] opacity-75">Syllabus overview for every section</div>
                   </div>
                 </button>
 
@@ -774,17 +775,6 @@ export function Header({
 
           <div className="pt-2 border-t border-[#E7E5E4] dark:border-neutral-800"></div>
 
-          <button
-            onClick={() => handleSelectTab("sections")}
-            className={`w-full text-left px-3 py-2 rounded-lg text-xs font-semibold ${
-              activeTab === "sections"
-                ? "bg-[#0F2042] text-white"
-                : "text-neutral-800 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-neutral-800"
-            }`}
-          >
-            Sections & Chapters (1–6)
-          </button>
-
           <div className="px-3 py-1 text-[11px] font-mono font-bold uppercase tracking-wider text-neutral-400">
             Checklist
           </div>
@@ -798,6 +788,17 @@ export function Header({
             }`}
           >
             0264 Syllabus Checklist
+          </button>
+
+          <button
+            onClick={() => handleSelectTab("sections")}
+            className={`w-full text-left px-3 py-2 rounded-lg text-xs font-semibold ${
+              activeTab === "sections"
+                ? "bg-[#0F2042] text-white"
+                : "text-neutral-800 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-neutral-800"
+            }`}
+          >
+            Sections & Chapters (1–6)
           </button>
 
           <details className="rounded-xl border border-[#E7E5E4] dark:border-neutral-700 bg-white/70 dark:bg-neutral-900/60 mx-0">

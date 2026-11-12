@@ -56,7 +56,7 @@ export function ProgressDashboard({
             Candidate Progress Ledger
           </h1>
           <p className="text-sm text-[#57534E] dark:text-neutral-400">
-            Permanently stored locally via client cookies · No login or password required
+            Saved to your browser and synced to the class Google Sheet when you sign in
           </p>
         </div>
 

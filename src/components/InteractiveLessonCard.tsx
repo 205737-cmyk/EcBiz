@@ -23,6 +23,7 @@ import type {
   SelfAssessment,
 } from "../lib/data/interactive-lessons";
 import { formatCompletedDate, type LessonProgressEntry } from "../lib/lessons-progress";
+import { WordDropExercise } from "./WordDropExercise";
 
 interface InteractiveLessonCardProps {
   lesson: InteractiveLesson;
@@ -517,6 +518,9 @@ export function InteractiveLessonCard({
           </div>
         </section>
       </div>
+
+      {/* Drag-the-word gap fill with decoy words */}
+      <WordDropExercise lesson={lesson} />
 
       {/* Confidence self-assessment */}
       <footer className="border-t border-[var(--line,#d4d9cf)] p-5 dark:border-neutral-800 sm:p-7">

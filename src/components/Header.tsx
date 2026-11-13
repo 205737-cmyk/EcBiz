@@ -27,6 +27,7 @@ import {
   CloudCheck,
   AlertTriangle,
   RefreshCw,
+  UserRound,
 } from "lucide-react";
 import { getStudyCoins } from "../lib/cookies";
 import { clearSession, getSession } from "../lib/auth";
@@ -64,7 +65,9 @@ export function Header({
   const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false);
   const [chaptersOpen, setChaptersOpen] = useState<boolean>(false);
   const navRef = useRef<HTMLDivElement>(null);
+  const accountRef = useRef<HTMLDivElement>(null);
   const closeTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const [accountOpen, setAccountOpen] = useState<boolean>(false);
 
   // Signed-in student (6-digit number). Read from localStorage on mount.
   const [session, setSession] = useState(() => getSession());
@@ -99,6 +102,8 @@ export function Header({
   const handleSignOut = () => {
     clearSession();
     setSession(null);
+    setAccountOpen(false);
+    setMobileMenuOpen(false);
     setActiveTab("practice");
   };
 
@@ -118,11 +123,15 @@ export function Header({
     return () => window.removeEventListener("ecbiz_coins_updated", handleCoinsChange);
   }, []);
 
-  // Close dropdowns when clicking outside
+  // Close dropdowns (and the account popover) when clicking outside
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
-      if (navRef.current && !navRef.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      if (navRef.current && !navRef.current.contains(target)) {
         setOpenDropdown(null);
+      }
+      if (accountRef.current && !accountRef.current.contains(target)) {
+        setAccountOpen(false);
       }
     };
     document.addEventListener("mousedown", handleClickOutside);
@@ -165,6 +174,7 @@ export function Header({
   const handleSelectTab = (tab: string) => {
     setActiveTab(tab);
     setOpenDropdown(null);
+    setAccountOpen(false);
     setMobileMenuOpen(false);
   };
 
@@ -186,6 +196,29 @@ export function Header({
     if (onOpenCompare) onOpenCompare(sectionCode);
     else setActiveTab("compare");
   };
+
+  // Shared copy for the avatar dot and its popover.
+  const syncLabel =
+    sync.state === "error"
+      ? "Not saved"
+      : sync.state === "syncing"
+        ? "Saving…"
+        : sync.state === "saved"
+          ? "Synced"
+          : "Signed in";
+
+  const syncDetail =
+    sync.state === "error"
+      ? sync.message || "Could not save to the Google Sheet."
+      : sync.state === "syncing"
+        ? "Saving your progress to the Google Sheet…"
+        : sync.state === "saved"
+          ? `Saved to the Google Sheet${
+              sync.lastSyncedAt
+                ? ` at ${new Date(sync.lastSyncedAt).toLocaleTimeString()}`
+                : ""
+            }`
+          : "Signed in — waiting for the first save";
 
   return (
     <header className="sticky top-0 z-40 bg-[#FAF9F6]/95 dark:bg-black/95 backdrop-blur-md border-b border-[#E7E5E4] dark:border-neutral-800 px-4 sm:px-6 py-2.5 transition-colors">
@@ -555,37 +588,103 @@ export function Header({
         {/* ZONE 3: ACTIONS & UTILITIES */}
         {/* ========================================================= */}
         <div className="flex items-center gap-2">
-          {/* Account: sign in, or jump to the progress ledger when signed in */}
-          {session ? (
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => handleSelectTab("progress")}
-                className="px-2.5 py-1.5 rounded-lg border border-[#203e32]/30 dark:border-emerald-800 bg-[#edf2e7] dark:bg-emerald-950/40 hover:bg-[#e3ecd9] dark:hover:bg-emerald-950/70 text-[#203e32] dark:text-emerald-200 transition-colors text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
-                title="Open your Progress Ledger"
+          {/* Account: a round avatar showing the 6-digit student number */}
+          <div ref={accountRef} className="relative">
+            {session ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setAccountOpen((prev) => !prev)}
+                  aria-haspopup="menu"
+                  aria-expanded={accountOpen}
+                  className="relative h-11 w-11 rounded-full bg-gradient-to-br from-[#203e32] to-[#356b55] dark:from-emerald-700 dark:to-emerald-950 text-[#f4f8ee] ring-2 ring-[#dce7d2] dark:ring-emerald-900 hover:ring-[#c4d7b4] dark:hover:ring-emerald-700 shadow-sm transition-all flex items-center justify-center cursor-pointer"
+                  title={`Student ${session.code} — open your account menu`}
+                >
+                  <span className="font-mono text-[11px] font-bold leading-none tracking-[-0.06em]">
+                    {session.code}
+                  </span>
+                  <span
+                    className={`absolute -bottom-0.5 -right-0.5 h-3.5 w-3.5 rounded-full border-2 border-[#FAF9F6] dark:border-black ${
+                      sync.state === "error"
+                        ? "bg-rose-500"
+                        : sync.state === "syncing"
+                          ? "bg-amber-400 animate-pulse"
+                          : sync.state === "saved"
+                            ? "bg-emerald-500"
+                            : "bg-neutral-300 dark:bg-neutral-500"
+                    }`}
+                  />
+                </button>
+
+                {accountOpen && (
+                  <div
+                    role="menu"
+                    className="absolute right-0 top-full mt-2 w-64 rounded-2xl border border-[#E7E5E4] dark:border-neutral-800 bg-[#FAF9F6] dark:bg-neutral-950 shadow-xl p-2 z-50"
+                  >
+                    <div className="flex items-center gap-2.5 px-2 py-2">
+                      <span className="h-9 w-9 shrink-0 rounded-full bg-[#edf2e7] dark:bg-emerald-950/60 text-[#203e32] dark:text-emerald-200 flex items-center justify-center">
+                        <UserRound className="w-4 h-4" />
+                      </span>
+                      <span className="min-w-0">
+                        <span className="block text-xs font-bold text-[#1C1917] dark:text-white truncate">
+                          {session.name || "Student"}
+                        </span>
+                        <span className="block text-[11px] font-mono text-[#78716C] dark:text-neutral-400">
+                          Student {session.code}
+                        </span>
+                      </span>
+                    </div>
+
+                    <div
+                      title={syncDetail}
+                      className={`mx-1 mb-1 flex items-start gap-2 rounded-xl px-2 py-1.5 text-[11px] font-semibold ${
+                        sync.state === "error"
+                          ? "bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300"
+                          : "bg-white dark:bg-neutral-900 text-[#57534E] dark:text-neutral-300"
+                      }`}
+                    >
+                      {sync.state === "error" ? (
+                        <AlertTriangle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
+                      ) : sync.state === "syncing" ? (
+                        <RefreshCw className="w-3.5 h-3.5 mt-0.5 shrink-0 animate-spin" />
+                      ) : (
+                        <CloudCheck className="w-3.5 h-3.5 mt-0.5 shrink-0" />
+                      )}
+                      <span className="min-w-0 break-words">{syncDetail}</span>
+                    </div>
+
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => handleSelectTab("progress")}
+                      className="w-full text-left px-2 py-2 rounded-xl text-xs font-semibold text-[#203e32] dark:text-emerald-200 hover:bg-[#edf2e7] dark:hover:bg-emerald-950/50 flex items-center gap-2 cursor-pointer"
+                    >
+                      <BarChart3 className="w-3.5 h-3.5" />
+                      Progress Ledger
+                    </button>
+
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={handleSignOut}
+                      className="w-full text-left px-2 py-2 rounded-xl text-xs font-semibold text-rose-700 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/40 flex items-center gap-2 cursor-pointer"
+                    >
+                      <LogOut className="w-3.5 h-3.5" />
+                      Sign out
+                    </button>
+                  </div>
+                )}
+              </>
+            ) : (
+              <a
+                href="/sign-in"
+                className="h-11 w-11 rounded-full bg-[#203e32] dark:bg-emerald-800 hover:bg-[#1a332a] dark:hover:bg-emerald-700 text-white ring-2 ring-[#dce7d2] dark:ring-emerald-900 shadow-sm transition-all flex items-center justify-center cursor-pointer"
+                title="Sign in with your 6-digit student number"
               >
-                <BarChart3 className="w-3.5 h-3.5" />
-                <span className="font-mono">{session.code}</span>
-              </button>
-              <button
-                type="button"
-                onClick={handleSignOut}
-                className="p-1.5 rounded-lg border border-[#D6D3D1] dark:border-neutral-700 bg-white dark:bg-neutral-900 hover:bg-[#F5F5F4] dark:hover:bg-neutral-800 text-[#57534E] dark:text-neutral-300 transition-colors cursor-pointer"
-                title="Sign out"
-              >
-                <LogOut className="w-4 h-4" />
-              </button>
-            </div>
-          ) : (
-            <a
-              href="/sign-in"
-              className="px-2.5 py-1.5 rounded-lg border border-[#203e32] dark:border-emerald-700 bg-[#203e32] dark:bg-emerald-800 hover:bg-[#1a332a] dark:hover:bg-emerald-700 text-white transition-colors text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
-              title="Sign in with your 6-digit student number"
-            >
-              <LogIn className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Sign in</span>
-            </a>
-          )}
+                <LogIn className="w-4 h-4" />
+              </a>
+            )}
+          </div>
 
           {/* Bug / Suggestion Button at Top */}
           <a
@@ -600,47 +699,6 @@ export function Header({
             <span className="sm:hidden">Bug</span>
             <ExternalLink className="w-3 h-3 opacity-60 group-hover:opacity-100 transition-opacity" />
           </a>
-
-          {/* Google Sheet save status — only meaningful when signed in */}
-          {session && (
-            <div
-              title={
-                sync.state === "error"
-                  ? sync.message || "Could not save to the Google Sheet."
-                  : sync.state === "syncing"
-                    ? "Saving to the Google Sheet…"
-                    : sync.state === "saved"
-                      ? `Saved to the Google Sheet${
-                          sync.lastSyncedAt
-                            ? ` at ${new Date(sync.lastSyncedAt).toLocaleTimeString()}`
-                            : ""
-                        }`
-                      : "Signed in — waiting for the first save"
-              }
-              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-semibold cursor-default ${
-                sync.state === "error"
-                  ? "border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300"
-                  : "border-[#D6D3D1] dark:border-neutral-700 bg-white dark:bg-neutral-900 text-[#57534E] dark:text-neutral-300"
-              }`}
-            >
-              {sync.state === "error" ? (
-                <AlertTriangle className="w-3.5 h-3.5" />
-              ) : sync.state === "syncing" ? (
-                <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-              ) : (
-                <CloudCheck className="w-3.5 h-3.5" />
-              )}
-              <span className="hidden xl:inline">
-                {sync.state === "error"
-                  ? "Not saved"
-                  : sync.state === "syncing"
-                    ? "Saving…"
-                    : sync.state === "saved"
-                      ? "Synced"
-                      : "Signed in"}
-              </span>
-            </div>
-          )}
 
           {/* Study Coins Sticker Badge */}
           <div

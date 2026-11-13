@@ -280,20 +280,19 @@ export function Header({
           : "Signed in — waiting for the first save";
 
   return (
-    <header className="sticky top-0 z-40 bg-[#FAF9F6]/95 dark:bg-black/95 backdrop-blur-md border-b border-[#E7E5E4] dark:border-neutral-800 px-4 sm:px-6 py-2.5 transition-colors">
-      <div className="max-w-7xl mx-auto flex items-center justify-between gap-3">
+    <header className="site-header sticky top-0 z-40 border-b backdrop-blur-md">
+      <div className="site-header-inner">
         {/* ========================================================= */}
         {/* ZONE 1: BRAND / WORDMARK */}
         {/* ========================================================= */}
-        <div className="flex items-center gap-3 shrink-0">
-          {/* Reserved slot for the future "Back to Fresh" button — intentionally empty. */}
-          <div aria-hidden="true" className="hidden sm:block w-20 shrink-0" />
+        <div className="shrink-0">
           <button
             onClick={() => handleSelectTab("practice")}
             title="EcBiz"
-            className="text-left group flex items-center gap-2 focus:outline-none cursor-pointer"
+            className="site-brand"
           >
-            <span className="font-academic-serif text-lg sm:text-xl md:text-2xl font-bold tracking-tight text-[var(--green,#203e32)] dark:text-white whitespace-nowrap">
+            <span className="site-brand-icon" aria-hidden="true"><BookOpen size={18} strokeWidth={1.8} /></span>
+            <span className="font-academic-serif font-bold tracking-tight whitespace-nowrap">
               EcBiz
             </span>
           </button>
@@ -304,7 +303,8 @@ export function Header({
         {/* ========================================================= */}
         <nav
           ref={navRef}
-          className="hidden xl:flex items-center gap-1.5 lg:gap-2.5 text-xs sm:text-sm font-medium"
+          aria-label="Study navigation"
+          className="hidden lg:flex items-center gap-1.5 text-sm font-medium"
         >
           {/* DROPDOWN 1: Questions (Topical Questions, Paper 2, Quick Quiz) */}
           <div
@@ -315,6 +315,7 @@ export function Header({
             <button
               type="button"
               onClick={() => handleToggleClick("questions")}
+              aria-expanded={openDropdown === "questions"}
               className={`px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition-colors cursor-pointer ${
                 isQuestionsActive
                   ? "bg-[#0F2042] text-white dark:bg-white dark:text-black font-semibold shadow-xs"
@@ -646,10 +647,10 @@ export function Header({
         {/* ========================================================= */}
         {/* ZONE 3: ACTIONS & UTILITIES */}
         {/* ========================================================= */}
-        <div className="flex items-center gap-2">
+        <div className="site-utilities">
           {/* Account: a round avatar showing the 6-digit student number.
               Ordered last so it sits at the far right of the header. */}
-          <div ref={accountRef} className="relative order-last">
+          <div ref={accountRef} className="site-account relative order-last">
             {session ? (
               <>
                 <button
@@ -751,18 +752,17 @@ export function Header({
             href="https://forms.gle/6X2CAR1LkSQGRBx68"
             target="_blank"
             rel="noopener noreferrer"
-            className="hidden sm:flex px-2.5 py-1.5 rounded-lg border border-amber-300 dark:border-amber-700/80 bg-amber-50/90 hover:bg-amber-100 dark:bg-amber-950/50 dark:hover:bg-amber-900/60 text-amber-900 dark:text-amber-200 transition-colors text-xs font-semibold items-center gap-1.5 shadow-2xs group cursor-pointer"
+            className="hidden 2xl:flex px-2.5 py-1.5 rounded-lg border border-amber-300 dark:border-amber-700/80 bg-amber-50/90 hover:bg-amber-100 dark:bg-amber-950/50 dark:hover:bg-amber-900/60 text-amber-900 dark:text-amber-200 transition-colors text-xs font-semibold items-center gap-1.5 group cursor-pointer"
             title="Report a bug or suggest an improvement (Google Forms)"
           >
             <span className="text-amber-600 dark:text-amber-400 group-hover:scale-110 transition-transform">💡</span>
-            <span className="hidden sm:inline">Bug / Suggestion</span>
-            <span className="sm:hidden">Bug</span>
+            <span>Bug / Suggestion</span>
             <ExternalLink className="w-3 h-3 opacity-60 group-hover:opacity-100 transition-opacity" />
           </a>
 
           {/* Study Coins Sticker Badge */}
           <div
-            className="sticker-badge flex items-center gap-1.5 px-3 py-1 font-mono text-xs font-bold shadow-2xs cursor-default"
+            className="site-coin-balance sticker-badge font-mono text-xs font-bold cursor-default"
             title="Earn coins by completing Topical and Paper 2 questions"
           >
             <span>🪙</span>
@@ -773,11 +773,12 @@ export function Header({
           {onOpenStudySpace && (
             <button
               onClick={handleStudySpaceClick}
-              className="px-2.5 py-1.5 rounded-lg border border-[#D6D3D1] dark:border-neutral-700 bg-white dark:bg-neutral-900 hover:bg-[#F5F5F4] dark:hover:bg-neutral-800 text-[#57534E] dark:text-neutral-300 transition-colors text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+              className="site-utility-button px-2.5 py-1.5 rounded-lg border border-[#D6D3D1] dark:border-neutral-700 bg-white dark:bg-neutral-900 hover:bg-[#F5F5F4] dark:hover:bg-neutral-800 text-[#57534E] dark:text-neutral-300 transition-colors text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
               title="Open Focus Realm & Ambient Sounds"
+              aria-label="Study Space"
             >
               <span>🎧</span>
-              <span className="hidden sm:inline">Study Space</span>
+              <span className="hidden 2xl:inline">Study Space</span>
             </button>
           )}
 
@@ -804,7 +805,7 @@ export function Header({
           )}
 
           {/* Theme shop — free day/night, premium looks bought with coins */}
-          <div ref={themeRef} className="relative">
+          <div ref={themeRef} className="site-theme-control">
             <button
               type="button"
               onClick={() => {
@@ -822,7 +823,7 @@ export function Header({
             {themeShopOpen && (
               <div
                 role="menu"
-                className="absolute right-0 top-full mt-2 w-72 max-w-[calc(100vw-1.5rem)] rounded-2xl border border-[#E7E5E4] dark:border-neutral-800 bg-[#FAF9F6] dark:bg-neutral-950 shadow-xl p-2 z-50"
+                className="absolute right-0 top-full mt-2 w-72 max-w-[calc(100vw-1.75rem)] rounded-2xl border border-[#E7E5E4] dark:border-neutral-800 bg-[#FAF9F6] dark:bg-neutral-950 shadow-xl p-2 z-50"
               >
                 <div className="flex items-center justify-between px-2 py-1.5">
                   <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">
@@ -912,7 +913,9 @@ export function Header({
           <button
             type="button"
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            className="xl:hidden p-1.5 rounded-lg border border-[#D6D3D1] dark:border-neutral-700 bg-white dark:bg-neutral-900 text-[#1C1917] dark:text-white"
+            className="lg:hidden p-1.5 rounded-lg border border-[#D6D3D1] dark:border-neutral-700 bg-white dark:bg-neutral-900 text-[#1C1917] dark:text-white"
+            aria-expanded={mobileMenuOpen}
+            aria-label={mobileMenuOpen ? "Close study navigation" : "Open study navigation"}
           >
             {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
           </button>
@@ -923,7 +926,7 @@ export function Header({
       {/* MOBILE EXPANDED MENU                                     */}
       {/* ========================================================= */}
       {mobileMenuOpen && (
-        <div className="xl:hidden mt-3 pt-3 border-t border-[#E7E5E4] dark:border-neutral-800 space-y-1.5 overscroll-contain max-h-[calc(100vh-4.5rem)] overflow-y-auto">
+        <nav aria-label="Study navigation" className="site-mobile-navigation lg:hidden pt-3 border-t border-[#E7E5E4] dark:border-neutral-800 space-y-1.5 overscroll-contain max-h-[calc(100dvh-4.5rem)] overflow-y-auto">
           {/* Bug / Suggestion Link in Mobile Menu */}
           <a
             href="https://forms.gle/6X2CAR1LkSQGRBx68"
@@ -1134,7 +1137,7 @@ export function Header({
           >
             Progress Ledger ({submissionCount})
           </button>
-        </div>
+        </nav>
       )}
     </header>
   );

@@ -325,21 +325,21 @@ export default function App() {
 
           {/* TAB 4: Daily Quick Quiz */}
           {businessTab === "quick-quiz" && (
-            <div className="max-w-4xl mx-auto px-6 py-10 transition-colors">
-              <div className="mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="study-page study-page-narrow">
+              <div className="study-page-heading">
                 <div>
                   <div className="text-xs font-mono font-semibold text-[#8B1E1E] dark:text-[#F87171] uppercase tracking-wider mb-1 flex items-center gap-1.5">
                     <span className="w-2 h-2 rounded-full bg-[#8B1E1E] dark:bg-[#EF4444]"></span>
                     Cambridge 0264 Active Recall
                   </div>
-                  <h1 className="font-academic-serif text-3xl font-bold text-[#0F2042] dark:text-white">
+                  <h1 className="study-title">
                     EcBiz Quick Quiz
                   </h1>
-                  <p className="text-sm text-[#57534E] dark:text-neutral-400">
+                  <p className="study-description">
                     Master essential definitions with randomized active recall drills.
                   </p>
                 </div>
-                <div className="flex items-center gap-2.5">
+                <div className="flex flex-wrap items-center gap-2.5">
                   <button
                     onClick={() => setBusinessTab("glossary")}
                     className="px-3.5 py-2 bg-white dark:bg-neutral-900 border border-[#D6D3D1] dark:border-neutral-700 hover:bg-[#F5F5F4] dark:hover:bg-neutral-800 text-xs font-semibold rounded-lg text-[#0F2042] dark:text-[#38BDF8] transition-colors"
@@ -364,13 +364,15 @@ export default function App() {
 
           {/* TAB 5: 0264 Syllabus Revision Checklist */}
           {businessTab === "checklist" && (
-            <SyllabusRevisionChecklist
-              onSelectTopicForPractice={(_subj, secCode, topCode) => {
-                setSelectedPracticeSection(secCode);
-                setSelectedPracticeTopic(topCode);
-                setBusinessTab("practice");
-              }}
-            />
+            <div className="study-page">
+              <SyllabusRevisionChecklist
+                onSelectTopicForPractice={(_subj, secCode, topCode) => {
+                  setSelectedPracticeSection(secCode);
+                  setSelectedPracticeTopic(topCode);
+                  setBusinessTab("practice");
+                }}
+              />
+            </div>
           )}
 
           {/* TAB 6: Key Terms & Glossary */}

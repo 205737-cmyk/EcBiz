@@ -693,17 +693,19 @@ export function CompareNotesView({ section, onSectionChange }: CompareNotesViewP
   }, [visible]);
 
   return (
-    <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8">
-      <div className="mb-6">
-        <p className="text-xs font-mono font-semibold uppercase tracking-wider text-[#8B1E1E] dark:text-[#F87171] mb-1">
-          Cambridge 0264 Revision
-        </p>
-        <h1 className="font-academic-serif text-3xl font-bold text-[#0F2042] dark:text-white">
-          Advantages, Disadvantages, and Purpose
-        </h1>
-        <p className="mt-2 text-sm text-[#57534E] dark:text-neutral-400 max-w-3xl leading-relaxed">
-          Follow the Cambridge 0264 syllabus specification. In Notes mode, review the full untruncated purpose, advantages, and disadvantages for each syllabus topic. In Flashcards mode, practice single-concept recall (Purpose, Advantages, and Disadvantages split individually) with prompt clues and self-assessment tracking.
-        </p>
+    <div className="study-page">
+      <div className="study-page-heading">
+        <div>
+          <p className="text-xs font-mono font-semibold uppercase tracking-wider text-[#8B1E1E] dark:text-[#F87171] mb-1">
+            Cambridge 0264 Revision
+          </p>
+          <h1 className="study-title">
+            Advantages, Disadvantages, and Purpose
+          </h1>
+          <p className="study-description">
+            Follow the Cambridge 0264 syllabus specification. In Notes mode, review the full untruncated purpose, advantages, and disadvantages for each syllabus topic. In Flashcards mode, practice single-concept recall (Purpose, Advantages, and Disadvantages split individually) with prompt clues and self-assessment tracking.
+          </p>
+        </div>
       </div>
 
       {/* Mode Switcher: Notes vs Flashcards */}

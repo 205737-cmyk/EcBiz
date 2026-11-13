@@ -118,7 +118,7 @@ Expected: `{"success":false,"error":"unauthorized"}`. That proves the gate is wo
 - A failed request never overwrites the Sheet — a row is only seeded when the Sheet confirms it genuinely does not exist.
 - The first time a signed-in student opens any page, a zeroed row is also created in `Students`, so the tab works as a class roster without anyone pressing the demo button on `/dashboard`.
 - Coins and streak are re-read from the Sheet on window focus and every 60 s. Raise `coins` in either `Progress` or `Students` and the student's balance goes up without a reload (the app only ever raises, never lowers, from the Sheet).
-- The header shows the save state (`Signed in` → `Saving…` → `Synced`, or `Not saved` with the reason on hover). If the Sheet rejects the session token it is cleared and the student is asked to sign in again, instead of silently saving to nowhere.
+- The round student avatar in the header shows the 6-digit number and a save dot (grey = waiting, amber = saving, green = saved, red = not saved). Click it for the student's name, the full save status, the Progress Ledger and Sign out. If the Sheet rejects the session token it is cleared and the student is asked to sign in again, instead of silently saving to nowhere.
 - Components keep reading localStorage, so nothing else had to change.
 
 ## Resetting a student's password

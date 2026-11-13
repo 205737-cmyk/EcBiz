@@ -647,8 +647,9 @@ export function Header({
         {/* ZONE 3: ACTIONS & UTILITIES */}
         {/* ========================================================= */}
         <div className="flex items-center gap-2">
-          {/* Account: a round avatar showing the 6-digit student number */}
-          <div ref={accountRef} className="relative">
+          {/* Account: a round avatar showing the 6-digit student number.
+              Ordered last so it sits at the far right of the header. */}
+          <div ref={accountRef} className="relative order-last">
             {session ? (
               <>
                 <button

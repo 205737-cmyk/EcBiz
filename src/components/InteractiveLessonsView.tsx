@@ -132,6 +132,7 @@ export function InteractiveLessonsView({
   const [progress, setProgress] = useState<LessonProgressMap>(() => loadLessonProgress());
   const [hints, setHints] = useState<Record<string, number>>(() => loadHintReveals());
   const [activeLesson, setActiveLesson] = useState<InteractiveLesson>(resolveInitialLesson);
+  const [resetNonce, setResetNonce] = useState(0);
 
   // Keep the last-read lesson available when the student returns to this tab.
   useEffect(() => {
@@ -240,7 +241,22 @@ export function InteractiveLessonsView({
     clearLessonProgress();
     setProgress({});
     setHints({});
-    selectLesson(ALL_LESSONS[0]);
+    setResetNonce((value) => value + 1);
+    setActiveLesson(ALL_LESSONS[0]);
+    saveActiveLessonId(ALL_LESSONS[0].id);
+
+    // Drop any ?lesson / ?section query so a refresh cannot restore the old lesson.
+    if (typeof window !== "undefined") {
+      try {
+        const url = new URL(window.location.href);
+        url.searchParams.delete("lesson");
+        url.searchParams.delete("section");
+        window.history.replaceState(null, "", url.toString());
+      } catch {
+        // History updates are a convenience; the reset still works without them.
+      }
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
   };
 
   return (
@@ -394,57 +410,22 @@ export function InteractiveLessonsView({
                   />
                 </div>
 
-                <div className="mt-3 flex flex-wrap items-center gap-1.5">
-                  {LESSON_SECTIONS.map((section) => {
-                    const completion = getSectionCompletion(section.code, progress);
-                    const isActive = section.code === activeLesson.sectionCode;
-                    const isComplete = completion.completed === completion.total;
-                    return (
-                      <button
-                        key={section.code}
-                        type="button"
-                        onClick={() => handleSelectSection(section.code)}
-                        title={`${section.title} — ${completion.completed} of ${completion.total} lessons complete`}
-                        className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2 py-1 font-mono text-[10px] font-semibold transition-colors ${
-                          isActive
-                            ? "border-[#b9c9a5] bg-[#edf2e7] text-[#31502f] dark:border-[#4e6740] dark:bg-[#1a2915] dark:text-[#d4e6bd]"
-                            : "border-[var(--line,#d4d9cf)] bg-white text-[var(--muted,#4b5c54)] hover:border-[#aab7a3] hover:bg-[#f6f7f1] dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-300 dark:hover:bg-neutral-800"
-                        }`}
-                      >
-                        <span
-                          className={`h-1.5 w-1.5 rounded-full ${
-                            isComplete
-                              ? "bg-[#6e8b58]"
-                              : completion.completed > 0
-                                ? "bg-[#c49a4a]"
-                                : "bg-[#b9c2b5] dark:bg-neutral-600"
-                          }`}
-                        />
-                        <span>S{section.code}</span>
-                        <span className="opacity-70">
-                          {completion.completed}/{completion.total}
-                        </span>
-                      </button>
-                    );
-                  })}
-
-                  {completedCount > 0 && (
-                    <span className="ml-auto hidden items-center gap-2 text-[10px] text-[var(--muted,#4b5c54)] dark:text-neutral-400 sm:flex">
-                      <span className="flex items-center gap-1">
-                        <span className="h-1.5 w-1.5 rounded-full bg-[#6e8b58]" />
-                        {confidenceCounts.easy} easy
-                      </span>
-                      <span className="flex items-center gap-1">
-                        <span className="h-1.5 w-1.5 rounded-full bg-[#c49a4a]" />
-                        {confidenceCounts.medium} medium
-                      </span>
-                      <span className="flex items-center gap-1">
-                        <span className="h-1.5 w-1.5 rounded-full bg-[#b46a55]" />
-                        {confidenceCounts.hard} hard
-                      </span>
+                {completedCount > 0 && (
+                  <div className="mt-3 flex flex-wrap items-center gap-3 text-[10px] text-[var(--muted,#4b5c54)] dark:text-neutral-400">
+                    <span className="flex items-center gap-1">
+                      <span className="h-1.5 w-1.5 rounded-full bg-[#6e8b58]" />
+                      {confidenceCounts.easy} easy
                     </span>
-                  )}
-                </div>
+                    <span className="flex items-center gap-1">
+                      <span className="h-1.5 w-1.5 rounded-full bg-[#c49a4a]" />
+                      {confidenceCounts.medium} medium
+                    </span>
+                    <span className="flex items-center gap-1">
+                      <span className="h-1.5 w-1.5 rounded-full bg-[#b46a55]" />
+                      {confidenceCounts.hard} hard
+                    </span>
+                  </div>
+                )}
               </div>
             </div>
 
@@ -497,7 +478,7 @@ export function InteractiveLessonsView({
                   className="mt-2 inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-md py-1 text-[10px] font-semibold text-[#6b7c72] transition-colors hover:bg-white/60 hover:text-[#8b3e2f] dark:text-neutral-400 dark:hover:bg-neutral-800 dark:hover:text-[#efc6b8]"
                 >
                   <RotateCcw className="h-3 w-3" />
-                  Reset lesson progress
+                  Reset all lesson progress
                 </button>
               </div>
             </div>
@@ -646,7 +627,7 @@ export function InteractiveLessonsView({
           </aside>
 
           <InteractiveLessonCard
-            key={activeLesson.id}
+            key={`${activeLesson.id}-${resetNonce}`}
             lesson={activeLesson}
             section={activeSection}
             progressEntry={progress[activeLesson.id]}

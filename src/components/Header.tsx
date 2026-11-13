@@ -24,9 +24,13 @@ import {
   GraduationCap,
   LogIn,
   LogOut,
+  CloudCheck,
+  AlertTriangle,
+  RefreshCw,
 } from "lucide-react";
 import { getStudyCoins } from "../lib/cookies";
 import { clearSession, getSession } from "../lib/auth";
+import { getSyncSnapshot, type SyncSnapshot } from "../lib/sheetSync";
 
 interface HeaderProps {
   currentSubject?: "business";
@@ -65,11 +69,23 @@ export function Header({
   // Signed-in student (6-digit number). Read from localStorage on mount.
   const [session, setSession] = useState(() => getSession());
 
+  // Live Google Sheet save status, so a failed save is never silent.
+  const [sync, setSync] = useState<SyncSnapshot>(() => getSyncSnapshot());
+
   useEffect(() => {
+    const onSyncState = (event: Event) => {
+      const detail = (event as CustomEvent<SyncSnapshot>).detail;
+      setSync(detail ?? getSyncSnapshot());
+      // An `unauthorized` reply clears the session; reflect that immediately.
+      setSession(getSession());
+    };
     const refreshSession = () => setSession(getSession());
+
+    window.addEventListener("ecbiz_sync_state", onSyncState);
     window.addEventListener("focus", refreshSession);
     window.addEventListener("storage", refreshSession);
     return () => {
+      window.removeEventListener("ecbiz_sync_state", onSyncState);
       window.removeEventListener("focus", refreshSession);
       window.removeEventListener("storage", refreshSession);
     };
@@ -584,6 +600,47 @@ export function Header({
             <span className="sm:hidden">Bug</span>
             <ExternalLink className="w-3 h-3 opacity-60 group-hover:opacity-100 transition-opacity" />
           </a>
+
+          {/* Google Sheet save status — only meaningful when signed in */}
+          {session && (
+            <div
+              title={
+                sync.state === "error"
+                  ? sync.message || "Could not save to the Google Sheet."
+                  : sync.state === "syncing"
+                    ? "Saving to the Google Sheet…"
+                    : sync.state === "saved"
+                      ? `Saved to the Google Sheet${
+                          sync.lastSyncedAt
+                            ? ` at ${new Date(sync.lastSyncedAt).toLocaleTimeString()}`
+                            : ""
+                        }`
+                      : "Signed in — waiting for the first save"
+              }
+              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-semibold cursor-default ${
+                sync.state === "error"
+                  ? "border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300"
+                  : "border-[#D6D3D1] dark:border-neutral-700 bg-white dark:bg-neutral-900 text-[#57534E] dark:text-neutral-300"
+              }`}
+            >
+              {sync.state === "error" ? (
+                <AlertTriangle className="w-3.5 h-3.5" />
+              ) : sync.state === "syncing" ? (
+                <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <CloudCheck className="w-3.5 h-3.5" />
+              )}
+              <span className="hidden xl:inline">
+                {sync.state === "error"
+                  ? "Not saved"
+                  : sync.state === "syncing"
+                    ? "Saving…"
+                    : sync.state === "saved"
+                      ? "Synced"
+                      : "Signed in"}
+              </span>
+            </div>
+          )}
 
           {/* Study Coins Sticker Badge */}
           <div

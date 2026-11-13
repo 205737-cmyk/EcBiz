@@ -15,15 +15,19 @@
  * - Writes are debounced and flushed when the tab is hidden.
  * - On the first load after signing in, a zeroed `Students` row is created too,
  *   so the teacher sees every student in both tabs instead of empty sheets.
+ * - Every save also mirrors coins/streak into `Students`, and a periodic pull
+ *   lets a teacher raise coins by editing the Sheet directly.
+ * - Sync state is exposed (`getSyncSnapshot`) so the UI can never fail silently.
  */
 
 import { APPS_SCRIPT_URL, postToScript, requestScript } from "./appsScript";
-import { getSession } from "./auth";
+import { clearSession, getSession } from "./auth";
 
 const STORAGE_PREFIX = "ecbiz_";
 const DEBOUNCE_MS = 4000;
 const RELOAD_FLAG = "ecbiz_sheet_hydrated";
 const ROSTER_FLAG = "ecbiz_roster_seeded";
+const REFRESH_MS = 60000;
 
 /** Keys that describe the session, not the student's progress. */
 const SESSION_KEYS = new Set([
@@ -35,12 +39,50 @@ const SESSION_KEYS = new Set([
 /** Result of asking the Sheet for this student's row. */
 export type PullResult = "changed" | "present" | "empty" | "error" | "skip";
 
+export type SyncState = "idle" | "syncing" | "saved" | "error";
+
+export interface SyncSnapshot {
+  state: SyncState;
+  message?: string;
+  lastSyncedAt?: number;
+}
+
+let snapshot: SyncSnapshot = { state: "idle" };
+
+export function getSyncSnapshot(): SyncSnapshot {
+  return snapshot;
+}
+
+function setSyncState(next: SyncSnapshot) {
+  snapshot = next;
+  try {
+    window.dispatchEvent(new CustomEvent("ecbiz_sync_state", { detail: next }));
+  } catch {
+    /* not in a browser */
+  }
+}
+
+/**
+ * A rejected token means the Sheet refused the request (expired session, or the
+ * Apps Script was re-deployed with a new signing secret). The local token still
+ * decodes, so without this the app looks signed in while every save fails.
+ */
+function handleExpiredSession() {
+  clearSession();
+  setSyncState({
+    state: "error",
+    message: "Session expired — sign in again to keep saving your progress.",
+  });
+}
+
 let installed = false;
 let hydrated = false;
 let dirty = false;
 let restoring = false;
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
 let inFlight = false;
+let refreshing = false;
+
 
 export function getStudentCode(): string | null {
   return getSession()?.code ?? null;
@@ -71,7 +113,7 @@ function parseJson<T>(value: string | null, fallback: T): T {
   }
 }
 
-function readNumber(value: string | undefined, fallback = 0) {
+function readNumber(value: unknown, fallback = 0) {
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : fallback;
 }
@@ -88,34 +130,70 @@ function writeLocal(key: string, value: string) {
 /** Push the current localStorage snapshot to the `Progress` tab. */
 export async function pushProgress(): Promise<boolean> {
   const session = getSession();
-  if (!session || !APPS_SCRIPT_URL || inFlight) return false;
+  if (!session || !APPS_SCRIPT_URL) return false;
+  if (inFlight) {
+    dirty = true;
+    return false;
+  }
 
-  const snapshot = collectSnapshot();
+  const data = collectSnapshot();
   const payload = {
     action: "progress",
     token: session.token,
-    coins: readNumber(snapshot["ecbiz_study_coins"]),
-    streak: readNumber(snapshot["ecbiz_study_streak"]),
+    coins: readNumber(data["ecbiz_study_coins"]),
+    streak: readNumber(data["ecbiz_study_streak"]),
     unlocked_themes: parseJson<string[]>(
-      snapshot["ecbiz_study_themes"] ?? null,
+      data["ecbiz_study_themes"] ?? null,
       ["default"]
     ),
-    progress_json: JSON.stringify(snapshot),
+    progress_json: JSON.stringify(data),
   };
 
   inFlight = true;
   dirty = false;
+  setSyncState({ state: "syncing" });
   try {
     const res = await postToScript(payload);
     if (!res.success) {
       if (res.error === "unauthorized") {
-        console.warn("[EcBiz] Session expired — progress is local only for now.");
+        handleExpiredSession();
         return false;
       }
       dirty = true;
+      setSyncState({
+        state: "error",
+        message: res.error || "Could not save to the Google Sheet.",
+      });
       return false;
     }
+
+    // Mirror the headline figures into the `Students` roster row. Best effort:
+    // a failure here must not mark the progress save as failed.
+    void postToScript({
+      action: "student",
+      token: session.token,
+      access_code: session.code,
+      student_id: session.code,
+      name: session.name || "Student",
+      coins: readNumber(data["ecbiz_study_coins"]),
+      streak: readNumber(data["ecbiz_study_streak"]),
+      time_spent_sec: readNumber(data["ecbiz_time_spent_sec"]),
+      mcq_completed: readNumber(data["ecbiz_mcq_completed"]),
+    }).then((studentRes) => {
+      if (!studentRes.success && studentRes.error === "unauthorized") {
+        handleExpiredSession();
+      }
+    });
+
+    setSyncState({ state: "saved", lastSyncedAt: Date.now() });
     return true;
+  } catch (err) {
+    dirty = true;
+    setSyncState({
+      state: "error",
+      message: err instanceof Error ? err.message : "Could not save to the Google Sheet.",
+    });
+    return false;
   } finally {
     inFlight = false;
     if (dirty) scheduleSave();
@@ -136,7 +214,17 @@ export async function pullProgress(): Promise<PullResult> {
   const url = `${APPS_SCRIPT_URL}?action=progress&token=${encodeURIComponent(session.token)}`;
   const json = await requestScript<{ progress_json?: unknown } | null>(url);
 
-  if (!json.success) return "error";
+  if (!json.success) {
+    if (json.error === "unauthorized") {
+      handleExpiredSession();
+    } else {
+      setSyncState({
+        state: "error",
+        message: json.error || "Could not reach the Google Sheet.",
+      });
+    }
+    return "error";
+  }
   if (!json.data) return "empty";
 
   // Apps Script parses JSON columns, so this may already be an object; older
@@ -189,8 +277,13 @@ async function ensureStudentRow() {
   )}`;
   const existing = await requestScript<unknown>(url);
 
+  if (!existing.success) {
+    if (existing.error === "unauthorized") handleExpiredSession();
+    return;
+  }
+
   // Only create a row when the request succeeded and the row is genuinely gone.
-  if (!existing.success || existing.data) {
+  if (existing.data) {
     try {
       sessionStorage.setItem(flag, "1");
     } catch {
@@ -199,7 +292,7 @@ async function ensureStudentRow() {
     return;
   }
 
-  await postToScript({
+  const created = await postToScript({
     action: "student",
     token: session.token,
     access_code: session.code,
@@ -220,10 +313,96 @@ async function ensureStudentRow() {
     recommended_focus: "General Review",
   });
 
+  if (!created.success) {
+    if (created.error === "unauthorized") handleExpiredSession();
+    return;
+  }
+
   try {
     sessionStorage.setItem(flag, "1");
   } catch {
     /* ignore */
+  }
+}
+
+/**
+ * Let the teacher raise a student's coins (or streak) by editing either the
+ * `Progress` or `Students` tab. Only ever raises the local value, so a stale
+ * Sheet row can never take coins away from the student mid-session.
+ */
+export async function refreshCoinsFromSheet(): Promise<void> {
+  const session = getSession();
+  if (!session || !APPS_SCRIPT_URL || refreshing) return;
+  refreshing = true;
+
+  try {
+    const base = `${APPS_SCRIPT_URL}?action=`;
+    const token = encodeURIComponent(session.token);
+    const [progressRes, studentRes] = await Promise.all([
+      requestScript<{
+        coins?: unknown;
+        streak?: unknown;
+        progress_json?: unknown;
+      } | null>(`${base}progress&token=${token}`),
+      requestScript<{ coins?: unknown; streak?: unknown } | null>(
+        `${base}student&token=${token}`
+      ),
+    ]);
+
+    if (progressRes.error === "unauthorized" || studentRes.error === "unauthorized") {
+      handleExpiredSession();
+      return;
+    }
+
+    let remoteCoins = 0;
+    let remoteStreak = 0;
+
+    if (progressRes.success && progressRes.data) {
+      remoteCoins = Math.max(remoteCoins, readNumber(progressRes.data.coins));
+      remoteStreak = Math.max(remoteStreak, readNumber(progressRes.data.streak));
+
+      const raw = progressRes.data.progress_json;
+      const inner =
+        typeof raw === "string"
+          ? parseJson<Record<string, string> | null>(raw, null)
+          : (raw as Record<string, string> | null);
+      if (inner && typeof inner === "object") {
+        remoteCoins = Math.max(remoteCoins, readNumber(inner["ecbiz_study_coins"]));
+        remoteStreak = Math.max(remoteStreak, readNumber(inner["ecbiz_study_streak"]));
+      }
+    }
+
+    if (studentRes.success && studentRes.data) {
+      remoteCoins = Math.max(remoteCoins, readNumber(studentRes.data.coins));
+      remoteStreak = Math.max(remoteStreak, readNumber(studentRes.data.streak));
+    }
+
+    let changed = false;
+
+    const localCoins = readNumber(
+      localStorage.getItem("ecbiz_study_coins") ?? undefined
+    );
+    if (remoteCoins > localCoins) {
+      localStorage.setItem("ecbiz_study_coins", String(remoteCoins));
+      window.dispatchEvent(
+        new CustomEvent("ecbiz_coins_updated", {
+          detail: { coins: remoteCoins },
+        })
+      );
+      changed = true;
+    }
+
+    const localStreak = readNumber(
+      localStorage.getItem("ecbiz_study_streak") ?? undefined
+    );
+    if (remoteStreak > localStreak) {
+      localStorage.setItem("ecbiz_study_streak", String(remoteStreak));
+      changed = true;
+    }
+
+    if (changed) flushProgress();
+  } finally {
+    refreshing = false;
   }
 }
 
@@ -302,6 +481,15 @@ export function startSheetSync() {
     if (document.visibilityState === "hidden") flushProgress();
   });
 
+  // Let a teacher bump coins in the Sheet and have them show up without the
+  // student reloading: check on focus and once a minute while visible.
+  window.addEventListener("focus", () => {
+    if (document.visibilityState === "visible") void refreshCoinsFromSheet();
+  });
+  window.setInterval(() => {
+    if (document.visibilityState === "visible") void refreshCoinsFromSheet();
+  }, REFRESH_MS);
+
   void (async () => {
     const result = await pullProgress();
     hydrated = true;
@@ -317,6 +505,9 @@ export function startSheetSync() {
     // Only seed a row that genuinely does not exist yet.
     if (result === "empty") {
       await pushProgress();
+    } else if (result === "present") {
+      // A row exists; make sure the roster tab reflects the live figures.
+      void refreshCoinsFromSheet();
     }
 
     if (dirty) scheduleSave();

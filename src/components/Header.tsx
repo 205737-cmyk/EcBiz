@@ -28,18 +28,27 @@ import {
   AlertTriangle,
   RefreshCw,
   UserRound,
+  Paintbrush,
+  Check,
 } from "lucide-react";
-import { getStudyCoins } from "../lib/cookies";
+import { deductStudyCoins, getStudyCoins } from "../lib/cookies";
 import { clearSession, getSession } from "../lib/auth";
 import { getSyncSnapshot, type SyncSnapshot } from "../lib/sheetSync";
+import {
+  APP_THEMES,
+  getTheme,
+  loadUnlockedThemes,
+  unlockTheme,
+  type ThemeId,
+} from "../lib/themes";
 
 interface HeaderProps {
   currentSubject?: "business";
   activeTab: string;
   setActiveTab: (tab: any) => void;
   onSwitchSubject?: () => void;
-  theme: "light" | "dark";
-  onToggleTheme: () => void;
+  theme: ThemeId;
+  onSelectTheme: (id: ThemeId) => void;
   submissionCount: number;
   onOpenStudySpace?: () => void;
   onOpenAvatarCustomizer?: () => void;
@@ -52,7 +61,7 @@ export function Header({
   activeTab,
   setActiveTab,
   theme,
-  onToggleTheme,
+  onSelectTheme,
   submissionCount,
   onOpenStudySpace,
   onOpenAvatarCustomizer,
@@ -66,8 +75,16 @@ export function Header({
   const [chaptersOpen, setChaptersOpen] = useState<boolean>(false);
   const navRef = useRef<HTMLDivElement>(null);
   const accountRef = useRef<HTMLDivElement>(null);
+  const themeRef = useRef<HTMLDivElement>(null);
   const closeTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const [accountOpen, setAccountOpen] = useState<boolean>(false);
+
+  // Theme shop: which looks the student owns, and any purchase message.
+  const [themeShopOpen, setThemeShopOpen] = useState<boolean>(false);
+  const [themeNotice, setThemeNotice] = useState<string | null>(null);
+  const [unlockedThemes, setUnlockedThemes] = useState<ThemeId[]>(() =>
+    loadUnlockedThemes()
+  );
 
   // Signed-in student (6-digit number). Read from localStorage on mount.
   const [session, setSession] = useState(() => getSession());
@@ -133,6 +150,9 @@ export function Header({
       if (accountRef.current && !accountRef.current.contains(target)) {
         setAccountOpen(false);
       }
+      if (themeRef.current && !themeRef.current.contains(target)) {
+        setThemeShopOpen(false);
+      }
     };
     document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
@@ -175,7 +195,46 @@ export function Header({
     setActiveTab(tab);
     setOpenDropdown(null);
     setAccountOpen(false);
+    setThemeShopOpen(false);
     setMobileMenuOpen(false);
+  };
+
+  /**
+   * Apply a theme, buying it first when it is premium and still locked.
+   * Free themes and owned themes are one click; premium ones show their price
+   * inline so a purchase is never a surprise.
+   */
+  const handleThemePick = (id: ThemeId) => {
+    const definition = getTheme(id);
+    const owned = unlockedThemes.includes(id);
+
+    if (owned || definition.price === 0) {
+      if (!owned) {
+        unlockTheme(id);
+        setUnlockedThemes(loadUnlockedThemes());
+      }
+      onSelectTheme(id);
+      setThemeNotice(null);
+      return;
+    }
+
+    const balance = getStudyCoins();
+    if (balance < definition.price) {
+      setThemeNotice(
+        `Need ${definition.price - balance} more coins to unlock ${definition.name}.`
+      );
+      return;
+    }
+
+    if (!deductStudyCoins(definition.price)) {
+      setThemeNotice("Could not spend your coins — please try again.");
+      return;
+    }
+
+    unlockTheme(id);
+    setUnlockedThemes(loadUnlockedThemes());
+    onSelectTheme(id);
+    setThemeNotice(`Unlocked ${definition.name} for ${definition.price} coins!`);
   };
 
   const handleStudySpaceClick = () => {
@@ -743,14 +802,110 @@ export function Header({
             </button>
           )}
 
-          {/* Light/Dark Theme Switcher */}
-          <button
-            onClick={onToggleTheme}
-            className="p-1.5 rounded-lg border border-[#D6D3D1] dark:border-neutral-700 bg-white dark:bg-neutral-900 hover:bg-[#F5F5F4] dark:hover:bg-neutral-800 text-[#57534E] dark:text-neutral-300 transition-colors cursor-pointer"
-            title={theme === "light" ? "Switch to Dark Mode" : "Switch to Light Mode"}
-          >
-            {theme === "light" ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />}
-          </button>
+          {/* Theme shop — free day/night, premium looks bought with coins */}
+          <div ref={themeRef} className="relative">
+            <button
+              type="button"
+              onClick={() => {
+                setThemeShopOpen((prev) => !prev);
+                setThemeNotice(null);
+              }}
+              aria-haspopup="menu"
+              aria-expanded={themeShopOpen}
+              className="p-1.5 rounded-lg border border-[#D6D3D1] dark:border-neutral-700 bg-white dark:bg-neutral-900 hover:bg-[#F5F5F4] dark:hover:bg-neutral-800 text-[#57534E] dark:text-neutral-300 transition-colors cursor-pointer"
+              title={`Theme shop — ${getTheme(theme).name}`}
+            >
+              <Paintbrush className="w-4 h-4" />
+            </button>
+
+            {themeShopOpen && (
+              <div
+                role="menu"
+                className="absolute right-0 top-full mt-2 w-72 max-w-[calc(100vw-1.5rem)] rounded-2xl border border-[#E7E5E4] dark:border-neutral-800 bg-[#FAF9F6] dark:bg-neutral-950 shadow-xl p-2 z-50"
+              >
+                <div className="flex items-center justify-between px-2 py-1.5">
+                  <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">
+                    Theme shop
+                  </span>
+                  <span className="text-[11px] font-bold text-[#57534E] dark:text-neutral-300">
+                    🪙 {studyCoins}
+                  </span>
+                </div>
+
+                <div className="space-y-1 max-h-80 overflow-y-auto overscroll-contain">
+                  {APP_THEMES.map((option) => {
+                    const owned = unlockedThemes.includes(option.id);
+                    const active = theme === option.id;
+                    const affordable = studyCoins >= option.price;
+                    return (
+                      <button
+                        key={option.id}
+                        type="button"
+                        role="menuitem"
+                        onClick={() => handleThemePick(option.id)}
+                        className={`w-full text-left px-2 py-2 rounded-xl border flex items-center gap-2.5 transition-colors cursor-pointer ${
+                          active
+                            ? "border-[#203e32]/40 dark:border-emerald-700 bg-[#edf2e7] dark:bg-emerald-950/50"
+                            : "border-transparent hover:bg-white dark:hover:bg-neutral-900"
+                        }`}
+                      >
+                        <span className="flex -space-x-1.5 shrink-0">
+                          {option.swatch.map((colour) => (
+                            <span
+                              key={colour}
+                              className="h-4 w-4 rounded-full border border-black/10 dark:border-white/20"
+                              style={{ backgroundColor: colour }}
+                            />
+                          ))}
+                        </span>
+
+                        <span className="min-w-0 flex-1">
+                          <span className="flex items-center gap-1 text-xs font-bold text-[#1C1917] dark:text-white">
+                            <span className="truncate">{option.name}</span>
+                            {option.dark ? (
+                              <Moon className="w-3 h-3 shrink-0 opacity-60" />
+                            ) : (
+                              <Sun className="w-3 h-3 shrink-0 opacity-60" />
+                            )}
+                            {active && (
+                              <Check className="w-3 h-3 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                            )}
+                          </span>
+                          <span className="block text-[10px] leading-snug text-[#78716C] dark:text-neutral-400">
+                            {option.blurb}
+                          </span>
+                        </span>
+
+                        <span
+                          className={`shrink-0 text-[10px] font-mono font-bold ${
+                            active
+                              ? "text-emerald-700 dark:text-emerald-400"
+                              : owned
+                                ? "text-[#78716C] dark:text-neutral-400"
+                                : affordable
+                                  ? "text-amber-700 dark:text-amber-300"
+                                  : "text-rose-500 dark:text-rose-400"
+                          }`}
+                        >
+                          {active ? "Active" : owned ? "Owned" : `🪙 ${option.price}`}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {themeNotice && (
+                  <p className="px-2 pt-1.5 text-[10px] font-semibold leading-snug text-amber-700 dark:text-amber-300">
+                    {themeNotice}
+                  </p>
+                )}
+                <p className="px-2 pt-1.5 pb-1 text-[10px] leading-snug text-neutral-500 dark:text-neutral-400">
+                  Unlock a look once and it stays yours. Themes sync with your
+                  progress to the Google Sheet.
+                </p>
+              </div>
+            )}
+          </div>
 
           {/* Mobile Menu Toggle Button */}
           <button

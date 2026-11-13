@@ -110,6 +110,31 @@ Expected: `{"success":false,"error":"unauthorized"}`. That proves the gate is wo
 - `/sign-up` — creates the `Users` row
 - `/dashboard` — protected dashboard, loads and saves the `Students` row
 
+## Running it locally
+
+```bash
+npm install
+npm run dev
+```
+
+Then open **http://localhost:3000**. The dev server listens on every interface (IPv4 *and* IPv6), so `localhost` works whether Windows resolves it to `127.0.0.1` or `::1`. If port 3000 is already taken, Vite prints the port it actually used — open that one. Keep the terminal window open; closing it stops the server.
+
+If the browser shows "connection refused", the server is not running. If it loads but looks blank, open the browser console and check the first error.
+
+## Themes and coins
+
+The header brush button opens the theme shop.
+
+| Theme | Cost | Look |
+| --- | --- | --- |
+| Daylight | free | warm paper + forest green (original) |
+| Midnight | free | dark mode |
+| Vintage Scholar | 150 coins | aged paper, brown ink, brass |
+| Blueprint | 200 coins | cool blue drafting paper, navy ink |
+| Sakura | 200 coins | blossom pink, plum ink |
+
+Unlocking deducts coins once and keeps the theme forever. Themes are CSS variable swaps (`html[data-theme="…"]` in `src/index.css`), so every screen follows the palette without per-component work. Unlocks and the active theme live under `ecbiz_unlocked_themes` and `ecbiz_theme`, which are part of the localStorage snapshot — so they sync to the Sheet and come back on another device.
+
 ## How progress is stored
 
 `src/lib/sheetSync.ts` snapshots every `ecbiz_*` localStorage key into `progress_json` on the `Progress` tab, and mirrors coins/streak into `Students`.

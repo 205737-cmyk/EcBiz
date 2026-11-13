@@ -274,15 +274,6 @@ export function loadUserPreferences(): UserPreferences {
   }
 }
 
-export function saveTheme(theme: "light" | "dark"): void {
-  setPermanentCookie("theme", theme);
-}
-
-export function loadTheme(): "light" | "dark" {
-  const t = getPermanentCookie("theme");
-  return t === "dark" ? "dark" : "light";
-}
-
 export function saveSelectedSubject(subject: "business" | null): void {
   setPermanentCookie("selected_subject", subject || "business");
 }

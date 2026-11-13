@@ -142,10 +142,12 @@ export async function pushProgress(): Promise<boolean> {
     token: session.token,
     coins: readNumber(data["ecbiz_study_coins"]),
     streak: readNumber(data["ecbiz_study_streak"]),
-    unlocked_themes: parseJson<string[]>(
-      data["ecbiz_study_themes"] ?? null,
-      ["default"]
-    ),
+    unlocked_themes: [
+      ...new Set([
+        ...parseJson<string[]>(data["ecbiz_study_themes"] ?? null, ["default"]),
+        ...parseJson<string[]>(data["ecbiz_unlocked_themes"] ?? null, []),
+      ]),
+    ],
     progress_json: JSON.stringify(data),
   };
 

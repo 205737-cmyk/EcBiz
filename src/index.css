@@ -20,6 +20,7 @@
   --primary-btn-hover: #f2f7da;/* Primary Buttons hover/focus: Light Chartreuse */
   --sticker-badge: #f6bb83;    /* Sticker Badges: Sandy Orange */
   --practice-bg: #edf2e7;      /* Practice Blocks: Light Olive Tint */
+  --card: #fffefa;             /* Card surfaces inside themed pages */
 
   /* Visual study sheets: card surfaces, diagram fills and chart accents */
   --sheet-surface: #fbfaf5;
@@ -112,9 +113,9 @@ button.btn-primary,
 .primary-btn,
 button.primary-btn,
 button[data-primary="true"] {
-  background-color: #e4eeb2 !important;
-  color: #213b30 !important;
-  border: 1px solid #d4d9cf !important;
+  background-color: var(--primary-btn-bg, #e4eeb2) !important;
+  color: var(--primary-btn-text, #213b30) !important;
+  border: 1px solid var(--line, #d4d9cf) !important;
   font-weight: 700 !important;
   transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.05s ease;
 }
@@ -129,8 +130,8 @@ button.btn-primary:focus-visible,
 .primary-btn:focus-visible,
 button.primary-btn:focus-visible,
 button[data-primary="true"]:focus-visible {
-  background-color: #f2f7da !important;
-  color: #213b30 !important;
+  background-color: var(--primary-btn-hover, #f2f7da) !important;
+  color: var(--primary-btn-text, #213b30) !important;
 }
 
 /* Sticker Badges: Round accent badge/sticker elements with Sandy Orange (#f6bb83) */
@@ -138,8 +139,8 @@ button[data-primary="true"]:focus-visible {
 .badge-sticker,
 .sticker,
 [data-sticker] {
-  background-color: #f6bb83 !important;
-  color: #192e28 !important;
+  background-color: var(--sticker-badge, #f6bb83) !important;
+  color: var(--ink, #192e28) !important;
   border-radius: 9999px !important;
   font-weight: 700;
   display: inline-flex;
@@ -152,8 +153,8 @@ button[data-primary="true"]:focus-visible {
 [data-practice],
 .practice-container,
 .practice-block {
-  background-color: #edf2e7 !important;
-  border-color: #d4d9cf !important;
+  background-color: var(--practice-bg, #edf2e7) !important;
+  border-color: var(--line, #d4d9cf) !important;
 }
 
 /* Interactive Lessons: hidden terms revealed by hint */
@@ -182,14 +183,14 @@ button[data-primary="true"]:focus-visible {
 .business-category,
 .business-theme,
 .bg-business {
-  background-color: #f5e4e8 !important;
-  color: #192e28 !important;
+  background-color: var(--business, #f5e4e8) !important;
+  color: var(--ink, #192e28) !important;
 }
 .border-business {
-  border-color: #f5e4e8 !important;
+  border-color: var(--business, #f5e4e8) !important;
 }
 .text-business {
-  color: #192e28 !important;
+  color: var(--ink, #192e28) !important;
 }
 
 /* ========================================================= */
@@ -219,6 +220,110 @@ button[data-primary="true"]:focus-visible {
 .border-\[\#E7E5E4\],
 .border-\[\#D6D3D1\] {
   border-color: var(--line, #d4d9cf) !important;
+}
+
+/* Brand green used directly in components follows the active theme. */
+.bg-\[\#203e32\] {
+  background-color: var(--green, #203e32) !important;
+}
+.text-\[\#203e32\] {
+  color: var(--green, #203e32) !important;
+}
+.border-\[\#203e32\] {
+  border-color: var(--green, #203e32) !important;
+}
+
+/* Card surfaces pick up a theme tint, but never inside dark mode. */
+html:not(.dark) .bg-white,
+html:not(.dark) .bg-\[\#FAF9F6\] {
+  background-color: var(--card, #fffefa) !important;
+}
+html:not(.dark) .bg-\[\#FAF9F6\]\/95 {
+  background-color: color-mix(in srgb, var(--card, #fffefa) 95%, transparent) !important;
+}
+
+/* ========================================================= */
+/* 3b. COIN-UNLOCKED APP THEMES (see src/lib/themes.ts)      */
+/* ========================================================= */
+html[data-theme="sepia"] {
+  --paper: #f2e7cf;
+  --card: #fbf5e6;
+  --ink: #372a17;
+  --muted: #6a5840;
+  --line: #d9c49c;
+  --green: #4c3a16;
+  --sticker-badge: #e9b871;
+  --practice-bg: #efe2c4;
+  --business: #f0ded6;
+  --business-theme: #f0ded6;
+  --primary-btn-bg: #e9dfb0;
+  --primary-btn-text: #372a17;
+  --primary-btn-hover: #f3eccb;
+  --sheet-surface: #f8efd9;
+  --sheet-surface-strong: #f1e3c1;
+  --sheet-blush: #f0ded6;
+  --sheet-blush-line: #ddbfb4;
+  --sheet-sage: #eee4c4;
+  --sheet-sage-line: #d6c49a;
+  --sheet-sand: #f6e9c9;
+  --sheet-sand-line: #ddc79b;
+  --sheet-rose: #f7e7dd;
+  --sheet-rose-line: #e0c6b4;
+  --sheet-ink-soft: #6a4a3a;
+}
+
+html[data-theme="blueprint"] {
+  --paper: #eaf2fb;
+  --card: #f4f9ff;
+  --ink: #12314a;
+  --muted: #4a6580;
+  --line: #c4d8ec;
+  --green: #174a6b;
+  --sticker-badge: #9cc8f5;
+  --practice-bg: #e2eefb;
+  --business: #e8e2f6;
+  --business-theme: #e8e2f6;
+  --primary-btn-bg: #d7e8fa;
+  --primary-btn-text: #12314a;
+  --primary-btn-hover: #e9f3fd;
+  --sheet-surface: #f3f8fe;
+  --sheet-surface-strong: #e6f0fb;
+  --sheet-blush: #e8e2f6;
+  --sheet-blush-line: #cfc4e6;
+  --sheet-sage: #e3effa;
+  --sheet-sage-line: #c0d6ea;
+  --sheet-sand: #f1ecdf;
+  --sheet-sand-line: #d8ccae;
+  --sheet-rose: #f7e9ea;
+  --sheet-rose-line: #e2c4c8;
+  --sheet-ink-soft: #3e5a76;
+}
+
+html[data-theme="sakura"] {
+  --paper: #fdf0f4;
+  --card: #fff8fa;
+  --ink: #3f1f2a;
+  --muted: #7a5561;
+  --line: #f0cfd9;
+  --green: #7a2f45;
+  --sticker-badge: #f8b7c7;
+  --practice-bg: #fbe8f0;
+  --business: #f6e0ea;
+  --business-theme: #f6e0ea;
+  --primary-btn-bg: #f9dbe6;
+  --primary-btn-text: #4a2130;
+  --primary-btn-hover: #fceaf1;
+  --sheet-surface: #fff7f9;
+  --sheet-surface-strong: #fbe9ef;
+  --sheet-blush: #fbe4eb;
+  --sheet-blush-line: #efc3d1;
+  --sheet-sage: #f6ecf0;
+  --sheet-sage-line: #e6cfd8;
+  --sheet-sand: #fbf0e2;
+  --sheet-sand-line: #e6d3b9;
+  --sheet-rose: #fdecef;
+  --sheet-rose-line: #f2c8d2;
+  --sheet-ink-soft: #8a4a5c;
 }
 
 /* Subtle custom scrollbar */

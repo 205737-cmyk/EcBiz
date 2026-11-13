@@ -20,12 +20,17 @@ import {
   loadBookmarkedQuestionIds,
   loadMasteredTerms,
   loadSubmissions,
-  loadTheme,
   saveBookmarkedQuestionIds,
   saveMasteredTerms,
   saveSubmissions,
-  saveTheme,
 } from "./lib/cookies";
+import {
+  getTheme,
+  isThemeUsable,
+  loadThemeId,
+  saveThemeId,
+  type ThemeId,
+} from "./lib/themes";
 import { StudentSubmissionRecord } from "./lib/types";
 
 export type BusinessTab =
@@ -42,11 +47,12 @@ export type BusinessTab =
   | "lessons";
 
 export default function App() {
-  const [theme, setTheme] = useState<"light" | "dark">(() => {
+  const [theme, setTheme] = useState<ThemeId>(() => {
     if (typeof window !== "undefined") {
-      return loadTheme();
+      const saved = loadThemeId();
+      return isThemeUsable(saved) ? saved : "daylight";
     }
-    return "light";
+    return "daylight";
   });
 
   // Business Tab state: "practice" | "paper2" | "quick-quiz" | "sections" | "checklist" | "glossary" | "archive" | "progress" | "boss-battle" | "compare" | "lessons"
@@ -125,16 +131,12 @@ export default function App() {
 
   // Synchronize documentElement, body, and storage with theme
   useEffect(() => {
-    if (theme === "dark") {
-      document.documentElement.classList.add("dark");
-      document.body.classList.add("dark");
-      document.documentElement.style.colorScheme = "dark";
-    } else {
-      document.documentElement.classList.remove("dark");
-      document.body.classList.remove("dark");
-      document.documentElement.style.colorScheme = "light";
-    }
-    saveTheme(theme);
+    const active = getTheme(theme);
+    document.documentElement.classList.toggle("dark", active.dark);
+    document.body.classList.toggle("dark", active.dark);
+    document.documentElement.style.colorScheme = active.dark ? "dark" : "light";
+    document.documentElement.setAttribute("data-theme", theme);
+    saveThemeId(theme);
   }, [theme]);
 
   // Load records from cookies/storage on mount and handle URL routing params
@@ -183,9 +185,9 @@ export default function App() {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [showAvatarCustomizerModal, showAchievementsModal, isStudySpaceExpanded]);
 
-  const handleToggleTheme = () => {
-    setTheme((prev) => (prev === "light" ? "dark" : "light"));
-  };
+  // Keep the wrapper in sync with the active theme's dark flag so Tailwind
+  // dark: variants work even on the root container.
+  const themeIsDark = getTheme(theme).dark;
 
   const handleSelectBusinessSection = (sectionCode: string, topicCode?: string) => {
     setSelectedPracticeSection(sectionCode);
@@ -247,7 +249,7 @@ export default function App() {
   return (
     <div
       className={`min-h-screen flex flex-col justify-between bg-[var(--paper,#f6f4ed)] dark:bg-[#0d1613] text-[var(--ink,#192e28)] dark:text-white transition-colors ${
-        theme === "dark" ? "dark" : ""
+        themeIsDark ? "dark" : ""
       }`}
     >
       <div>
@@ -256,7 +258,7 @@ export default function App() {
           activeTab={businessTab}
           setActiveTab={(tab) => setBusinessTab(tab)}
           theme={theme}
-          onToggleTheme={handleToggleTheme}
+          onSelectTheme={(id) => setTheme(id)}
           submissionCount={submissions.length}
           onOpenStudySpace={handleOpenStudySpace}
           onOpenAvatarCustomizer={() => setShowAvatarCustomizerModal(true)}

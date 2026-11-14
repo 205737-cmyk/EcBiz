@@ -434,10 +434,19 @@ Furthermore, venture capitalists bring commercial connections with global biopha
     total: p1EightRes.totalScore,
     ao3: `${p1EightRes.aoBreakdown.ao3.score}/${p1EightRes.aoBreakdown.ao3.max}`,
     ao4: `${p1EightRes.aoBreakdown.ao4.score}/${p1EightRes.aoBreakdown.ao4.max}`,
+    notes: p1EightRes.examinerNotes,
   });
+  assert.equal(p1EightRes.aoBreakdown.ao1.score, 2, "8m Paper 1 expected full 2/2 AO1");
+  assert.equal(p1EightRes.aoBreakdown.ao2.score, 2, "8m Paper 1 expected full 2/2 AO2");
   assert.equal(p1EightRes.aoBreakdown.ao3.score, 2, "8m Paper 1 expected full 2/2 AO3");
   assert.equal(p1EightRes.aoBreakdown.ao4.score, 1, "8m Paper 1 without mitigation/contingency expected 1/2 AO4");
   assert.equal(p1EightRes.totalScore, 7, `8m Paper 1 without mitigation expected 7/8, got ${p1EightRes.totalScore}`);
+  assert.ok(
+    p1EightRes.examinerNotes.includes(
+      "Paragraph 1: 3/3 [K + App + An] · Paragraph 2: 3/3 [K + App + An] · Conclusion: 1/2 [Eval] → Total: 7/8"
+    ),
+    `Expected exact per-paragraph breakdown in examinerNotes, got: ${p1EightRes.examinerNotes}`
+  );
 
   const p1EightFullRes = await evaluateStudentEssay({
     questionTitle: "Paper 1 Q4(d) (8 marks)",
@@ -455,9 +464,106 @@ Furthermore, venture capitalists bring commercial connections with global biopha
     total: p1EightFullRes.totalScore,
     ao3: `${p1EightFullRes.aoBreakdown.ao3.score}/${p1EightFullRes.aoBreakdown.ao3.max}`,
     ao4: `${p1EightFullRes.aoBreakdown.ao4.score}/${p1EightFullRes.aoBreakdown.ao4.max}`,
+    notes: p1EightFullRes.examinerNotes,
   });
   assert.equal(p1EightFullRes.aoBreakdown.ao4.score, 2, "8m Paper 1 with mitigation/contingency expected 2/2 AO4");
   assert.equal(p1EightFullRes.totalScore, 8, `8m Paper 1 with mitigation expected 8/8, got ${p1EightFullRes.totalScore}`);
+  assert.ok(
+    p1EightFullRes.examinerNotes.includes(
+      "Paragraph 1: 3/3 [K + App + An] · Paragraph 2: 3/3 [K + App + An] · Conclusion: 2/2 [Eval] → Total: 8/8"
+    ),
+    `Expected 8/8 per-paragraph breakdown in examinerNotes, got: ${p1EightFullRes.examinerNotes}`
+  );
+
+  // 11b. Strict Single-Paragraph Cap on Paper 1 8-mark:
+  // Even with two full points AND a conclusion packed into 1 single paragraph, max score is strictly 3/8 (1 K + 1 App + 1 An, 0 Eval).
+  const p1SingleParagraphPacked =
+    p2EightMarkEssay.replace(/\n\s*\n+/g, " ") +
+    " Overall, I recommend venture capital because avoiding interest on a $1,700,000 loan protects cash flow even though control is diluted. To overcome ownership dilution, Brian can retain a majority equity stake above 51%.";
+  const p1SingleParaRes = await evaluateStudentEssay({
+    questionTitle: "Paper 1 Q4(d) (8 marks)",
+    questionPrompt: "Do you think BCT should use venture capital rather than a bank loan? Justify your answer.",
+    caseContext: BCT_CASE_STEM,
+    marks: 8,
+    rubric: p1EightRubric,
+    studentAnswer: p1SingleParagraphPacked,
+    validAppWords: ["$1,700,000", "$40,000", "200 bioreactor units"],
+    modelAnswer: "Venture capital avoids monthly interest above $40,000 fixed overheads, although ownership control is shared.",
+  });
+  console.log("8m Paper 1 single-paragraph packed result (3/8 cap):", {
+    total: p1SingleParaRes.totalScore,
+    ao: {
+      ao1: p1SingleParaRes.aoBreakdown.ao1.score,
+      ao2: p1SingleParaRes.aoBreakdown.ao2.score,
+      ao3: p1SingleParaRes.aoBreakdown.ao3.score,
+      ao4: p1SingleParaRes.aoBreakdown.ao4.score,
+    },
+    notes: p1SingleParaRes.examinerNotes,
+  });
+  assert.equal(p1SingleParaRes.aoBreakdown.ao1.score, 1, "Single-paragraph 8m answer capped at AO1 = 1");
+  assert.equal(p1SingleParaRes.aoBreakdown.ao2.score, 1, "Single-paragraph 8m answer capped at AO2 = 1");
+  assert.equal(p1SingleParaRes.aoBreakdown.ao3.score, 1, "Single-paragraph 8m answer capped at AO3 = 1");
+  assert.equal(p1SingleParaRes.aoBreakdown.ao4.score, 0, "Single-paragraph 8m answer capped at AO4 = 0");
+  assert.equal(p1SingleParaRes.totalScore, 3, `Single-paragraph 8m answer must be strictly capped at 3/8, got ${p1SingleParaRes.totalScore}`);
+  assert.ok(
+    p1SingleParaRes.examinerNotes.includes(
+      "Paragraph 1: 3/3 [K + App + An] · Paragraph 2: 0/3 (missing second paragraph/point) · Conclusion: 0/2 (missing evaluation) → Total: 3/8"
+    ),
+    `Expected exact single-paragraph breakdown in examinerNotes, got: ${p1SingleParaRes.examinerNotes}`
+  );
+
+  // 11c. 2 body paragraphs without conclusion -> strictly 6/8 (3/3 + 3/3 + 0/2)
+  const p1TwoParasNoConcRes = await evaluateStudentEssay({
+    questionTitle: "Paper 1 Q4(d) (8 marks)",
+    questionPrompt: "Do you think BCT should use venture capital rather than a bank loan? Justify your answer.",
+    caseContext: BCT_CASE_STEM,
+    marks: 8,
+    rubric: p1EightRubric,
+    studentAnswer: p2EightMarkEssay,
+    validAppWords: ["$1,700,000", "$40,000", "200 bioreactor units"],
+    modelAnswer: "Venture capital avoids monthly interest above $40,000 fixed overheads, although ownership control is shared.",
+  });
+  assert.equal(p1TwoParasNoConcRes.totalScore, 6, `2 body paragraphs without conclusion must score 6/8, got ${p1TwoParasNoConcRes.totalScore}`);
+  assert.equal(p1TwoParasNoConcRes.aoBreakdown.ao4.score, 0, "Missing conclusion must score 0/2 AO4");
+
+  // 11d. No cross-paragraph spillover: Paragraph 1 has 2 facts ($40,000 + 200 bioreactor units) + "however", Paragraph 2 has NO case facts, Conclusion is bare without context/weighing
+  const p1NoSpilloverEssay = `Venture capital provides equity funding without mandatory monthly interest charges, however control is diluted. Since BCT already faces $40,000 monthly fixed overheads, avoiding debt repayments preserves working capital on its 200 bioreactor units.
+
+Furthermore, venture capitalists bring commercial connections with global manufacturers, which increases future sales revenue.
+
+Overall, I recommend venture capital.`;
+  const p1NoSpillRes = await evaluateStudentEssay({
+    questionTitle: "Paper 1 Q4(d) (8 marks)",
+    questionPrompt: "Do you think BCT should use venture capital rather than a bank loan? Justify your answer.",
+    caseContext: BCT_CASE_STEM,
+    marks: 8,
+    rubric: p1EightRubric,
+    studentAnswer: p1NoSpilloverEssay,
+    validAppWords: ["$1,700,000", "$40,000", "200 bioreactor units"],
+    modelAnswer: "Venture capital avoids monthly interest above $40,000 fixed overheads, although ownership control is shared.",
+  });
+  assert.equal(p1NoSpillRes.aoBreakdown.ao2.score, 1, `Para 1 facts must NOT spill into Para 2 AO2; expected AO2 = 1/2, got ${p1NoSpillRes.aoBreakdown.ao2.score}`);
+  assert.equal(p1NoSpillRes.aoBreakdown.ao4.score, 0, `Para 1 'however' must NOT spill into bare conclusion AO4; expected AO4 = 0/2, got ${p1NoSpillRes.aoBreakdown.ao4.score}`);
+  assert.equal(p1NoSpillRes.totalScore, 5, `Expected 3/3 (P1) + 2/3 (P2 no App) + 0/2 (bare Conc) = 5/8, got ${p1NoSpillRes.totalScore}`);
+
+  // 11e. Duplicate Paragraph 2 (Jaccard > 0.70 vs Paragraph 1) gets 0/3 for Paragraph 2
+  const p1DuplicateP2Essay = `Venture capital provides equity funding without mandatory monthly interest charges. Since BCT already faces $40,000 monthly fixed overheads, avoiding debt repayments preserves working capital and protects profit margins on its 200 bioreactor units.
+
+Venture capital provides equity funding without mandatory monthly interest charges. Since BCT already faces $40,000 monthly fixed overheads, avoiding debt repayments protects profit margins on its 200 bioreactor units.
+
+Overall, I recommend venture capital because avoiding interest on a $1,700,000 loan protects cash flow.`;
+  const p1DupP2Res = await evaluateStudentEssay({
+    questionTitle: "Paper 1 Q4(d) (8 marks)",
+    questionPrompt: "Do you think BCT should use venture capital rather than a bank loan? Justify your answer.",
+    caseContext: BCT_CASE_STEM,
+    marks: 8,
+    rubric: p1EightRubric,
+    studentAnswer: p1DuplicateP2Essay,
+    validAppWords: ["$1,700,000", "$40,000", "200 bioreactor units"],
+    modelAnswer: "Venture capital avoids monthly interest above $40,000 fixed overheads, although ownership control is shared.",
+  });
+  assert.equal(p1DupP2Res.aoBreakdown.ao1.score, 1, "Duplicate Paragraph 2 must NOT earn a 2nd AO1 mark");
+  assert.equal(p1DupP2Res.totalScore, 4, `Expected 3/3 (P1) + 0/3 (duplicate P2) + 1/2 (Conc) = 4/8, got ${p1DupP2Res.totalScore}`);
 
   // 12. Vague filler, deduplication, and WebLLM <think> stripping
   assert.equal(isPureVagueFillerAnswer("It saves money and customers will be happy."), true);

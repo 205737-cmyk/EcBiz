@@ -181,6 +181,10 @@ export interface RulePreScanContext {
   evalJudgmentCount: number;
   evalQualifierCount: number;
   ao4CappedToZero: boolean;
+  evalScopeLabel?: string;
+  ao3ValidatedChains?: number;
+  finalParagraphTradeOffDetected?: boolean;
+  finalParagraphRejectedOptionExplained?: boolean;
 }
 
 export interface QwenEngineWrapper {
@@ -380,12 +384,22 @@ export function formatRulePreScanForPrompt(preScan?: RulePreScanContext): string
     ? preScan.evalWordsFound.slice(0, 6).join(", ")
     : "NONE";
 
+  const scopeLabel = preScan.evalScopeLabel ? ` (${preScan.evalScopeLabel})` : "";
+  const chainSummary =
+    typeof preScan.ao3ValidatedChains === "number"
+      ? `validatedTwoStepChains=${preScan.ao3ValidatedChains}, singleStepReasons=${preScan.basicReasonCount}, matched=[${causalList}]`
+      : `strongChains=${preScan.strongCausalCount}, basicReasons=${preScan.basicReasonCount}, matched=[${causalList}]`;
+  const tradeOffMeta =
+    typeof preScan.finalParagraphTradeOffDetected === "boolean"
+      ? `, weighsTradeOffInContext=${preScan.finalParagraphTradeOffDetected ? "YES" : "NO"}, explainsRejectedWorse=${preScan.finalParagraphRejectedOptionExplained ? "YES" : "NO"}`
+      : "";
+
   return [
     "DETERMINISTIC WEBSITE RULE ENGINE PRE-SCAN (MUST RESPECT THESE VERIFIED FACTS):",
     `- Case Application Target Keywords: ${req}`,
     `- Detected Case Facts in Candidate Answer: ${foundApp} (AO2 Capped at 0?: ${preScan.ao2CappedToZero ? "YES — assign AO2=0" : "NO"})`,
-    `- Causal Analysis Connectives Detected: strongChains=${preScan.strongCausalCount}, basicReasons=${preScan.basicReasonCount}, matched=[${causalList}]`,
-    `- Evaluation Triggers Detected: judgmentCount=${preScan.evalJudgmentCount}, qualifierCount=${preScan.evalQualifierCount}, matched=[${evalList}] (AO4 Capped at 0?: ${preScan.ao4CappedToZero ? "YES — assign AO4=0" : "NO"})`,
+    `- Causal Analysis Connectives Detected: ${chainSummary}`,
+    `- Evaluation Triggers Detected${scopeLabel}: judgmentCount=${preScan.evalJudgmentCount}, qualifierCount=${preScan.evalQualifierCount}${tradeOffMeta}, matched=[${evalList}] (AO4 Capped at 0?: ${preScan.ao4CappedToZero ? "YES — assign AO4=0" : "NO"})`,
   ].join("\n");
 }
 

@@ -108,9 +108,9 @@ export function DailyWeeklyChallenge({
 
   const existingRecord = history[challengeId];
 
-  // Filter numbered questions
+  // All questions are valid candidates
   const candidatePool = useMemo(() => {
-    return MCQ_BANK.filter((q) => /^\d+\s/.test(q.chapter));
+    return MCQ_BANK;
   }, []);
 
   // Deterministically select the global question & options

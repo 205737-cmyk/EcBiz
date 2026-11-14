@@ -181,6 +181,7 @@ export async function pushProgress(): Promise<boolean> {
       streak: readNumber(data["ecbiz_study_streak"]),
       time_spent_sec: readNumber(data["ecbiz_time_spent_sec"]),
       mcq_completed: readNumber(data["ecbiz_mcq_completed"]),
+      mcq_errors: parseJson(data["ecbiz_mcq_wrong"] ?? null, []),
     }).then((studentRes) => {
       if (!studentRes.success && studentRes.error === "unauthorized") {
         handleExpiredSession();

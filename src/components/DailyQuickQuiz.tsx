@@ -85,35 +85,56 @@ function buildQuizSet(pool: MCQItem[], count: number): QuizQuestionInstance[] {
 export function DailyQuickQuiz({ onOpenFullGlossary, onOpenStudySpace }: DailyQuickQuizProps) {
   const [activeMode, setActiveMode] = useState<"challenge" | "drill">("challenge");
 
-  // Extract all unique numbered chapters for filter dropdown
-  const allChapters = useMemo(() => {
+  const savedDraft = useMemo(() => loadQuickQuizDraft(), []);
+
+  const WRONG_KEY = "ecbiz_mcq_wrong";
+  const [wrongIds, setWrongIds] = useState<Set<string>>(() => {
+    try {
+      return new Set(JSON.parse(localStorage.getItem(WRONG_KEY) || "[]"));
+    } catch {
+      return new Set();
+    }
+  });
+  const [wrongOnly, setWrongOnly] = useState<boolean>(false);
+
+  const [selectedSection, setSelectedSection] = useState<string>(() => savedDraft?.selectedSection || "all");
+  const [selectedSubTopic, setSelectedSubTopic] = useState<string>(() => savedDraft?.selectedSubTopic || "all");
+  const [quizSize, setQuizSize] = useState<number>(() => savedDraft?.quizSize || 3);
+
+  // Extract all unique sections (1-6) for filter dropdown
+  const allSections = useMemo(() => {
     const set = new Set<string>();
-    MCQ_BANK.forEach((q) => {
-      if (q.chapter && /^\d+\s/.test(q.chapter)) {
-        set.add(q.chapter);
-      }
-    });
+    MCQ_BANK.forEach((q) => set.add(q.section));
     return Array.from(set).sort((a, b) => parseInt(a) - parseInt(b));
   }, []);
 
-  const savedDraft = useMemo(() => loadQuickQuizDraft(), []);
+  // Sub-topics available for the currently selected section
+  const subTopicsForSelection = useMemo(() => {
+    const set = new Set<string>();
+    MCQ_BANK.forEach((q) => {
+      if (selectedSection === "all" || q.section === selectedSection) {
+        set.add(q.chapter);
+      }
+    });
+    return Array.from(set).sort();
+  }, [selectedSection]);
 
-  const [selectedChapter, setSelectedChapter] = useState<string>(() => savedDraft?.selectedChapter || "all");
-  const [quizSize, setQuizSize] = useState<number>(() => savedDraft?.quizSize || 3);
-
-  // Active quiz pool (strictly numbered questions)
+  // Active quiz pool
   const filteredPool = useMemo(() => {
-    const validBase = MCQ_BANK.filter((q) => q.questionNumber && /^\d+$/.test(q.questionNumber));
-    if (selectedChapter === "all") return validBase;
-    return validBase.filter((q) => q.chapter === selectedChapter);
-  }, [selectedChapter]);
+    return MCQ_BANK.filter((q) => {
+      if (selectedSection !== "all" && q.section !== selectedSection) return false;
+      if (selectedSubTopic !== "all" && q.chapter !== selectedSubTopic) return false;
+      if (wrongOnly && !wrongIds.has(q.id)) return false;
+      return true;
+    });
+  }, [selectedSection, selectedSubTopic, wrongOnly, wrongIds]);
 
   // Quiz state
   const [questions, setQuestions] = useState<QuizQuestionInstance[]>(() => {
     if (savedDraft?.questions && savedDraft.questions.length > 0) {
       return savedDraft.questions;
     }
-    return buildQuizSet(MCQ_BANK.filter((q) => q.questionNumber && /^\d+$/.test(q.questionNumber)), 3);
+    return buildQuizSet(MCQ_BANK, 3);
   });
   const [currentIndex, setCurrentIndex] = useState<number>(() => savedDraft?.currentIndex || 0);
   const [selectedOption, setSelectedOption] = useState<string | null>(null);
@@ -139,18 +160,24 @@ export function DailyQuickQuiz({ onOpenFullGlossary, onOpenStudySpace }: DailyQu
         maxStreak,
         answersHistory,
         quizSize,
-        selectedChapter,
+        selectedSection,
+        selectedSubTopic,
       });
     }
-  }, [questions, currentIndex, score, streak, maxStreak, answersHistory, quizSize, selectedChapter, quizCompleted]);
+  }, [questions, currentIndex, score, streak, maxStreak, answersHistory, quizSize, selectedSection, selectedSubTopic, quizCompleted]);
 
   // Start new quiz
-  const handleStartNewQuiz = (newSize?: number, newChapter?: string) => {
+  const handleStartNewQuiz = (newSize?: number, newSection?: string, newSubTopic?: string) => {
     clearQuickQuizDraft();
     const size = newSize ?? quizSize;
-    const chapter = newChapter ?? selectedChapter;
-    const validBase = MCQ_BANK.filter((q) => q.questionNumber && /^\d+$/.test(q.questionNumber));
-    const pool = chapter === "all" ? validBase : validBase.filter((q) => q.chapter === chapter);
+    const section = newSection ?? selectedSection;
+    const sub = newSubTopic ?? selectedSubTopic;
+    const pool = MCQ_BANK.filter((q) => {
+      if (section !== "all" && q.section !== section) return false;
+      if (sub !== "all" && q.chapter !== sub) return false;
+      if (wrongOnly && !wrongIds.has(q.id)) return false;
+      return true;
+    });
     const newQuestions = buildQuizSet(pool, size);
 
     setQuestions(newQuestions);
@@ -172,6 +199,12 @@ export function DailyQuickQuiz({ onOpenFullGlossary, onOpenStudySpace }: DailyQu
     const current = questions[currentIndex];
     const isCorrect = option === current.correctAnswer;
 
+    // Track MCQ progress for Google Sheet sync
+    try {
+      const completed = Number(localStorage.getItem("ecbiz_mcq_completed") || "0") + 1;
+      localStorage.setItem("ecbiz_mcq_completed", String(completed));
+    } catch {}
+
     if (isCorrect) {
       setScore((s) => s + 1);
       setStreak((st) => {
@@ -179,10 +212,24 @@ export function DailyQuickQuiz({ onOpenFullGlossary, onOpenStudySpace }: DailyQu
         if (next > maxStreak) setMaxStreak(next);
         return next;
       });
+      // Remove from wrong list once mastered
+      setWrongIds((prev) => {
+        const next = new Set(prev);
+        next.delete(current.item.id);
+        try { localStorage.setItem(WRONG_KEY, JSON.stringify([...next])); } catch {}
+        return next;
+      });
       // Award study coins for answering correctly
       awardBonusStudyCoins(15);
     } else {
       setStreak(0);
+      // Track wrong question
+      setWrongIds((prev) => {
+        const next = new Set(prev);
+        next.add(current.item.id);
+        try { localStorage.setItem(WRONG_KEY, JSON.stringify([...next])); } catch {}
+        return next;
+      });
       // Effort reward for revision attempts
       awardBonusStudyCoins(5);
     }
@@ -289,7 +336,7 @@ export function DailyQuickQuiz({ onOpenFullGlossary, onOpenStudySpace }: DailyQu
                 type="button"
                 onClick={() => {
                   setQuizSize(size);
-                  handleStartNewQuiz(size, selectedChapter);
+                  handleStartNewQuiz(size, selectedSection, selectedSubTopic);
                 }}
                 className={`px-2.5 py-1 rounded-md font-mono font-bold transition-all cursor-pointer ${
                   quizSize === size
@@ -302,20 +349,39 @@ export function DailyQuickQuiz({ onOpenFullGlossary, onOpenStudySpace }: DailyQu
             ))}
           </div>
 
-          {/* Chapter Filter Dropdown */}
+          {/* Section Filter Dropdown */}
           <select
-            value={selectedChapter}
+            value={selectedSection}
             onChange={(e) => {
-              const ch = e.target.value;
-              setSelectedChapter(ch);
-              handleStartNewQuiz(quizSize, ch);
+              const sec = e.target.value;
+              setSelectedSection(sec);
+              setSelectedSubTopic("all");
+              handleStartNewQuiz(quizSize, sec, "all");
             }}
-            className="px-3 py-1.5 text-xs rounded-lg border border-[#E7E5E4] dark:border-neutral-700 bg-[#FAF9F6] dark:bg-black text-[#1C1917] dark:text-white font-medium max-w-[200px] truncate cursor-pointer"
+            className="px-3 py-1.5 text-xs rounded-lg border border-[#E7E5E4] dark:border-neutral-700 bg-[#FAF9F6] dark:bg-black text-[#1C1917] dark:text-white font-medium max-w-[160px] truncate cursor-pointer"
           >
-            <option value="all">All 25 Chapters ({MCQ_BANK.length})</option>
-            {allChapters.map((ch, idx) => (
-              <option key={idx} value={ch}>
-                {ch}
+            <option value="all">All Sections ({MCQ_BANK.length})</option>
+            {allSections.map((sec, idx) => (
+              <option key={idx} value={sec}>
+                Section {sec}
+              </option>
+            ))}
+          </select>
+
+          {/* Sub-topic Filter Dropdown */}
+          <select
+            value={selectedSubTopic}
+            onChange={(e) => {
+              const sub = e.target.value;
+              setSelectedSubTopic(sub);
+              handleStartNewQuiz(quizSize, selectedSection, sub);
+            }}
+            className="px-3 py-1.5 text-xs rounded-lg border border-[#E7E5E4] dark:border-neutral-700 bg-[#FAF9F6] dark:bg-black text-[#1C1917] dark:text-white font-medium max-w-[220px] truncate cursor-pointer"
+          >
+            <option value="all">All Sub-topics</option>
+            {subTopicsForSelection.map((sub, idx) => (
+              <option key={idx} value={sub}>
+                {sub}
               </option>
             ))}
           </select>
@@ -327,6 +393,23 @@ export function DailyQuickQuiz({ onOpenFullGlossary, onOpenStudySpace }: DailyQu
             className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-[#D6D3D1] dark:border-neutral-700 bg-white dark:bg-black hover:bg-[#F5F5F4] dark:hover:bg-neutral-800 text-[#0F2042] dark:text-white transition-colors cursor-pointer"
           >
             ↺ Refresh
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              const next = !wrongOnly;
+              setWrongOnly(next);
+              handleStartNewQuiz(quizSize, selectedSection, selectedSubTopic);
+            }}
+            title="Practice only questions you have gotten wrong"
+            className={`px-3 py-1.5 text-xs font-semibold rounded-lg border transition-colors cursor-pointer ${
+              wrongOnly
+                ? "bg-rose-600 text-white border-rose-600"
+                : "bg-white dark:bg-black border-[#D6D3D1] dark:border-neutral-700 text-[#0F2042] dark:text-white hover:bg-[#F5F5F4] dark:hover:bg-neutral-800"
+            }`}
+          >
+            {wrongOnly ? "Wrong Only ✓" : "Wrong Only"}
           </button>
         </div>
       </div>

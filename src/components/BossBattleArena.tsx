@@ -2318,7 +2318,7 @@ export const BossBattleArena: React.FC<BossBattleArenaProps> = ({
                     >
                       {gameState === "revive_challenge"
                         ? `REVIVE TRIAL · ${reviveCorrect}/${REVIVE_REQUIRED_CORRECT} CORRECT · Q#${activeQuestion.questionNumber}`
-                        : `CAMBRIDGE BUSINESS QUESTION ATTACK · #${activeQuestion.questionNumber} / 129`}
+                        : `CAMBRIDGE BUSINESS QUESTION ATTACK · #${activeQuestion.questionNumber} / ${MCQ_BANK.length}`}
                     </div>
                     <div className="text-xs font-semibold text-neutral-300">
                       {gameState === "revive_challenge"

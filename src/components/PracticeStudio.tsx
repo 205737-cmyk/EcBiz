@@ -643,8 +643,13 @@ export function PracticeStudio({
   // Live Rule Matching Preview as student types
   const liveAppScan = useMemo(() => {
     if (practiceMode !== "paper1_database") return { passed: true, foundWords: [] };
-    return scanApplicationKeywords(studentAnswer, activePaper1Question.qwen_marking_keys?.valid_app_words);
-  }, [studentAnswer, activePaper1Question, practiceMode]);
+    return scanApplicationKeywords(
+      studentAnswer,
+      activePaper1Question.qwen_marking_keys?.valid_app_words,
+      activePaper1Scenario.scenario_stem,
+      activePaper1Question.mark_value >= 4 ? 2 : 0
+    );
+  }, [studentAnswer, activePaper1Question, activePaper1Scenario, practiceMode]);
 
   const liveEvalScan = useMemo(() => {
     if (practiceMode !== "paper1_database" || activePaper1Question.mark_value !== 8) {
@@ -744,9 +749,9 @@ export function PracticeStudio({
           validAppWords = extractVerifiedAppWords(vqCase, vq);
         }
         const ao1Max = 2;
-        const ao2Max = targetMarks >= 4 ? 2 : 0;
+        const ao2Max = targetMarks >= 12 ? 3 : targetMarks >= 4 ? 2 : 0;
         const ao3Max = targetMarks >= 12 ? 4 : targetMarks === 8 && vq.paper === 2 ? 4 : targetMarks >= 6 ? 2 : 0;
-        const ao4Max = targetMarks >= 12 ? 4 : targetMarks === 8 && vq.paper === 1 ? 2 : 0;
+        const ao4Max = targetMarks >= 12 ? 3 : targetMarks === 8 && vq.paper === 1 ? 2 : 0;
         deterministicRules = {
           ...(validAppWords?.length ? { if_app_words_missing: "Cap AO2 Application score at 0" } : {}),
           ...(ao4Max > 0 ? { if_no_eval_word: "Cap AO4 Evaluation score at 0" } : {}),
@@ -2074,6 +2079,19 @@ export function PracticeStudio({
                 title="Your Submitted Response — Live AO Structure Analysis"
                 text={studentAnswer}
                 isStudentAnswer={true}
+                validAppWords={
+                  practiceMode === "paper1_database"
+                    ? activePaper1Question.qwen_marking_keys?.valid_app_words || []
+                    : undefined
+                }
+                caseContext={
+                  practiceMode === "paper1_database"
+                    ? activePaper1Scenario.scenario_stem
+                    : practiceMode === "verified_archive"
+                    ? activeVerifiedQuestion?.case_context
+                    : undefined
+                }
+                ao2Max={evaluationResult.aoBreakdown.ao2.max}
               />
             )}
           </div>

@@ -6,11 +6,13 @@ import {
   RuleEnforcementResult,
 } from "../types";
 import {
+  CALIBRATED_CAMBRIDGE_SYSTEM_PROMPT,
+  buildChecklistUserPrompt,
   evaluateEssayWebLLM,
-  formatRulePreScanForPrompt,
   getActiveQwenConfig,
+  parseChecklistResponse,
+  QwenChecklistResult,
   runQwenChatCompletion,
-  RulePreScanContext,
   WebLLMEvaluationError,
 } from "./webllm";
 import { Paper1DeterministicRules } from "../data/paper1-database";
@@ -58,33 +60,86 @@ function normalizeForMatching(text: string): string {
     .replace(/\s+/g, " ");
 }
 
-/**
- * Extracts fallback proper nouns & numeric facts from caseContext when explicit valid_app_words aren't passed.
- */
-function extractFallbackAppWords(caseContext: string): string[] {
-  if (!caseContext || !caseContext.trim()) return [];
-  const stopCaps = new Set([
-    "The", "This", "That", "These", "Those", "In", "On", "At", "To", "For", "From", "With",
-    "By", "As", "An", "And", "But", "Or", "If", "It", "Its", "Each", "Every", "Many",
-    "Most", "Some", "All", "One", "Two", "Three", "Four", "Five", "Six", "Country",
-    "Company", "Business", "Context", "Overview", "Current", "Human", "Exit", "New",
-    "Today", "However", "Although", "Despite", "Overall", "Therefore", "Because",
-    "Initiative", "Appendix", "Table", "Figure", "Year", "Years", "Month", "Months",
-    "Weekly", "Annual", "Average", "Total",
-  ]);
-  const tokens = new Set<string>();
-  const numMatches =
-    caseContext.match(/\$?\d[\d,.]*(?:\s*(?:million|billion|m|k|%|workers|employees|staff|shops|cafes|units|stores|branches|mines|hours|years))?/gi) || [];
-  for (const n of numMatches) {
-    const clean = n.trim();
-    if (clean.length >= 2) tokens.add(clean);
-  }
-  const capMatches = caseContext.match(/\b[A-Z][A-Za-z0-9&-]{2,}\b/g) || [];
-  for (const w of capMatches) {
-    if (!stopCaps.has(w)) tokens.add(w);
-  }
-  return Array.from(tokens).slice(0, 12);
-}
+const GENERIC_CASE_CONTEXT_WORDS = new Set([
+  "the", "this", "that", "these", "those", "in", "on", "at", "to", "for", "from", "with",
+  "by", "as", "an", "and", "but", "or", "if", "it", "its", "each", "every", "many",
+  "most", "some", "all", "one", "two", "three", "four", "five", "six", "seven", "eight",
+  "country", "company", "business", "context", "overview", "current", "human", "exit", "new",
+  "today", "however", "although", "despite", "overall", "therefore", "because", "whereas",
+  "initiative", "appendix", "appendices", "table", "figure", "year", "years", "month", "months",
+  "week", "weeks", "weekly", "annual", "annually", "average", "total", "percent", "percentage",
+  "million", "billion", "option", "options", "method", "methods", "strategy", "strategies",
+  "sector", "primary", "secondary", "tertiary", "revenue", "profit", "profits", "sales",
+  "cost", "costs", "price", "prices", "capital", "reserves", "budget", "overheads", "growth",
+  "survival", "expansion", "decision", "decisions", "management", "manager", "managers",
+  "director", "directors", "owner", "owners", "partner", "partners", "partnership",
+  "shareholder", "shareholders", "stakeholder", "stakeholders", "dividend", "dividends",
+  "worker", "workers", "employee", "employees", "staff", "workforce", "customer", "customers",
+  "client", "clients", "supplier", "suppliers", "competitor", "competitors", "market", "markets",
+  "product", "products", "service", "services", "demand", "supply", "quality", "control",
+  "research", "training", "objective", "objectives", "conflict", "conflicts", "challenge",
+  "challenges", "dilemma", "problem", "problems", "issue", "issues", "risk", "risks",
+  "benefit", "benefits", "advantage", "advantages", "disadvantage", "disadvantages",
+  "opportunity", "standard", "standards", "measure", "measures", "factor", "factors",
+  "short", "long", "term", "large", "small", "high", "low", "higher", "lower", "better",
+  "best", "worse", "worst", "full", "time", "part", "local", "global", "national", "city",
+  "center", "centre", "area", "region", "regional", "district", "port", "major", "minor",
+  "good", "goods", "main", "core", "key", "other", "another", "furthermore", "also", "while",
+  "currently", "recently", "presently", "wants", "want", "needs", "need", "plans", "plan",
+  "prefers", "prefer", "considering", "consider", "evaluating", "evaluate", "weighing",
+  "weigh", "facing", "faces", "creating", "creates", "generating", "generates", "employing",
+  "employs", "operating", "operates", "founded", "managed", "owned", "based", "established",
+  "allocated", "converting", "converted", "exiting", "scaling", "scale", "limited", "private",
+  "public", "sole", "trader", "franchise", "franchisee", "franchisor", "royalty", "grant",
+  "loan", "overdraft", "equity", "shares", "debt", "interest", "rate", "rates", "union", "unions",
+  "imports", "exports", "social", "enterprise", "community", "government", "support", "advice",
+  "failure", "success", "size", "numbers", "values", "value", "amount", "amounts", "level",
+  "levels", "system", "systems", "process", "processes", "operation", "operations", "activity",
+  "activities", "information", "data", "report", "reports", "increase", "increased", "increasing",
+  "decrease", "decreased", "decreasing", "reduce", "reduced", "reducing", "improve", "improved",
+  "improving", "growing", "declining", "rapidly", "quickly", "slowly", "significantly",
+  "severely", "strict", "strong", "weak", "initial", "ongoing", "permanent", "additional",
+  "extra", "new", "old", "existing", "established", "recognised", "recognized", "traditional",
+  "modern", "commercial", "industrial", "corporate", "financial", "operational", "strategic",
+  "internal", "external", "relative", "future", "long-term", "short-term", "full-time",
+  "part-time", "start-up", "low-cost", "high-quality", "large-scale", "decision-making",
+  "break-even", "breakeven", "ltd", "plc", "inc", "corp", "group", "co",
+]);
+
+const CONCRETE_CASE_NOUNS = new Set([
+  "kiln", "kilns", "clay", "pottery", "ceramic", "ceramics", "tableware", "vases", "vase",
+  "showroom", "workshop", "studio", "artisan", "artisans", "craft", "crafts", "guilds",
+  "truck", "trucks", "driver", "drivers", "refrigerated", "cold-storage", "produce", "fleet",
+  "farming", "farm", "farms", "agricultural", "agriculture", "cornstarch", "packaging",
+  "plastic", "plastics", "molding", "machinery", "machine", "machines", "chemical",
+  "laboratory", "technician", "technicians", "cleaning", "janitorial", "sanitization",
+  "offices", "office", "cotton", "fabric", "fabrics", "garment", "garments", "weaving",
+  "looms", "loom", "textiles", "textile", "vans", "van", "electric", "delivery", "assembly",
+  "vehicle", "vehicles", "electronic", "electronics", "computer", "computers", "hardware",
+  "refurbish", "refurbished", "circuit", "scanner", "diagnostic", "literacy", "youth",
+  "ocean", "fish", "fishing", "trawler", "trawlers", "seafood", "freeze", "frozen", "shops",
+  "shop", "carpenter", "woodworker", "woodworkers", "wooden", "furniture", "cabinetry",
+  "wood-router", "router", "timber", "lumber", "logger", "loggers", "sawmill", "mill",
+  "pallet", "pallets", "espresso", "coffee", "roastery", "beans", "cafe", "cafes",
+  "bakery", "bread", "pastry", "pastries", "gelato", "dairy", "milk", "cheese", "solar",
+  "panel", "panels", "battery", "batteries", "charger", "bioreactor", "bioreactors",
+  "bio-engineer", "bio-engineers", "engineer", "engineers", "robot", "robots", "warehouse",
+  "warehouses", "factory", "factories", "plant", "plants", "store", "stores", "restaurant",
+  "restaurants", "hotel", "hotels", "rooms", "guests", "airline", "airlines", "ferry",
+  "mine", "mines", "quarry", "tractor", "greenhouse", "leather", "shoes", "clothing",
+  "bicycles", "motorcycles", "boats", "drones", "cameras", "phones", "tablets", "pharmacy",
+  "clinic", "gym", "salon", "printing", "books", "paper", "glass", "steel", "aluminum",
+  "tea", "cocoa", "chocolate", "juice", "bottles", "cans", "waste", "recycling", "recycle",
+  "hand-painted", "handcrafted", "biodegradable", "eco-friendly", "automated",
+]);
+
+const COMPANY_SUFFIX_WORDS = new Set([
+  "ltd", "plc", "inc", "co", "corp", "corporation", "group", "holdings", "motors",
+  "mobility", "tech", "robotics", "systems", "foods", "airlines", "logistics", "retail",
+  "solutions", "industries", "enterprises", "treats", "brew", "cafe", "coffee",
+  "services", "works", "innovations", "textiles", "seafoods", "furniture", "studios",
+  "ventures", "supplies", "craft", "pottery",
+]);
 
 export interface ActiveCaseContextSet {
   validAppWords?: string[];
@@ -122,39 +177,126 @@ const EXCLUDED_CONTEXT_ACRONYMS = new Set([
   "JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC",
 ]);
 
-const GENERIC_ENTITY_STOPWORDS = new Set([
-  "Private Limited",
-  "Public Limited",
-  "Managing Director",
-  "Statement of Financial Position",
-  "Long-Term Bank",
-  "Short-Term Bank",
-  "Cash Flow",
-  "Market Research",
-  "Quality Control",
-  "Quality Assurance",
-]);
+/**
+ * Identifies business/brand names & standalone acronyms in caseContext so
+ * pure name-dropping (e.g. "TimberCraft should...") cannot score AO2 marks.
+ */
+export function extractCompanyNames(caseContext?: string): Set<string> {
+  const names = new Set<string>();
+  if (!caseContext || !caseContext.trim()) return names;
+
+  const addName = (raw: string, includeDistinctiveParts = false) => {
+    const clean = raw.replace(/[.,;:]+$/g, "").replace(/\s+/g, " ").trim();
+    if (!clean || clean.length < 2) return;
+    names.add(clean.toLowerCase());
+    if (includeDistinctiveParts) {
+      for (const tok of clean.split(/\s+/)) {
+        const lowerTok = tok.replace(/[^A-Za-z0-9&-]/g, "").toLowerCase();
+        if (
+          lowerTok.length >= 3 &&
+          !COMPANY_SUFFIX_WORDS.has(lowerTok) &&
+          !GENERIC_CASE_CONTEXT_WORDS.has(lowerTok) &&
+          !CONCRETE_CASE_NOUNS.has(lowerTok)
+        ) {
+          names.add(lowerTok);
+        }
+      }
+    }
+  };
+
+  // 1. Name paired with acronym: "BioCell Tech (BCT)"
+  const parenEntityRegex =
+    /\b([A-Z][A-Za-z0-9&'.-]*(?:\s+[A-Z][A-Za-z0-9&'.-]*){0,3})\s*\(([A-Z]{2,6})\)/g;
+  let parenMatch: RegExpExecArray | null;
+  while ((parenMatch = parenEntityRegex.exec(caseContext)) !== null) {
+    addName(parenMatch[1], true);
+    if (!EXCLUDED_CONTEXT_ACRONYMS.has(parenMatch[2])) {
+      addName(parenMatch[2], false);
+    }
+  }
+
+  // 2. Standalone business acronyms (e.g. "BCT", "TT", "VB")
+  const acronymMatches = caseContext.match(/\b[A-Z]{2,6}\b/g) || [];
+  for (const a of acronymMatches) {
+    if (!EXCLUDED_CONTEXT_ACRONYMS.has(a)) {
+      addName(a, false);
+    }
+  }
+
+  // 3. CamelCase brand names ("TimberCraft", "SolarFleet", "EcoDrive", "CleanSpace")
+  const camelMatches = caseContext.match(/\b[A-Z][a-z]+[A-Z][A-Za-z0-9]*\b/g) || [];
+  for (const c of camelMatches) {
+    addName(c, false);
+  }
+
+  // 4. Multi-word entity ending in corporate/brand suffix ("Orient Textiles Ltd", "EcoDrive Motors")
+  const suffixPattern =
+    /\b([A-Z][A-Za-z0-9&'.-]+(?:\s+[A-Z][A-Za-z0-9&'.-]+){0,2}\s+(?:Motors|Mobility|Tech|Robotics|Group|Systems|Foods|Airlines|Logistics|Retail|Holdings|Solutions|Industries|Enterprises|Treats|Brew|Cafe|Coffee|Services|Works|Innovations|Textiles|Seafoods|Furniture|Studios|Ventures|Supplies|Co\.?|Ltd\.?|Plc\.?|Inc\.?|Corp\.?))\b/g;
+  let sufMatch: RegExpExecArray | null;
+  while ((sufMatch = suffixPattern.exec(caseContext)) !== null) {
+    const full = sufMatch[1].trim();
+    addName(full, true);
+    const withoutLegal = full.replace(/\s+(?:Ltd|Plc|Inc|Co|Corp)\.?$/i, "").trim();
+    if (withoutLegal && withoutLegal !== full) {
+      addName(withoutLegal, true);
+    }
+  }
+
+  // 5. Capitalized subject at start of "X is a ...", "X operates ...", "X employs ..."
+  const subjectRegex =
+    /\b([A-Z][A-Za-z0-9'&-]+(?:\s+[A-Z][A-Za-z0-9'&-]+){0,2})\s+(?:is\s+a|is\s+an|owns|operates|produces|manufactures|employs|sells|provides|wants\s+to|plans\s+to|needs\s+to|was\s+founded)\b/g;
+  let subMatch: RegExpExecArray | null;
+  while ((subMatch = subjectRegex.exec(caseContext)) !== null) {
+    const subj = subMatch[1].trim();
+    const firstLower = subj.split(/\s+/)[0].toLowerCase();
+    if (!GENERIC_CASE_CONTEXT_WORDS.has(firstLower)) {
+      addName(subj, true);
+    }
+  }
+
+  return names;
+}
+
+function isStandaloneCompanyToken(
+  token: string,
+  detectedCompanyNames: Set<string>
+): boolean {
+  const cleanLower = token.replace(/[.,;:]+$/g, "").replace(/\s+/g, " ").trim().toLowerCase();
+  if (!cleanLower) return false;
+  if (detectedCompanyNames.has(cleanLower)) return true;
+  // CamelCase single brand word (e.g. "TimberCraft", "SolarFleet")
+  if (/^[A-Z][a-z]+[A-Z][A-Za-z0-9]*$/.test(token.trim())) return true;
+  // Standalone short uppercase business acronym not in economic/syllabus acronyms (e.g. "BCT", "TT")
+  if (/^[A-Z]{2,5}$/.test(token.trim()) && !EXCLUDED_CONTEXT_ACRONYMS.has(token.trim())) {
+    return true;
+  }
+  return false;
+}
 
 /**
  * Extracts concrete business-specific facts (currencies, percentages, ratios,
- * quantified metrics, acronyms, and named businesses) from the case study stem & appendices.
+ * quantified metrics, and key domain nouns) from the case study stem & appendices,
+ * explicitly EXCLUDING standalone company names so pure name-dropping earns 0 AO2.
  */
 export function extractCaseContextFacts(caseContext?: string): string[] {
   if (!caseContext || !caseContext.trim()) return [];
   const facts: string[] = [];
   const seenLower = new Set<string>();
+  const companyNames = extractCompanyNames(caseContext);
 
   const addFact = (raw: string) => {
     const clean = raw.replace(/\s+/g, " ").trim();
     if (!clean || clean.length < 2) return;
     const key = clean.toLowerCase();
+    if (isStandaloneCompanyToken(clean, companyNames)) return;
+    if (GENERIC_CASE_CONTEXT_WORDS.has(key) || GENERIC_FILLER_WORDS.has(key)) return;
     if (!seenLower.has(key)) {
       seenLower.add(key);
       facts.push(clean);
     }
   };
 
-  // 1. Currency & scaled numbers ($500,000, $1.1 million, $0.5m, $600.00)
+  // 1. Currency & scaled numbers ($500,000, $1.1 million, $0.5m, $600.00, $75,000)
   const currencyMatches =
     caseContext.match(/[$£€]\s*\d[\d,]*(?:\.\d+)?(?:\s*(?:million|billion|bn|m|k))?(?![A-Za-z0-9_])/gi) || [];
   for (const m of currencyMatches) addFact(m);
@@ -164,56 +306,57 @@ export function extractCaseContextFacts(caseContext?: string): string[] {
     caseContext.match(/(?<![A-Za-z0-9_.$£€])\d[\d,]*(?:\.\d+)?\s*(?:million|billion)(?![A-Za-z0-9_])/gi) || [];
   for (const m of scaledMatches) addFact(m);
 
-  // 3. Percentages & financial ratios (e.g. "4%", "3.5%", "3.17:1")
+  // 3. Percentages & financial ratios (e.g. "4%", "3.5%", "3.17:1", "15%")
   const pctMatches = caseContext.match(/(?<![A-Za-z0-9_.])\d+(?:\.\d+)?%/g) || [];
   for (const m of pctMatches) addFact(m);
 
   const ratioMatches = caseContext.match(/\b\d+(?:\.\d+)?:\d+(?:\.\d+)?\b/g) || [];
   for (const m of ratioMatches) addFact(m);
 
-  // 4. Quantified staff / output / facility metrics (e.g. "30 bio-engineers", "50 assembly line technicians", "200 bioreactor units")
+  // 4. Quantified staff / output / facility metrics
   const quantifiedMatches =
     caseContext.match(
-      /(?<![A-Za-z0-9_.])\d[\d,]*(?:\.\d+)?\s+(?:[a-z]+(?:-[a-z]+)?\s+){0,2}(?:bio-engineers|engineers|technicians|developers|workers|employees|staff|managers|directors|bioreactors|bioreactor\s+units|robots|units|vans|vehicles|cars|trucks|buses|cafes|coffee\s+shops|shops|stores|branches|restaurants|hotels|factories|plants|warehouses|machines|mines|ships|planes|customers|clients|orders|lines)\b/gi
+      /(?<![A-Za-z0-9_.])\d[\d,]*(?:\.\d+)?\s+(?:[a-z]+(?:-[a-z]+)?\s+){0,2}(?:bio-engineers|engineers|technicians|developers|artisans|craftspeople|craftsmen|potters|bakers|chefs|farmers|fishermen|loggers|miners|drivers|couriers|woodworkers|carpenters|workers|employees|staff|managers|directors|bioreactors|bioreactor\s+units|robots|units|vans|vehicles|cars|trucks|buses|trawlers|boats|kilns|ovens|looms|scanners|cafes|coffee\s+shops|shops|stores|branches|restaurants|hotels|factories|plants|warehouses|workshops|showrooms|machines|mines|ships|planes|customers|clients|orders|lines)\b/gi
     ) || [];
   for (const m of quantifiedMatches) addFact(m);
 
-  // 5. Business name paired with acronym: e.g. "BioCell Tech (BCT)"
-  const parenEntityRegex = /\b([A-Z][A-Za-z0-9&'-]*(?:\s+[A-Z][A-Za-z0-9&'-]*){0,3})\s*\(([A-Z]{2,6})\)/g;
-  let parenMatch: RegExpExecArray | null;
-  while ((parenMatch = parenEntityRegex.exec(caseContext)) !== null) {
-    const name = parenMatch[1].trim();
-    const acronym = parenMatch[2].trim();
-    if (!GENERIC_ENTITY_STOPWORDS.has(name) && name.length >= 3) {
-      addFact(name);
-    }
-    if (!EXCLUDED_CONTEXT_ACRONYMS.has(acronym)) {
-      addFact(acronym);
+  // 5. Standalone multi-digit / comma numeric values (e.g. "160,000", "250,000") excluding syllabus/years
+  const commaNumbers = caseContext.match(/\b\d{1,3}(?:,\d{3})+(?:\.\d+)?\b/g) || [];
+  for (const n of commaNumbers) addFact(n);
+
+  // 6. Concrete domain nouns from scenario lexicon & hyphenated nouns (e.g. "kiln", "clay", "artisans", "cold-storage", "wood-router")
+  const hyphenMatches = caseContext.match(/\b[a-z]{3,}-[a-z]{3,}\b/gi) || [];
+  for (const h of hyphenMatches) {
+    const lowerH = h.toLowerCase();
+    if (!GENERIC_CASE_CONTEXT_WORDS.has(lowerH) && !isStandaloneCompanyToken(h, companyNames)) {
+      addFact(lowerH);
     }
   }
 
-  // 6. Standalone business acronyms (e.g. "BCT", "VR")
-  const acronymMatches = caseContext.match(/\b[A-Z]{2,6}\b/g) || [];
-  for (const a of acronymMatches) {
-    if (!EXCLUDED_CONTEXT_ACRONYMS.has(a)) {
-      addFact(a);
+  const wordTokens = caseContext.toLowerCase().match(/\b[a-z]{3,}\b/g) || [];
+  for (const w of wordTokens) {
+    if (CONCRETE_CASE_NOUNS.has(w) && !companyNames.has(w)) {
+      addFact(w);
     }
   }
 
-  // 7. CamelCase brand names & multi-word company names (e.g. "SolarFleet", "SolarFleet Mobility", "EcoDrive Motors")
-  const companyPhraseMatches =
-    caseContext.match(
-      /\b[A-Z][A-Za-z0-9&'-]+(?:\s+[A-Z][A-Za-z0-9&'-]+){0,2}\s+(?:Motors|Mobility|Tech|Robotics|Group|Systems|Foods|Airlines|Logistics|Retail|Holdings|Solutions|Industries|Enterprises|Treats|Brew|Cafe|Coffee)\b/g
-    ) || [];
-  for (const p of companyPhraseMatches) {
-    if (!GENERIC_ENTITY_STOPWORDS.has(p.trim())) {
-      addFact(p);
+  // 7. Nouns immediately following production/acquisition/asset verbs ("produces X", "installing Y", "acquiring Z")
+  const verbCueRegex =
+    /\b(?:produces?|manufactures?|crafts?|bakes?|brews?|processes?|recycles?|refurbishes?|transports?|installing|install|purchasing|purchase|buying|acquiring|acquire|building|build|extend(?:ing)?)\s+(?:a|an|the|her|his|their|new|automated|commercial|electric|custom|eco-friendly|wooden|woven|hand-painted|ceramic|biodegradable|digital|diagnostic|ocean|fresh|cold-storage|refrigerated|\s){0,4}([a-z]{4,}(?:\s+[a-z]{4,})?)/gi;
+  let vMatch: RegExpExecArray | null;
+  while ((vMatch = verbCueRegex.exec(caseContext)) !== null) {
+    const phrase = vMatch[1].trim().toLowerCase();
+    for (const tok of phrase.split(/\s+/)) {
+      if (
+        tok.length >= 4 &&
+        !GENERIC_CASE_CONTEXT_WORDS.has(tok) &&
+        !GENERIC_FILLER_WORDS.has(tok) &&
+        !companyNames.has(tok) &&
+        !/(?:ly|tion|sion|ment|ness|ity|ous|ive|able|ing|ed)$/.test(tok)
+      ) {
+        addFact(tok);
+      }
     }
-  }
-
-  const camelMatches = caseContext.match(/\b[A-Z][a-z]+[A-Z][A-Za-z0-9]*\b/g) || [];
-  for (const c of camelMatches) {
-    addFact(c);
   }
 
   return facts;
@@ -241,7 +384,7 @@ function getMetricDedupeSignature(phrase: string): string | null {
   if (pctMatch) {
     return `pct:${pctMatch[1]}%`;
   }
-  const unitNumMatch = lower.match(/\b(\d[\d,]*(?:\.\d+)?)\s+(?:[a-z-]+\s+){0,2}(?:units|bioreactors|technicians|engineers|bio-engineers|vans|cafes|shops|workers|employees|staff)\b/);
+  const unitNumMatch = lower.match(/\b(\d[\d,]*(?:\.\d+)?)\s+(?:[a-z-]+\s+){0,2}(?:units|bioreactors|technicians|engineers|bio-engineers|artisans|vans|cafes|shops|workers|employees|staff)\b/);
   if (unitNumMatch) {
     return `unitnum:${unitNumMatch[1].replace(/,/g, "")}`;
   }
@@ -251,6 +394,7 @@ function getMetricDedupeSignature(phrase: string): string | null {
 /**
  * Resolves the single authoritative caseKeywords / contextPhrases list shared between
  * the AO2 grading scanner and the live AOHighlightViewer.
+ * Explicitly excludes standalone company names so pure name-dropping earns 0 AO2.
  */
 export function getActiveCaseContextKeywords(
   activeSet?: ActiveCaseContextSet | string[]
@@ -263,7 +407,10 @@ export function getActiveCaseContextKeywords(
     return [];
   }
 
-  const curated = (normalized.validAppWords || []).map((w) => w.trim()).filter(Boolean);
+  const companyNames = extractCompanyNames(normalized.caseContext);
+  const curated = (normalized.validAppWords || [])
+    .map((w) => w.trim())
+    .filter((w) => Boolean(w) && !isStandaloneCompanyToken(w, companyNames));
   const extracted = extractCaseContextFacts(normalized.caseContext);
 
   const result: string[] = [];
@@ -766,14 +913,49 @@ function scanCausalAnalysis(text: string): {
 }
 
 /**
+ * Splits a candidate essay into logical paragraphs, merging standalone short headings
+ * (e.g. "Recommendation", "Conclusion:") with their following paragraph body.
+ */
+export function splitEssayParagraphs(answer: string): string[] {
+  const doubleNewlineBlocks = answer
+    .split(/\n\s*\n+/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+
+  const rawBlocks =
+    doubleNewlineBlocks.length >= 2
+      ? doubleNewlineBlocks
+      : answer
+          .split(/\n+/)
+          .map((p) => p.trim())
+          .filter(Boolean);
+
+  const merged: string[] = [];
+  for (let i = 0; i < rawBlocks.length; i++) {
+    const block = rawBlocks[i];
+    const words = block.split(/\s+/).filter(Boolean).length;
+    const isShortHeading =
+      words <= 5 &&
+      i + 1 < rawBlocks.length &&
+      (/^(?:recommendation|conclusion|summary|option\s*\d+|method\s*\d+|choice|final\s+decision)\b/i.test(block) ||
+        /:$/.test(block));
+
+    if (isShortHeading) {
+      merged.push(`${block}\n${rawBlocks[i + 1]}`);
+      i++;
+    } else {
+      merged.push(block);
+    }
+  }
+  return merged;
+}
+
+/**
  * Extracts strictly the final paragraph for AO4 Evaluation checks.
  * Never allows Paragraph 1 balancing/evaluation terms (e.g. "however") to leak into AO4.
  */
 export function extractFinalParagraph(answer: string): string {
-  const rawParagraphs = answer
-    .split(/\n\s*\n+|\n+/)
-    .map((p) => p.trim())
-    .filter(Boolean);
+  const rawParagraphs = splitEssayParagraphs(answer);
 
   if (rawParagraphs.length >= 2) {
     return rawParagraphs[rawParagraphs.length - 1];
@@ -936,6 +1118,11 @@ const P2_CAUSAL_LINKS = [
   "so that",
   "because of this",
   "due to this",
+  "could reduce",
+  "could cause",
+  "would reduce",
+  "would cause",
+  "making it",
   "forcing the business",
   "forcing it to",
   "enabling the business",
@@ -946,12 +1133,12 @@ const P2_CAUSAL_LINKS = [
 ];
 
 const P2_CAUSAL_VERBS_REGEX =
-  /\b(leads?\s+to|causes?|causing|results?\s+in|resulting\s+in|reduces?|reducing|increases?|increasing|lowers?|lowering|raises?|raising|improves?|improving|boosts?|boosting|prevents?|preventing|avoids?|avoiding|protects?|protecting|drives?|driving|squeezes?|squeezing|damages?|damaging|harms?|harming|delays?|delaying|forces?|forcing|allows?|allowing|enables?|enabling|helps?|helping|generates?|generating|erodes?|eroding|attracts?|attracting|retains?|retaining|hurts?|hurting|cuts?|cutting|stimulates?|stimulating|mitigates?|mitigating|elevates?|elevating|makes?\s+it\s+(?:harder|easier))\b/gi;
+  /\b(leads?\s+to|causes?|causing|results?\s+in|resulting\s+in|reduces?|reducing|increases?|increasing|lowers?|lowering|raises?|raising|improves?|improving|boosts?|boosting|prevents?|preventing|avoids?|avoiding|protects?|protecting|preserves?|preserving|covers?|covering|worsens?|worsening|drives?|driving|squeezes?|squeezing|damages?|damaging|harms?|harming|delays?|delaying|forces?|forcing|allows?|allowing|enables?|enabling|ensures?|ensuring|helps?|helping|generates?|generating|erodes?|eroding|attracts?|attracting|retains?|retaining|hurts?|hurting|cuts?|cutting|stimulates?|stimulating|mitigates?|mitigating|elevates?|elevating|making\s+it|makes?\s+it\s+(?:harder|easier))\b/gi;
 
 const P2_OPERATIONAL_MECHANISMS = [
   "defect", "defects", "rework", "error", "errors", "fault", "faults", "redesign", "redesigns",
   "waste", "wastage", "scrap", "quality", "reliability", "specifications", "requirements",
-  "productivity", "efficiency", "efficient", "output", "capacity", "bottleneck", "delay", "delays",
+  "productivity", "efficiency", "efficient", "output", "orders", "capacity", "bottleneck", "delay", "delays",
   "motivation", "motivated", "demotivate", "demotivated", "morale", "absenteeism", "turnover",
   "customer service", "satisfaction", "dissatisfaction", "loyalty", "brand image", "reputation",
   "feedback", "accurate", "accuracy", "bias", "tailor", "customise", "customize", "innovation",
@@ -961,17 +1148,19 @@ const P2_OPERATIONAL_MECHANISMS = [
   "workload", "communication", "decision-making", "decisions", "interest expense", "interest charges",
   "borrowing cost", "borrowing costs", "variable cost", "variable costs", "unit cost", "unit costs",
   "average cost", "short-term debt", "short-term debts", "mistakes", "service standards",
+  "overheads", "fixed overheads", "cost", "costs", "recalibration", "contracts", "leads",
 ];
 
 const P2_BUSINESS_IMPACTS = [
   "profit", "profits", "profitability", "profit margin", "profit margins", "gross margin", "net margin",
-  "cash flow", "cashflow", "liquidity", "insolvency", "bankruptcy", "survival", "survive",
-  "sales", "revenue", "sales revenue", "sales volume", "market share",
-  "competitiveness", "competitive advantage", "customer retention", "repeat purchase", "repeat sales",
-  "loss of customers", "lose customers", "lose sales", "unit cost", "unit costs", "average cost",
-  "rework cost", "rework costs", "break-even", "breakeven", "gearing", "return on capital",
-  "retained profit", "retained profits", "funding", "finance charges", "interest costs", "interest charges",
-  "net profit", "gross profit", "operating profit", "long-term growth", "market demand",
+  "cash flow", "cashflow", "liquidity", "working capital", "insolvency", "bankruptcy", "survival", "survive",
+  "failure", "failures", "sales", "revenue", "sales revenue", "sales volume", "market share",
+  "competitors", "competitor", "competitiveness", "competitive advantage", "customer retention",
+  "repeat purchase", "repeat sales", "loss of customers", "lose customers", "lose sales",
+  "unit cost", "unit costs", "average cost", "rework cost", "rework costs", "break-even", "breakeven",
+  "gearing", "return on capital", "retained profit", "retained profits", "funding", "finance charges",
+  "interest costs", "interest charges", "net profit", "gross profit", "operating profit",
+  "long-term growth", "market demand", "demand", "overheads", "cost", "costs", "output", "orders",
 ];
 
 export interface Paper2CausalChainScan {
@@ -979,73 +1168,109 @@ export interface Paper2CausalChainScan {
   singleStepReasons: number;
   matchedChains: string[];
   rejectedCostSpeedCount: number;
+  paragraphsWithAnalysis: number;
+  paragraphsWithValidatedChains: number;
+}
+
+function extractCausalSignalsFromText(lower: string): {
+  causalSignals: Set<string>;
+  linkHits: string[];
+  verbMatches: string[];
+  basicMarkerMatches: string[];
+} {
+  const linkHits = P2_CAUSAL_LINKS.filter((l) => lower.includes(l));
+  const verbMatches = lower.match(P2_CAUSAL_VERBS_REGEX) || [];
+  const basicMarkerMatches = BASIC_REASON_MARKERS.filter((m) =>
+    new RegExp(`\\b${m.replace(/\s+/g, "\\s+")}\\b`, "i").test(lower)
+  );
+  const causalSignals = new Set<string>([
+    ...linkHits,
+    ...verbMatches.map((v) => v.toLowerCase().trim()),
+    ...basicMarkerMatches,
+  ]);
+  return { causalSignals, linkHits, verbMatches, basicMarkerMatches };
+}
+
+function extractBusinessOutcomeHits(lower: string): {
+  opHits: string[];
+  impactHits: string[];
+  allHits: string[];
+} {
+  const opHits = P2_OPERATIONAL_MECHANISMS.filter((term) =>
+    new RegExp(`\\b${escapeRegExp(term).replace(/\s+/g, "\\s+")}\\b`, "i").test(lower)
+  );
+  const impactHits = P2_BUSINESS_IMPACTS.filter((term) =>
+    new RegExp(`\\b${escapeRegExp(term).replace(/\s+/g, "\\s+")}\\b`, "i").test(lower)
+  );
+  return {
+    opHits,
+    impactHits,
+    allHits: Array.from(new Set([...opHits, ...impactHits])),
+  };
 }
 
 /**
- * Strict Paper 2 AO3 Analysis Chain Detector:
- * Requires two-step cause-and-effect link: Action -> Operational Effect -> Business Impact.
- * Rejects bare cost/speed assertions (e.g. "booth fees incur high costs", "it is cheap and quick").
+ * Paper 2 AO3 Analysis Chain Detector:
+ * Detects both intra-sentence and cross-sentence consecutive two-step cause-and-effect chains
+ * (Causal/Consequence language in consecutive sentences/clauses + business outcome),
+ * while rejecting bare cost/speed assertions (e.g. "booth fees incur high costs", "it is cheap and quick").
  */
 export function scanPaper2CausalChains(answer: string): Paper2CausalChainScan {
-  const paragraphs = answer
-    .split(/\n\s*\n+|\n+/)
-    .map((p) => p.trim())
-    .filter(Boolean);
+  const paragraphs = splitEssayParagraphs(answer);
 
   let validatedChains = 0;
   let singleStepReasons = 0;
   let rejectedCostSpeedCount = 0;
   const matchedChains: string[] = [];
+  const analysisParagraphIndices = new Set<number>();
+  const validatedChainParagraphIndices = new Set<number>();
 
   const analyzeUnit = (
     unitText: string
   ): { isTwoStep: boolean; isSingleStep: boolean; matchedLink?: string; isBareCostSpeed: boolean } => {
     const lower = unitText.toLowerCase();
     const words = lower.split(/\s+/).filter(Boolean).length;
-    if (words < 6) {
+    if (words < 5) {
       return { isTwoStep: false, isSingleStep: false, isBareCostSpeed: false };
     }
 
-    const linkHits = P2_CAUSAL_LINKS.filter((l) => lower.includes(l));
-    const verbMatches = lower.match(P2_CAUSAL_VERBS_REGEX) || [];
-    const basicMarkerMatches = BASIC_REASON_MARKERS.filter((m) =>
-      new RegExp(`\\b${m.replace(/\s+/g, "\\s+")}\\b`, "i").test(lower)
-    );
-
-    // Count distinct causal transition signals across links, causal verbs, and basic reason markers
-    const causalSignals = new Set<string>([
-      ...linkHits,
-      ...verbMatches.map((v) => v.toLowerCase().trim()),
-      ...basicMarkerMatches,
-    ]);
-
-    const opHits = P2_OPERATIONAL_MECHANISMS.filter((term) =>
-      new RegExp(`\\b${term.replace(/\s+/g, "\\s+")}\\b`, "i").test(lower)
-    );
-    const impactHits = P2_BUSINESS_IMPACTS.filter((term) =>
-      new RegExp(`\\b${term.replace(/\s+/g, "\\s+")}\\b`, "i").test(lower)
-    );
+    const { causalSignals, linkHits, verbMatches, basicMarkerMatches } =
+      extractCausalSignalsFromText(lower);
+    const { opHits, impactHits, allHits } = extractBusinessOutcomeHits(lower);
 
     const hasBareCostOrSpeedLanguage =
       /\b(high(?:er)? costs?|incurs?\s+(?:high\s+)?(?:booth|travel|setup|initial)?\s*costs?|booth fees?|cheap and quick|quick and cheap|fast and cheap|cheap(?:er)?|quick(?:ly|er)?|saves?\s+(?:time|money)|costs?\s+a\s+lot|very\s+expensive|expensive|time[\s-]+consuming|minimal\s+cost|low\s+cost)\b/i.test(
         lower
       );
 
-    // Reject bare cost/speed statements without any operational mechanism + commercial consequence
-    if (hasBareCostOrSpeedLanguage && opHits.length === 0 && impactHits.length === 0) {
+    // Reject bare cost/speed statements without any causal step or operational/commercial consequence
+    if (
+      hasBareCostOrSpeedLanguage &&
+      causalSignals.size === 0 &&
+      opHits.length === 0 &&
+      impactHits.length === 0
+    ) {
       return { isTwoStep: false, isSingleStep: false, isBareCostSpeed: true };
     }
 
+    const clauses = unitText
+      .split(/[,;]+/)
+      .map((c) => c.trim().toLowerCase())
+      .filter((c) => c.split(/\s+/).length >= 3);
+    const clausesWithCausal = clauses.filter(
+      (c) => extractCausalSignalsFromText(c).causalSignals.size >= 1
+    ).length;
+
     const totalCausalSteps = causalSignals.size;
-    // Also require distinct domains (operational mechanism + commercial impact) for a valid 2-step chain
-    const hasOperationalToCommercialBridge =
-      opHits.length >= 1 && impactHits.length >= 1;
-    const hasMultiImpactChain =
-      impactHits.length >= 2 && totalCausalSteps >= 2 && words >= 14;
+    const hasOperationalToCommercialBridge = opHits.length >= 1 && impactHits.length >= 1;
+    const hasMultiOutcomeChain =
+      allHits.length >= 2 && totalCausalSteps >= 2 && words >= 12;
+    const hasMultiClauseCausalChain =
+      clausesWithCausal >= 2 && allHits.length >= 1 && totalCausalSteps >= 2 && words >= 12;
 
     if (
       totalCausalSteps >= 2 &&
-      (hasOperationalToCommercialBridge || hasMultiImpactChain) &&
+      (hasOperationalToCommercialBridge || hasMultiOutcomeChain || hasMultiClauseCausalChain) &&
       words >= 12
     ) {
       return {
@@ -1056,11 +1281,11 @@ export function scanPaper2CausalChains(answer: string): Paper2CausalChainScan {
       };
     }
 
-    // 1-step operational or commercial consequence (still excludes bare cost/speed)
+    // 1-step operational or commercial consequence (still excludes bare cost/speed with no causal reasoning)
     if (
       totalCausalSteps >= 1 &&
       (opHits.length >= 1 || impactHits.length >= 1) &&
-      !(hasBareCostOrSpeedLanguage && totalCausalSteps <= 1 && opHits.length === 0)
+      !(hasBareCostOrSpeedLanguage && totalCausalSteps <= 1 && opHits.length === 0 && impactHits.length === 0)
     ) {
       return {
         isTwoStep: false,
@@ -1077,7 +1302,8 @@ export function scanPaper2CausalChains(answer: string): Paper2CausalChainScan {
     };
   };
 
-  for (const para of paragraphs) {
+  for (let pIdx = 0; pIdx < paragraphs.length; pIdx++) {
+    const para = paragraphs[pIdx];
     const sentences = para
       .split(/(?<=[.!?])\s+|[;\n]+/)
       .map((s) => s.trim())
@@ -1085,20 +1311,56 @@ export function scanPaper2CausalChains(answer: string): Paper2CausalChainScan {
 
     const consumedIndices = new Set<number>();
 
-    // First pass: check 2-sentence sliding windows where sentence i+1 continues sentence i anaphorically
+    // First pass: check consecutive sentence pairs within each paragraph.
+    // If two consecutive sentences BOTH contain causal/consequence language AND at least one
+    // contains a business outcome (e.g. cost, output, orders, cash flow, liquidity, working capital,
+    // overheads, failure, demand, profit, sales, competitors), count as 1 developed two-step causal chain.
     for (let i = 0; i < sentences.length - 1; i++) {
       if (consumedIndices.has(i) || consumedIndices.has(i + 1)) continue;
-      const nextSentence = sentences[i + 1];
+
+      const s1 = sentences[i];
+      const s2 = sentences[i + 1];
+      const s1Lower = s1.toLowerCase();
+      const s2Lower = s2.toLowerCase();
+
+      const sig1 = extractCausalSignalsFromText(s1Lower);
+      const sig2 = extractCausalSignalsFromText(s2Lower);
+      const out1 = extractBusinessOutcomeHits(s1Lower);
+      const out2 = extractBusinessOutcomeHits(s2Lower);
+
+      const bothContainCausalLanguage =
+        sig1.causalSignals.size >= 1 && sig2.causalSignals.size >= 1;
+      const hasOutcomeInPair = out1.allHits.length >= 1 || out2.allHits.length >= 1;
+
+      if (bothContainCausalLanguage && hasOutcomeInPair) {
+        validatedChains++;
+        consumedIndices.add(i);
+        consumedIndices.add(i + 1);
+        analysisParagraphIndices.add(pIdx);
+        validatedChainParagraphIndices.add(pIdx);
+        const link =
+          sig1.linkHits[0] ||
+          sig2.linkHits[0] ||
+          sig1.verbMatches[0]?.toLowerCase() ||
+          sig2.verbMatches[0]?.toLowerCase() ||
+          sig1.basicMarkerMatches[0] ||
+          sig2.basicMarkerMatches[0];
+        if (link) matchedChains.push(link);
+        continue;
+      }
+
       const continuesPrior =
         /^(?:this|which|as a result|consequently|therefore|in turn|thereby|thus|hence|meaning|it also|this also)\b/i.test(
-          nextSentence
+          s2
         );
       if (continuesPrior) {
-        const pairRes = analyzeUnit(`${sentences[i]} ${nextSentence}`);
+        const pairRes = analyzeUnit(`${s1} ${s2}`);
         if (pairRes.isTwoStep) {
           validatedChains++;
           consumedIndices.add(i);
           consumedIndices.add(i + 1);
+          analysisParagraphIndices.add(pIdx);
+          validatedChainParagraphIndices.add(pIdx);
           if (pairRes.matchedLink) matchedChains.push(pairRes.matchedLink);
         }
       }
@@ -1110,9 +1372,12 @@ export function scanPaper2CausalChains(answer: string): Paper2CausalChainScan {
       const res = analyzeUnit(sentences[i]);
       if (res.isTwoStep) {
         validatedChains++;
+        analysisParagraphIndices.add(pIdx);
+        validatedChainParagraphIndices.add(pIdx);
         if (res.matchedLink) matchedChains.push(res.matchedLink);
       } else if (res.isSingleStep) {
         singleStepReasons++;
+        analysisParagraphIndices.add(pIdx);
         if (res.matchedLink) matchedChains.push(res.matchedLink);
       } else if (res.isBareCostSpeed) {
         rejectedCostSpeedCount++;
@@ -1125,8 +1390,428 @@ export function scanPaper2CausalChains(answer: string): Paper2CausalChainScan {
     singleStepReasons,
     matchedChains: Array.from(new Set(matchedChains)),
     rejectedCostSpeedCount,
+    paragraphsWithAnalysis: analysisParagraphIndices.size,
+    paragraphsWithValidatedChains: validatedChainParagraphIndices.size,
   };
 }
+
+const JACCARD_STOPWORDS = new Set([
+  "a", "an", "the", "is", "are", "was", "were", "be", "been", "being", "to", "of",
+  "in", "for", "on", "with", "and", "or", "that", "this", "it", "its", "as", "by",
+  "from", "can", "will", "would", "could", "should", "also", "which", "so", "they",
+  "them", "their", "have", "has", "had", "into", "more", "than",
+]);
+
+function normalizeTokensForJaccard(sentence: string): Set<string> {
+  const cleaned = sentence
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, " ")
+    .split(/\s+/)
+    .filter((w) => w.length >= 2 && !JACCARD_STOPWORDS.has(w));
+  return new Set(cleaned);
+}
+
+/**
+ * Computes normalized Jaccard token similarity between two sentences.
+ */
+export function computeSentenceJaccardSimilarity(a: string, b: string): number {
+  const setA = normalizeTokensForJaccard(a);
+  const setB = normalizeTokensForJaccard(b);
+  if (setA.size === 0 || setB.size === 0) return 0;
+  let intersection = 0;
+  for (const tok of setA) {
+    if (setB.has(tok)) intersection++;
+  }
+  const union = setA.size + setB.size - intersection;
+  return union > 0 ? intersection / union : 0;
+}
+
+/**
+ * Anti-Double-Counting Guard:
+ * Splits student answer into clauses/sentences and removes near-duplicate repetitions
+ * (Jaccard token similarity > 0.70) so restating the same idea twice earns at most 1 AO1 mark.
+ */
+export function deduplicateRepeatedSentences(answer: string): {
+  uniqueSentences: string[];
+  deduplicatedText: string;
+  duplicateCount: number;
+  maxSimilarity: number;
+} {
+  const sentences = answer
+    .split(/(?<=[.!?])\s+|[;\n]+/)
+    .map((s) => s.trim())
+    .filter((s) => s.length >= 4);
+
+  const uniqueSentences: string[] = [];
+  let duplicateCount = 0;
+  let maxSimilarity = 0;
+
+  for (const s of sentences) {
+    let isDuplicate = false;
+    for (const prev of uniqueSentences) {
+      const sim = computeSentenceJaccardSimilarity(s, prev);
+      if (sim > maxSimilarity) maxSimilarity = sim;
+      if (sim > 0.7) {
+        isDuplicate = true;
+        break;
+      }
+    }
+    if (isDuplicate) {
+      duplicateCount++;
+    } else {
+      uniqueSentences.push(s);
+    }
+  }
+
+  return {
+    uniqueSentences,
+    deduplicatedText: uniqueSentences.join(". "),
+    duplicateCount,
+    maxSimilarity,
+  };
+}
+
+/**
+ * Rejects pure vague filler (e.g. "it saves money", "customers will be happy", "good for the business")
+ * with no specific business mechanism so neither 0.8B nor 2B can award marks to fluff.
+ */
+export function isPureVagueFillerAnswer(answer: string): boolean {
+  const lower = answer.toLowerCase().trim();
+  if (!lower) return true;
+  const words = lower.replace(/[^a-z0-9\s]/g, " ").split(/\s+/).filter(Boolean);
+  if (words.length < 5) return true;
+
+  const VAGUE_EXTRA = new Set([
+    "save", "saves", "saving", "saved", "happy", "happier", "good", "bad", "nice",
+    "easy", "easier", "fast", "faster", "cheap", "cheaper", "quick", "quicker",
+    "thing", "things", "stuff", "lot", "lots", "very", "really", "always", "never",
+    "everyone", "everything", "something", "anything", "help", "helps", "helpful",
+    "useful", "important", "successful", "success", "work", "works", "working",
+    "run", "runs", "running", "grow", "grows", "growing", "growth",
+  ]);
+
+  const specificWords = words.filter(
+    (w) =>
+      w.length >= 4 &&
+      !GENERIC_FILLER_WORDS.has(w) &&
+      !VAGUE_EXTRA.has(w)
+  );
+
+  // Accept valid economic paraphrases like "buying large quantities lowers cost per item"
+  // ("buying", "large", "quantities", "item" = 4 specific words)
+  if (specificWords.length >= 2) return false;
+
+  // Reject if no specific mechanism/action vocabulary is present
+  return true;
+}
+
+const AO3_CONNECTIVE_PATTERNS: Array<{ label: string; regex: RegExp }> = [
+  { label: "because", regex: /\bbecause\b/i },
+  { label: "since", regex: /\bsince\b/i },
+  { label: "therefore", regex: /\btherefore\b/i },
+  { label: "which leads to", regex: /\bwhich leads to\b/i },
+  { label: "this leads to", regex: /\bthis leads to\b/i },
+  { label: "leading to", regex: /\bleading to\b/i },
+  { label: "resulting in", regex: /\bresulting in\b/i },
+  { label: "results in", regex: /\bresults in\b/i },
+  { label: "so that", regex: /\bso that\b/i },
+  { label: "as a result", regex: /\bas a result\b/i },
+  { label: "consequently", regex: /\bconsequently\b/i },
+  { label: "this means", regex: /\bthis means\b/i },
+  { label: "which means", regex: /\bwhich means\b/i },
+  { label: "meaning that", regex: /\bmeaning that\b/i },
+  { label: "could reduce", regex: /\bcould reduce\b/i },
+  { label: "could cause", regex: /\bcould cause\b/i },
+  { label: "making it", regex: /\bmaking it\b/i },
+  { label: "increasing", regex: /\bincreasing\b/i },
+  { label: "increases", regex: /\bincreases\b/i },
+  { label: "reducing", regex: /\breducing\b/i },
+  { label: "reduces", regex: /\breduces\b/i },
+  { label: "lowering", regex: /\blowering\b/i },
+  { label: "lowers", regex: /\blowers\b/i },
+  { label: "raises", regex: /\braises\b/i },
+  { label: "improves", regex: /\bimproves\b/i },
+  { label: "prevents", regex: /\bprevents\b/i },
+  { label: "avoids", regex: /\bavoids\b/i },
+  { label: "preserves", regex: /\bpreserv(?:e|es|ing)\b/i },
+  { label: "covers", regex: /\bcover(?:s|ing)?\b/i },
+  { label: "worsens", regex: /\bworsen(?:s|ing)?\b/i },
+  { label: "delay", regex: /\bdelay(?:s|ing)?\b/i },
+  { label: "ensures", regex: /\bensur(?:e|es|ing)\b/i },
+  { label: "enables", regex: /\benabl(?:e|es|ing)\b/i },
+  { label: "allows", regex: /\ballow(?:s|ing)?\b/i },
+  { label: "helping", regex: /\bhelp(?:s|ing)?\b/i },
+  { label: "thereby", regex: /\bthereby\b/i },
+];
+
+const AO3_MECHANISM_TERMS = Array.from(
+  new Set([
+    ...P2_OPERATIONAL_MECHANISMS,
+    ...P2_BUSINESS_IMPACTS,
+    "cost per unit",
+    "cost per item",
+    "economies of scale",
+    "cash inflow",
+    "cash outflow",
+    "brand loyalty",
+    "repeat purchases",
+    "market competitiveness",
+    "production cost",
+    "production costs",
+    "fixed costs",
+    "variable costs",
+    "labor productivity",
+    "labour productivity",
+    "employee retention",
+    "staff turnover",
+    "debt burden",
+    "interest payments",
+    "capital expenditure",
+    "customer base",
+    "selling price",
+    "added value",
+  ])
+);
+
+/**
+ * Causal Connectives Guardrail for AO3:
+ * Requires BOTH an explanatory/causal connective ('because', 'since', 'therefore', 'which leads to',
+ * 'resulting in', 'so that', 'as a result', 'ensures', 'allowing', 'helping', 'reducing', etc.)
+ * AND a specific business mechanism/outcome (not vague filler or a simple list).
+ */
+export function hasAo3CausalConnectiveAndMechanism(text: string): {
+  passed: boolean;
+  connectivesFound: string[];
+  mechanismsFound: string[];
+} {
+  const lower = text.toLowerCase();
+  const connectivesFound: string[] = [];
+  for (const c of AO3_CONNECTIVE_PATTERNS) {
+    if (c.regex.test(lower)) connectivesFound.push(c.label);
+  }
+  const mechanismsFound: string[] = [];
+  for (const m of AO3_MECHANISM_TERMS) {
+    const reg = new RegExp(`\\b${escapeRegExp(m)}\\b`, "i");
+    if (reg.test(lower)) mechanismsFound.push(m);
+  }
+  return {
+    passed: connectivesFound.length >= 1 && mechanismsFound.length >= 1,
+    connectivesFound,
+    mechanismsFound,
+  };
+}
+
+export interface DeterministicAo4Result {
+  score: number;
+  max: number;
+  hasClearDecision: boolean;
+  hasTwoSidedContrast: boolean;
+  weighsBothSides: boolean;
+  hasBecauseCaseJustification: boolean;
+  explainsChosenOverAlternatives: boolean;
+  feedback: string;
+}
+
+/**
+ * Deterministic AO4 Evaluation Engine (Paper 1 8m [max 2] and Paper 2 12m [max 3]):
+ * - Preserves AO1: 2, AO2: 3, AO3: 4, AO4: 3 for 12-mark questions.
+ * - On 12m, inspects strictly the ENTIRE FINAL PARAGRAPH (including "Recommendation" heading & openers).
+ * - Awards 2/3 or 3/3 when AO3 >= 2 and the final paragraph clearly chooses an option AND weighs
+ *   trade-offs / rejects alternatives using comparative contrast words paired with case-study figures.
+ * - Bare generic assertions ("it is the best way") score max 1/3; AO3 === 1 caps AO4 at 1/3; AO3 === 0 caps AO4 at 0.
+ */
+export function evaluateDeterministicAo4(opts: {
+  answer: string;
+  marks: 8 | 12;
+  ao2Score: number;
+  ao3Score: number;
+  effectiveAppWords: string[];
+  caseContext: string;
+}): DeterministicAo4Result {
+  const { answer, marks, ao2Score, ao3Score, effectiveAppWords, caseContext } = opts;
+  const max = marks === 12 ? 3 : 2;
+  const finalParagraph = extractFinalParagraph(answer);
+  const finalLower = finalParagraph.toLowerCase();
+  const finalWords = finalParagraph ? finalParagraph.split(/\s+/).filter(Boolean).length : 0;
+
+  const clearDecisionRegex =
+    /\b(overall|i recommend|recommend(?:ation)?|the advantages outweigh|advantages outweigh|benefits outweigh|outweigh(?:s)?|should choose|should use|should select|should adopt|should invest|should focus|must choose|i choose|we choose|in conclusion|to conclude|on balance|is best|are best|best option|better option|better choice|preferable|most suitable|more suitable)\b/i;
+
+  const twoSidedContrastRegex =
+    /\b(however|on the other hand|whereas|although|meanwhile|despite|nevertheless|nonetheless|even though|in contrast|conversely|alternatively|while)\b/i;
+
+  // Scope final recommendation checks strictly to finalParagraph on 12m (never Paragraph 1)
+  const decisionTarget = marks === 12 ? finalParagraph : answer;
+  const hasClearDecision = clearDecisionRegex.test(decisionTarget);
+  const hasTwoSidedContrastInEssay = twoSidedContrastRegex.test(answer);
+  const hasTwoSidedContrastInFinal = twoSidedContrastRegex.test(finalParagraph);
+
+  // Weighing both sides: contrast + drawback/limitation + benefit/business impact in final paragraph (or full 8m answer)
+  const weighTarget = marks === 12 ? finalParagraph : answer;
+  const hasDrawbackTerms =
+    /\b(cost\w*|expensive|too\s+expensive|too\s+costly|fee\w*|risk\w*|drawback\w*|disadvantage\w*|limitation\w*|short[\s-]+term|interest|debt|overdraft|training|burden|loss|strain|capital|delay\w*|time[\s-]+consuming|takes?\s+(?:longer|time)|lacks?|divert\w*|pulls?\s+away)\b/i.test(
+      weighTarget
+    );
+  const hasBenefitTerms =
+    /\b(profit\w*|revenue\w*|sales|demand|cash\s*flow|cashflow|liquidity|working\s+capital|quality|defect\w*|rework|redesign\w*|brand|reputation|loyalty|customer\w*|retention|growth|survival|efficiency|productivity|long[\s-]+term|unit\s+cost\w*|specifications?|accurate|precision|prevents?|protects?|preserves?|covers?|output|orders)\b/i.test(
+      weighTarget
+    );
+  const hasExplicitWeighingPhrase =
+    /\b(outweigh\w*|offset\w*|greater than|more important than|even though|despite|although|however|on the other hand|whereas|meanwhile)\b/i.test(
+      weighTarget
+    ) ||
+    (/\bshort[\s-]+term\b/i.test(weighTarget) && /\blong[\s-]+term\b/i.test(weighTarget)) ||
+    /\bwhile\b[^.!?;]{4,110}\b(?:cost\w*|expensive|fee\w*|time|delay\w*|risk\w*|drawback\w*|disadvantage\w*|limit\w*|interest|overdraft|training|capital|burden|loss|strain|lacks?)\b/i.test(
+      weighTarget
+    );
+
+  const weighsBothSides =
+    (marks === 12
+      ? hasTwoSidedContrastInFinal || hasExplicitWeighingPhrase
+      : hasTwoSidedContrastInEssay || hasExplicitWeighingPhrase) &&
+    hasDrawbackTerms &&
+    hasBenefitTerms;
+
+  // Check justification with "because / since / given / as" linked to a case detail in the decision section
+  const hasCausalJustificationMarker =
+    /\b(because|since|given\s+(?:that|bct|the|its|their|his|her|[A-Z][a-z]+)|as\s+(?:the|it|this|they|there|demand|sales|costs?|their|her|his))\b/i.test(
+      weighTarget
+    );
+  const caseCheckInFinal = detectCaseContext(weighTarget, {
+    validAppWords: effectiveAppWords,
+    caseContext,
+    ao2Max: max,
+  });
+  const hasNumberInFinal =
+    /(?:\$\s*\d[\d,.]*(?:k|m|million)?|\b\d+(?:\.\d+)?%|\b\d+(?:\.\d+)?:1\b|\b\d[\d,]*(?:\.\d+)?\s*(?:units?|bio-engineers?|engineers?|hours?|months?|years?|million)\b)/i.test(
+      weighTarget
+    );
+  const hasCaseDetailInDecision =
+    caseCheckInFinal.foundWords.length >= 1 || hasNumberInFinal || (marks === 8 && ao2Score >= 1);
+  const hasBecauseCaseJustification = hasCausalJustificationMarker && hasCaseDetailInDecision;
+
+  // On 12m, check whether final paragraph explains why chosen option is better than rejected alternatives
+  const hasAltComparisonMarker =
+    /\b(whereas|meanwhile|unlike|compared to|compared with|in contrast|rather than|instead of|other options?|other two|other methods?|other strategies?|alternatives?|rejected|less effective|worse|riskier|too expensive(?:\s+given)?|too costly(?:\s+given)?|too slow|too risky|better than|more effective than|lacks?)\b/i.test(
+      finalLower
+    );
+  const hasAltReason =
+    /\b(fail\w*|cannot|could not|would not|does not|do not|lacks?|inaccurate|bias\w*|demotivat\w*|delay\w*|risk\w*|debt|interest|overdraft|cash|loss|lose|damage\w*|erod\w*|squeez\w*|short[\s-]+term|too expensive|too costly|more expensive|higher cost|insufficient|limited|unreliable|worse|less effective|slower|dilut\w*|control|feedback)\b/i.test(
+      finalLower
+    );
+  const explainsChosenOverAlternatives =
+    hasAltComparisonMarker && (hasAltReason || hasCaseDetailInDecision);
+
+  // Hard rule: no AO4 marks if AO3 === 0 (or no context on Paper 2)
+  if (ao3Score === 0 || (marks === 12 && ao2Score === 0)) {
+    return {
+      score: 0,
+      max,
+      hasClearDecision,
+      hasTwoSidedContrast: hasTwoSidedContrastInEssay,
+      weighsBothSides,
+      hasBecauseCaseJustification,
+      explainsChosenOverAlternatives,
+      feedback: `AO4 score: 0/${max} (Level 1 Gate: AO3 analysis and case application required before earning AO4 evaluation).`,
+    };
+  }
+
+  if (marks === 8) {
+    // Paper 1 8-mark: max 2
+    if (weighsBothSides && hasClearDecision && hasBecauseCaseJustification) {
+      return {
+        score: 2,
+        max: 2,
+        hasClearDecision,
+        hasTwoSidedContrast: hasTwoSidedContrastInEssay,
+        weighsBothSides,
+        hasBecauseCaseJustification,
+        explainsChosenOverAlternatives,
+        feedback:
+          "Full evaluation marks (2/2): Weighed both sides and justified final decision with 'because/since/as' in case context.",
+      };
+    }
+    if (hasClearDecision || hasTwoSidedContrastInEssay) {
+      return {
+        score: 1,
+        max: 2,
+        hasClearDecision,
+        hasTwoSidedContrast: hasTwoSidedContrastInEssay,
+        weighsBothSides,
+        hasBecauseCaseJustification,
+        explainsChosenOverAlternatives,
+        feedback:
+          "Half evaluation (1/2): Decision or contrast detected; weigh both sides AND justify your conclusion with 'because/since/as' linked to a case detail for 2/2.",
+      };
+    }
+    return {
+      score: 0,
+      max: 2,
+      hasClearDecision,
+      hasTwoSidedContrast: hasTwoSidedContrastInEssay,
+      weighsBothSides,
+      hasBecauseCaseJustification,
+      explainsChosenOverAlternatives,
+      feedback:
+        "AO4 score: 0/2: Missing evaluative decision or two-sided contrast ('overall', 'recommend', 'however', 'although').",
+    };
+  }
+
+  // Paper 2 12-mark: max 3 (scoped strictly to FINAL PARAGRAPH)
+  // Do NOT cap AO4 at 1/3 once AO3 >= 2; only cap at 1/3 when AO3 === 1.
+  let rawScore = 0;
+  let feedback = `AO4 score: 0/3: Missing evaluative judgment or two-sided contrast in final paragraph.`;
+
+  if (
+    hasClearDecision &&
+    hasCaseDetailInDecision &&
+    finalWords >= 16 &&
+    weighsBothSides &&
+    (explainsChosenOverAlternatives || hasBecauseCaseJustification)
+  ) {
+    rawScore = 3;
+    feedback =
+      "Full evaluation marks (3/3): Final paragraph clearly chooses an option, weighs trade-offs in case context, and explains why rejected alternatives are weaker.";
+  } else if (
+    hasClearDecision &&
+    finalWords >= 12 &&
+    (weighsBothSides ||
+      explainsChosenOverAlternatives ||
+      (hasTwoSidedContrastInFinal && hasCaseDetailInDecision) ||
+      hasBecauseCaseJustification)
+  ) {
+    rawScore = 2;
+    feedback =
+      "Developed evaluation (2/3): Clear recommendation with comparative weighing in case context; weigh both the chosen option's trade-off and why rejected options are worse using case figures for 3/3.";
+  } else if (hasClearDecision) {
+    rawScore = 1;
+    feedback =
+      "Basic evaluation (1/3): Generic choice stated in final paragraph without weighing trade-offs or comparing alternatives with case figures.";
+  } else if (hasTwoSidedContrastInEssay) {
+    rawScore = 1;
+    feedback =
+      "Basic evaluation (1/3): Two-sided contrast noted; add a clear recommendation weighing alternatives in the final paragraph for 2–3/3.";
+  }
+
+  const finalScore = ao3Score === 1 ? Math.min(rawScore, 1) : rawScore;
+  if (ao3Score === 1 && rawScore > 1) {
+    feedback =
+      "AO4 capped at 1/3 (Level 2 Gate): Develop multi-step AO3 analysis across options (AO3 >= 2) to unlock 2–3/3 AO4 evaluation.";
+  }
+
+  return {
+    score: finalScore,
+    max: 3,
+    hasClearDecision,
+    hasTwoSidedContrast: hasTwoSidedContrastInEssay,
+    weighsBothSides,
+    hasBecauseCaseJustification,
+    explainsChosenOverAlternatives,
+    feedback,
+  };
+}
+
+export const evaluateAO4Deterministically = evaluateDeterministicAo4;
 
 /**
  * Strips bracket annotations like [K], [APP], [AN], [EVAL], [1], [2], [4]
@@ -1378,6 +2063,9 @@ const BUSINESS_SYLLABUS_TERMS = [
   "job enrichment", "job rotation", "delegation", "autocratic", "democratic", "laissez-faire",
   "batch production", "flow production", "job production", "automation", "kaizen",
   "current ratio", "acid test", "gross profit", "net profit", "inventory", "receivables",
+  "primary research", "secondary research", "qualitative", "quantitative", "sample", "bias",
+  "competitiveness", "unit cost", "fixed overheads", "customer loyalty", "market share", "target market",
+  "prototype", "cash",
 ];
 
 function countSyllabusTerms(lowerText: string): number {
@@ -1390,8 +2078,9 @@ function countSyllabusTerms(lowerText: string): number {
 
 /**
  * Strict Cambridge 0264/0450 Paper 1 & Short-Response Evaluation Engine
- * Combines Qwen 3.5 0.8B interpretation with strict 0264 mark-scheme evidence verification
- * so brief, one-sided, generic, off-topic, or unapplied answers never receive inflated full marks.
+ * Combines Qwen 3.5 (2B / 0.8B) boolean checklist evaluation with strict 0264 deterministic
+ * AO2/AO3/AO4 verification so paraphrased understanding is credited fairly while vague filler,
+ * repeated sentences, simple lists, and standalone company name-dropping are not over-scored.
  */
 export async function evaluateStudentEssay(
   input: EvaluatorInput
@@ -1502,13 +2191,22 @@ export async function evaluateStudentEssay(
     };
   }
 
-  // 1. Strict Deterministic Cambridge Scans
+  // 1. Strict Deterministic Cambridge Scans + Anti-Double-Counting Deduplication
+  const dedup = deduplicateRepeatedSentences(answer);
+  const textForAo1 = dedup.uniqueSentences.length > 0 ? dedup.deduplicatedText : answer;
+  const singleRepeatedPointCap =
+    dedup.duplicateCount > 0 &&
+    dedup.uniqueSentences.length <= 1 &&
+    (marks >= 4 || /\btwo\b/i.test(input.questionPrompt));
+  const vagueFillerOnly = isPureVagueFillerAnswer(answer);
+  const ao3Guardrail = hasAo3CausalConnectiveAndMechanism(answer);
+
   const knowledgePoints =
     input.indicativeKnowledgePoints && input.indicativeKnowledgePoints.length > 0
       ? input.indicativeKnowledgePoints
       : rubric.indicativeContent;
-  const knowledgeEval = checkKnowledgePointMatches(answer, knowledgePoints, modelAnswer);
-  const syllabusTermCount = countSyllabusTerms(lowerAnswer);
+  const knowledgeEval = checkKnowledgePointMatches(textForAo1, knowledgePoints, modelAnswer);
+  const syllabusTermCount = countSyllabusTerms(textForAo1.toLowerCase());
   const calcCheck = checkCalculationAccuracy(answer, input.questionPrompt, input.caseContext, modelAnswer);
 
   const appScan = { passed: appDetection.passed, foundWords: appDetection.foundWords };
@@ -1519,304 +2217,283 @@ export async function evaluateStudentEssay(
   const evalScan = requiresEval
     ? scanEvaluationKeywords(answer)
     : { passed: true, foundWords: [], judgmentCount: 0, qualifierCount: 0 };
-  const strictEvalRule = Boolean(deterministicRules?.if_no_eval_word && rubric.ao4Max > 0);
-  const ao4CappedToZero = (strictEvalRule || requiresEval) && !evalScan.passed;
-
   const causalScan = scanCausalAnalysis(answer);
+  const paper2CausalScan = scanPaper2CausalChains(answer);
 
   const ruleNotes: string[] = [];
   if (requiresApp) {
     if (ao2CappedToZero) {
       ruleNotes.push(
-        `[Application Rule] Capped to 0: None of the required context keywords (${effectiveAppWords.slice(0, 5).join(", ")}) were detected in your response.`
+        `[Application Rule] Capped to 0: None of the required context facts (${effectiveAppWords.slice(0, 5).join(", ")}) were detected in your response.`
       );
     } else {
       ruleNotes.push(
-        `[Application Rule] Matched ${appScan.foundWords.length} case keyword(s) [${appScan.foundWords.slice(0, 4).join(", ")}]${
+        `[Application Rule] Matched ${appScan.foundWords.length} case fact(s) [${appScan.foundWords.slice(0, 4).join(", ")}]${
           appScan.foundWords.length < 2 && rubric.ao2Max >= 2 ? " (need 2+ distinct case references for full AO2)" : ""
         }.`
       );
     }
   }
-
-  if (requiresEval) {
-    if (ao4CappedToZero) {
-      ruleNotes.push(
-        `[Evaluation Rule] Capped to 0: No justified evaluative judgment term detected (e.g. 'overall', 'on balance', 'in conclusion').`
-      );
-    } else {
-      ruleNotes.push(
-        `[Evaluation Rule] Evaluative phrasing detected [${evalScan.foundWords.slice(0, 3).join(", ")}]. AO4 marks depend on balance and contextual justification.`
-      );
-    }
+  if (singleRepeatedPointCap) {
+    ruleNotes.push(
+      "[Anti-Double-Counting Rule] Repeated point detected across sentences (similarity > 70%): capped at 1 AO1 mark for that idea."
+    );
   }
 
-  const ruleEnforcement: RuleEnforcementResult = {
-    appWordsRequired: effectiveAppWords || [],
-    appWordsFound: appScan.foundWords,
-    appWordsPassed: appScan.passed,
-    ao2CappedToZero,
-    evalWordRequired: requiresEval,
-    evalWordsFound: evalScan.foundWords,
-    evalWordPassed: evalScan.passed,
-    ao4CappedToZero,
-    ruleNotes,
-  };
-
-  // Compute strict Cambridge 0264 deterministic evidence ceilings for each AO
-  const computeStrictCeilings = (llmScores?: {
-    AO1?: number;
-    AO2?: number;
-    AO3?: number;
-    AO4?: number;
-  }) => {
-    // Relevance signal: did candidate actually address the question's mark scheme or domain?
+  // Computes Paper 1 AO1-AO4 scores combining calibrated Qwen checklist (paraphrase-aware)
+  // with deterministic AO2 case matching, AO3 connective+mechanism guardrail, and deterministic AO4.
+  const computeCalibratedPaper1Scores = (checklist?: QwenChecklistResult) => {
     const hasMarkSchemeHit = knowledgeEval.matchedCount >= 1 || knowledgeEval.domainOverlapCount >= 2;
-    const hasWeakRelevance = syllabusTermCount >= 1 || knowledgeEval.domainOverlapCount >= 1;
     const promptLower = input.questionPrompt.toLowerCase();
     const nonPromptAppWords = appScan.foundWords.filter(
       (w) => /\d/.test(w) || !promptLower.includes(w.toLowerCase())
     );
 
-    // --- AO1 (Knowledge, max usually 2) ---
-    let ao1Ceiling = 0;
-    let ao1Floor = 0;
+    const qwenAo1Raw = checklist
+      ? [checklist.ao1_point1, checklist.ao1_point2, checklist.ao1_point3].filter(Boolean).length
+      : 0;
+    const qwenAo3Raw = checklist
+      ? [checklist.ao3_chain1, checklist.ao3_chain2, checklist.ao3_chain3].filter(Boolean).length
+      : 0;
+
+    // --- AO1 (Knowledge, max 2) ---
+    let ao1Score = 0;
     if (rubric.ao1Max > 0) {
       if (calcCheck.isCalculation) {
         if (calcCheck.expectedOutputs > 0) {
-          ao1Ceiling =
+          ao1Score =
             calcCheck.matchedOutputs >= calcCheck.expectedOutputs
               ? rubric.ao1Max
               : calcCheck.matchedOutputs >= 1 || calcCheck.hasWorking
               ? Math.max(1, Math.min(rubric.ao1Max, Math.round(rubric.ao1Max * 0.5)))
               : 0;
-          ao1Floor = ao1Ceiling;
         } else {
-          ao1Ceiling = calcCheck.hasWorking ? Math.max(1, Math.round(rubric.ao1Max * 0.5)) : 0;
-          ao1Floor = ao1Ceiling;
+          ao1Score = calcCheck.hasWorking ? Math.max(1, Math.round(rubric.ao1Max * 0.5)) : 0;
         }
-      } else if (marks <= 2) {
-        // 2-mark Define/State: 2/2 ONLY if full definition/both concepts matched; 1/2 for partial concept
-        if (
-          (knowledgeEval.isFullMatch && wordCount >= 7) ||
-          (knowledgeEval.matchedCount >= 1 && knowledgeEval.domainOverlapCount >= 2 && wordCount >= 8) ||
-          (knowledgeEval.domainOverlapCount >= 2 && syllabusTermCount >= 2 && wordCount >= 10)
-        ) {
-          ao1Ceiling = rubric.ao1Max;
-          ao1Floor = knowledgeEval.isFullMatch ? rubric.ao1Max : 1;
-        } else if (
-          hasMarkSchemeHit ||
-          (knowledgeEval.domainOverlapCount >= 1 && wordCount >= 5) ||
-          (syllabusTermCount >= 1 && wordCount >= 5) ||
-          (llmScores?.AO1 !== undefined && llmScores.AO1 >= 1 && wordCount >= 5)
-        ) {
-          ao1Ceiling = Math.min(rubric.ao1Max, Math.max(1, Math.round(rubric.ao1Max * 0.5)));
-          ao1Floor = 1;
-        } else {
-          ao1Ceiling = 0;
-        }
+      } else if (vagueFillerOnly) {
+        ao1Score = 0;
       } else {
-        // 4m / 6m / 8m+: 1 mark per distinct syllabus point (need 2+ points OR broad domain alignment)
-        const minWordsFullAo1 = marks >= 8 ? 32 : marks >= 6 ? 26 : 16;
-        if (
-          knowledgeEval.matchedCount >= 2 ||
-          (knowledgeEval.isFullMatch && wordCount >= minWordsFullAo1) ||
-          (knowledgeEval.matchedCount >= 1 &&
-            knowledgeEval.domainOverlapCount >= 4 &&
-            syllabusTermCount >= 2 &&
-            wordCount >= minWordsFullAo1)
-        ) {
-          ao1Ceiling = rubric.ao1Max;
-          ao1Floor =
+        // Deterministic baseline floor/target
+        let detAo1 = 0;
+        if (marks <= 2) {
+          if (
+            (knowledgeEval.isFullMatch && wordCount >= 7) ||
+            (knowledgeEval.matchedCount >= 1 && knowledgeEval.domainOverlapCount >= 2 && wordCount >= 8) ||
+            (knowledgeEval.domainOverlapCount >= 2 && syllabusTermCount >= 2 && wordCount >= 10)
+          ) {
+            detAo1 = rubric.ao1Max;
+          } else if (
+            hasMarkSchemeHit ||
+            (knowledgeEval.domainOverlapCount >= 1 && wordCount >= 5) ||
+            (syllabusTermCount >= 1 && wordCount >= 5)
+          ) {
+            detAo1 = Math.min(rubric.ao1Max, Math.max(1, Math.round(rubric.ao1Max * 0.5)));
+          }
+        } else {
+          const minWordsFullAo1 = marks >= 8 ? 30 : marks >= 6 ? 24 : 15;
+          if (
             knowledgeEval.matchedCount >= 2 ||
-            (knowledgeEval.matchedCount >= 1 && knowledgeEval.domainOverlapCount >= 5 && wordCount >= minWordsFullAo1)
-              ? rubric.ao1Max
-              : 1;
-        } else if (
-          (hasMarkSchemeHit && wordCount >= 8) ||
-          (syllabusTermCount >= 2 && wordCount >= 10) ||
-          (knowledgeEval.domainOverlapCount >= 1 && syllabusTermCount >= 1 && wordCount >= 10) ||
-          (llmScores?.AO1 !== undefined && llmScores.AO1 >= 1 && hasWeakRelevance && wordCount >= 8)
-        ) {
-          ao1Ceiling = Math.min(rubric.ao1Max, Math.max(1, Math.round(rubric.ao1Max * 0.5)));
-          ao1Floor = hasMarkSchemeHit || syllabusTermCount >= 2 ? 1 : 0;
-        } else {
-          ao1Ceiling = 0;
+            (knowledgeEval.isFullMatch && wordCount >= minWordsFullAo1) ||
+            (knowledgeEval.matchedCount >= 1 &&
+              knowledgeEval.domainOverlapCount >= 4 &&
+              syllabusTermCount >= 2 &&
+              wordCount >= minWordsFullAo1) ||
+            (syllabusTermCount >= 3 && wordCount >= minWordsFullAo1)
+          ) {
+            detAo1 = rubric.ao1Max;
+          } else if (
+            (hasMarkSchemeHit && wordCount >= 8) ||
+            (syllabusTermCount >= 2 && wordCount >= 10) ||
+            (knowledgeEval.domainOverlapCount >= 1 && syllabusTermCount >= 1 && wordCount >= 10)
+          ) {
+            detAo1 = Math.min(rubric.ao1Max, Math.max(1, Math.round(rubric.ao1Max * 0.5)));
+          }
+        }
+
+        // Paraphrase-friendly Qwen checklist integration (capped by length & anti-double-counting)
+        let llmAo1 = 0;
+        if (checklist) {
+          if (marks <= 2) {
+            llmAo1 =
+              qwenAo1Raw >= 2 && wordCount >= 7
+                ? rubric.ao1Max
+                : qwenAo1Raw >= 1 && wordCount >= 5
+                ? Math.min(rubric.ao1Max, 1)
+                : 0;
+          } else {
+            llmAo1 =
+              qwenAo1Raw >= 2 && wordCount >= 14 && dedup.uniqueSentences.length >= 2
+                ? rubric.ao1Max
+                : qwenAo1Raw >= 1 && wordCount >= 6
+                ? Math.min(rubric.ao1Max, 1)
+                : 0;
+          }
+        }
+
+        ao1Score = Math.min(rubric.ao1Max, Math.max(detAo1, llmAo1));
+        if (singleRepeatedPointCap) {
+          ao1Score = Math.min(ao1Score, 1);
         }
       }
     }
 
-    // If off-topic (AO1 === 0 and calculation not matched), cap higher-order AOs strictly
-    const onTopic = ao1Ceiling > 0 || (llmScores?.AO1 !== undefined && llmScores.AO1 >= 1 && hasWeakRelevance);
+    const onTopic = ao1Score > 0;
 
-    // --- AO2 (Application, max usually 2) ---
-    let ao2Ceiling = 0;
-    let ao2Floor = 0;
-    if (rubric.ao2Max > 0 && onTopic) {
-      if (ao2CappedToZero || (requiresApp && !appScan.passed)) {
-        ao2Ceiling = 0;
-      } else if (requiresApp) {
-        const minWordsFullAo2 = marks >= 8 ? 38 : marks >= 6 ? 30 : 20;
-        // Full 2/2 AO2 requires >= 2 distinct non-prompt case facts (or 3+ total matches including >= 2 non-prompt)
-        if (
-          nonPromptAppWords.length >= 2 &&
-          wordCount >= minWordsFullAo2
-        ) {
-          ao2Ceiling = rubric.ao2Max;
-          ao2Floor = nonPromptAppWords.length >= 2 ? rubric.ao2Max : 1;
+    // --- AO2 (Application, max 2 on Paper 1, max 3 on 12m) ---
+    let ao2Score = 0;
+    if (rubric.ao2Max > 0 && onTopic && !ao2CappedToZero) {
+      if (requiresApp) {
+        const minWordsFullAo2 = marks >= 8 ? 32 : marks >= 6 ? 26 : 18;
+        if (rubric.ao2Max >= 3 && nonPromptAppWords.length >= 3 && wordCount >= 45) {
+          ao2Score = rubric.ao2Max;
+        } else if (nonPromptAppWords.length >= 2 && wordCount >= minWordsFullAo2) {
+          ao2Score = Math.min(rubric.ao2Max, 2);
         } else if (appScan.foundWords.length >= 1 && wordCount >= 10) {
-          ao2Ceiling = Math.min(rubric.ao2Max, Math.max(1, rubric.ao2Max - 1));
-          ao2Floor = 1;
+          ao2Score = Math.min(rubric.ao2Max, 1);
         }
-      } else if (llmScores?.AO2 !== undefined) {
-        ao2Ceiling = wordCount >= 25 ? Math.min(rubric.ao2Max, llmScores.AO2) : Math.min(1, llmScores.AO2);
+      } else {
+        ao2Score = wordCount >= 24 ? rubric.ao2Max : wordCount >= 12 ? 1 : 0;
       }
     }
 
-    // --- AO3 (Analysis, max usually 2) ---
-    let ao3Ceiling = 0;
-    if (rubric.ao3Max > 0 && onTopic) {
-      const minWordsFullAo3 = marks >= 8 ? 48 : 36;
-      const totalReasoningSignals = causalScan.strongChains * 2 + causalScan.basicReasons;
-      if (
-        (causalScan.strongChains >= 2 || (causalScan.strongChains >= 1 && causalScan.basicReasons >= 2)) &&
-        wordCount >= minWordsFullAo3 &&
-        ao1Ceiling >= 1
-      ) {
-        ao3Ceiling = rubric.ao3Max;
-      } else if (totalReasoningSignals >= 1 && wordCount >= 18) {
-        ao3Ceiling = Math.min(rubric.ao3Max, Math.max(1, Math.round(rubric.ao3Max * 0.5)));
-      } else {
-        ao3Ceiling = 0;
-      }
-    }
+    // --- AO3 (Analysis, max 2 on Paper 1, max 4 on 12m) — guarded by causal connective + business mechanism ---
+    let ao3Score = 0;
+    if (rubric.ao3Max > 0 && onTopic && ao3Guardrail.passed) {
+      const twoStep = paper2CausalScan.validatedChains;
+      const singleStep = paper2CausalScan.singleStepReasons;
 
-    // --- AO4 (Evaluation, max usually 2 on Paper 1 8m) ---
-    let ao4Ceiling = 0;
-    if (rubric.ao4Max > 0 && onTopic) {
-      if (ao4CappedToZero || !evalScan.passed || wordCount < 32) {
-        ao4Ceiling = 0;
+      if (rubric.ao3Max >= 4) {
+        if (
+          (twoStep >= 2 && (paper2CausalScan.paragraphsWithValidatedChains >= 2 || wordCount >= 60)) ||
+          (qwenAo3Raw >= 3 && twoStep >= 2 && wordCount >= 60)
+        ) {
+          ao3Score = 4;
+        } else if (
+          ((singleStep >= 4 && paper2CausalScan.paragraphsWithAnalysis >= 2) ||
+            (twoStep >= 1 && (singleStep >= 1 || paper2CausalScan.paragraphsWithAnalysis >= 2 || qwenAo3Raw >= 2))) &&
+          wordCount >= 42
+        ) {
+          ao3Score = 3;
+        } else if (twoStep >= 1 || singleStep >= 2 || (qwenAo3Raw >= 1 && singleStep >= 1)) {
+          ao3Score = 2;
+        } else if (singleStep >= 1 || causalScan.basicReasons >= 1) {
+          ao3Score = 1;
+        }
       } else {
-        const hasJudgment = evalScan.judgmentCount >= 1;
-        const hasBalance = evalScan.qualifierCount >= 1 || evalScan.judgmentCount >= 2;
-        const hasJustification = causalScan.strongChains + causalScan.basicReasons >= 1;
-        const hasContext = !requiresApp || ao2Ceiling >= 1;
+        const minWordsFullAo3 = marks >= 8 ? 32 : 28;
+        const totalReasoningSignals =
+          Math.max(twoStep, causalScan.strongChains) * 2 +
+          Math.max(singleStep, causalScan.basicReasons);
+        const detFullAo3 =
+          (twoStep >= 1 ||
+            singleStep >= 3 ||
+            causalScan.strongChains >= 2 ||
+            (causalScan.strongChains >= 1 && causalScan.basicReasons >= 2)) &&
+          wordCount >= minWordsFullAo3;
+        const llmFullAo3 =
+          qwenAo3Raw >= 2 &&
+          wordCount >= minWordsFullAo3 &&
+          dedup.uniqueSentences.length >= 2 &&
+          causalScan.strongChains + causalScan.basicReasons + singleStep + twoStep >= 2;
 
-        if (wordCount >= 55 && hasJudgment && hasBalance && hasJustification && hasContext && ao1Ceiling >= 1) {
-          ao4Ceiling = rubric.ao4Max;
-        } else if ((hasJudgment && wordCount >= 32) || (evalScan.qualifierCount >= 1 && hasJustification && wordCount >= 38)) {
-          ao4Ceiling = Math.min(rubric.ao4Max, Math.max(1, Math.round(rubric.ao4Max * 0.5)));
-        } else {
-          // A stray "however" or "although" with no conclusion/judgment and no justification earns 0 AO4
-          ao4Ceiling = 0;
+        if (detFullAo3 || llmFullAo3) {
+          ao3Score = rubric.ao3Max;
+        } else if (totalReasoningSignals >= 1 || qwenAo3Raw >= 1) {
+          if (wordCount >= 14) {
+            ao3Score = Math.min(rubric.ao3Max, 1);
+          }
         }
       }
     }
 
-    // Combine Qwen's judgment with Cambridge floors & ceilings:
-    // never exceed strict ceiling, and never drop below proven deterministic floor
-    const reconcile = (
-      ceiling: number,
-      floor: number,
-      llmVal: number | undefined,
-      strongEvidence: boolean
-    ): number => {
-      const safeFloor = Math.min(ceiling, floor);
-      if (llmVal === undefined) return ceiling;
-      const boundedLlm = Math.min(ceiling, Math.max(safeFloor, llmVal));
-      if (boundedLlm < ceiling && !strongEvidence) {
-        return boundedLlm;
-      }
-      return ceiling;
-    };
+    // --- AO4 (Evaluation, max 2 on Paper 1 8m, max 3 on 12m) — Deterministic Regex + Context ---
+    let ao4Result: DeterministicAo4Result | null = null;
+    let ao4Score = 0;
+    if (rubric.ao4Max > 0 && onTopic && wordCount >= 28) {
+      ao4Result = evaluateDeterministicAo4({
+        answer,
+        marks: marks >= 12 ? 12 : 8,
+        ao2Score,
+        ao3Score,
+        effectiveAppWords,
+        caseContext: input.caseContext,
+      });
+      ao4Score = Math.min(rubric.ao4Max, ao4Result.score);
+    }
 
-    const finalAo1 = reconcile(
-      ao1Ceiling,
-      ao1Floor,
-      llmScores?.AO1,
-      knowledgeEval.matchedCount >= 2 ||
-        (knowledgeEval.matchedCount >= 1 && knowledgeEval.domainOverlapCount >= 5 && wordCount >= 32) ||
-        (calcCheck.isCalculation && calcCheck.matchedOutputs >= calcCheck.expectedOutputs && calcCheck.expectedOutputs > 0)
-    );
-    const finalAo2 = reconcile(
-      ao2Ceiling,
-      ao2Floor,
-      llmScores?.AO2,
-      nonPromptAppWords.length >= 2 && wordCount >= 35
-    );
-    const finalAo3 = reconcile(
-      ao3Ceiling,
-      0,
-      llmScores?.AO3,
-      causalScan.strongChains >= 2 && wordCount >= 45
-    );
-    const finalAo4 = reconcile(
-      ao4Ceiling,
-      0,
-      llmScores?.AO4,
-      evalScan.judgmentCount >= 1 && evalScan.qualifierCount >= 1 && causalScan.strongChains >= 1 && wordCount >= 60
-    );
-
-    return { finalAo1, finalAo2, finalAo3, finalAo4 };
+    return { finalAo1: ao1Score, finalAo2: ao2Score, finalAo3: ao3Score, finalAo4: ao4Score, ao4Result };
   };
 
-  // 2. AI Interpretation Pass (Qwen 3.5 0.8B via WebLLM if loaded)
+  // Build concise rule audit notes for AO4 once score is known
+  const finalizeRuleEnforcement = (finalAo4: number, ao4Result: DeterministicAo4Result | null): RuleEnforcementResult => {
+    const notes = [...ruleNotes];
+    const ao4CappedToZero = requiresEval && finalAo4 === 0;
+    if (requiresEval) {
+      if (ao4CappedToZero) {
+        notes.push(
+          ao4Result?.feedback ||
+            "[Evaluation Rule] Capped to 0: No evaluative decision or two-sided contrast with AO3 reasoning detected."
+        );
+      } else {
+        notes.push(
+          ao4Result?.feedback ||
+            `[Evaluation Rule] Evaluative phrasing detected [${evalScan.foundWords.slice(0, 3).join(", ")}].`
+        );
+      }
+    }
+    if (rubric.ao3Max > 0 && !ao3Guardrail.passed) {
+      notes.push(
+        "[Analysis Guardrail] AO3 = 0: Needs an explanatory connective ('because', 'therefore', 'which leads to', 'resulting in', 'reducing', etc.) linked to a business mechanism."
+      );
+    }
+    return {
+      appWordsRequired: effectiveAppWords || [],
+      appWordsFound: appScan.foundWords,
+      appWordsPassed: appScan.passed,
+      ao2CappedToZero,
+      evalWordRequired: requiresEval,
+      evalWordsFound: evalScan.foundWords,
+      evalWordPassed: finalAo4 > 0 || evalScan.passed,
+      ao4CappedToZero,
+      ruleNotes: notes,
+    };
+  };
+
+  // 2. AI Interpretation Pass (Qwen 3.5 2B / 0.8B via WebLLM if loaded)
   if (webllmEngine) {
     try {
-      const markSchemeLines = [
-        `Total Marks: ${marks}`,
-        `AO1 (Knowledge & Understanding): Max ${rubric.ao1Max} marks. Required points: ${(knowledgePoints || []).join("; ")}`,
-        rubric.ao2Max > 0
-          ? `AO2 (Application): Max ${rubric.ao2Max} marks. Must cite specific case facts: ${effectiveAppWords?.join(", ") || "Case study details"}`
-          : "",
-        rubric.ao3Max > 0
-          ? `AO3 (Analysis): Max ${rubric.ao3Max} marks. Requires causal chains ('this leads to... as a result...')`
-          : "",
-        rubric.ao4Max > 0
-          ? `AO4 (Evaluation): Max ${rubric.ao4Max} marks. Requires weighing both sides AND a justified recommendation in context.`
-          : "",
-        modelAnswer ? `Reference Cambridge Model Answer: ${modelAnswer}` : "",
-      ]
-        .filter(Boolean)
-        .join("\n");
-
-      const examQuestion = `${input.questionPrompt}${
-        input.caseContext ? `\nContext / Case Scenario:\n${input.caseContext}` : ""
-      }`;
-
-      const rulePreScan: RulePreScanContext = {
-        appWordsRequired: effectiveAppWords || [],
-        appWordsFound: appScan.foundWords,
-        ao2CappedToZero,
-        causalChainsMatched: causalScan.matchedChains,
-        strongCausalCount: causalScan.strongChains,
-        basicReasonCount: causalScan.basicReasons,
-        evalWordsFound: evalScan.foundWords,
-        evalJudgmentCount: evalScan.judgmentCount,
-        evalQualifierCount: evalScan.qualifierCount,
-        ao4CappedToZero,
-      };
+      // Send ONLY concise mark scheme bullets (NO long case stem or full model answer)
+      const markSchemeBullets: string[] = [];
+      if (knowledgePoints && knowledgePoints.length > 0) {
+        markSchemeBullets.push(`- Knowledge (AO1 max ${rubric.ao1Max}): ${knowledgePoints.join("; ")}`);
+      } else if (rubric.indicativeContent?.length) {
+        markSchemeBullets.push(`- Knowledge (AO1 max ${rubric.ao1Max}): ${rubric.indicativeContent.join("; ")}`);
+      }
+      if (rubric.ao3Max > 0) {
+        markSchemeBullets.push(`- Analysis (AO3 max ${rubric.ao3Max}): Explain cause-and-effect using 'because -> therefore -> business impact'.`);
+      }
 
       const llmResult = await evaluateEssayWebLLM({
         essayText: answer,
-        examQuestion,
-        markScheme: markSchemeLines,
+        examQuestion: input.questionPrompt,
+        markScheme: markSchemeBullets.join("\n") || `Marks: ${marks}`,
         maxMarks: marks,
         engine: webllmEngine,
-        rulePreScan,
       });
 
-      const { finalAo1, finalAo2, finalAo3, finalAo4 } = computeStrictCeilings(llmResult.ao_scores);
+      const { finalAo1, finalAo2, finalAo3, finalAo4, ao4Result } =
+        computeCalibratedPaper1Scores(llmResult.checklist);
       const totalScore = Math.min(marks, finalAo1 + finalAo2 + finalAo3 + finalAo4);
       const percentage = marks > 0 ? Math.round((totalScore / marks) * 100) : 0;
+      const ruleEnforcement = finalizeRuleEnforcement(finalAo4, ao4Result);
 
       const strengths: string[] = [];
       const improvements: string[] = [];
 
       if (finalAo1 >= rubric.ao1Max && rubric.ao1Max > 0) {
-        strengths.push(llmResult.ao_feedback.AO1 || "Accurate Cambridge syllabus knowledge demonstrated.");
+        strengths.push(llmResult.checklist?.strength || "Accurate Cambridge syllabus knowledge demonstrated.");
       } else if (finalAo1 > 0) {
-        strengths.push("Some relevant syllabus knowledge shown.");
+        strengths.push(llmResult.checklist?.strength || "Relevant syllabus knowledge shown.");
       }
 
       if (finalAo2 >= rubric.ao2Max && rubric.ao2Max > 0) {
@@ -1834,7 +2511,7 @@ export async function evaluateStudentEssay(
       if (finalAo4 >= rubric.ao4Max && rubric.ao4Max > 0) {
         strengths.push("Balanced evaluation with a justified contextual recommendation.");
       } else if (finalAo4 > 0) {
-        strengths.push("Basic evaluative conclusion attempted.");
+        strengths.push("Decision or two-sided contrast attempted.");
       }
 
       if (strengths.length === 0) {
@@ -1843,14 +2520,15 @@ export async function evaluateStudentEssay(
 
       if (rubric.ao1Max > 0 && finalAo1 < rubric.ao1Max) {
         improvements.push(
-          marks <= 2
-            ? "Give a complete, precise textbook definition covering all required syllabus elements."
-            : "State two distinct syllabus points accurately aligned to the mark scheme."
+          llmResult.checklist?.improvement ||
+            (marks <= 2
+              ? "Give a complete definition or two distinct points matching the mark scheme."
+              : "State two distinct syllabus concepts without repeating the same idea.")
         );
       }
       if (rubric.ao2Max > 0 && finalAo2 === 0) {
         improvements.push(
-          `Application is 0/${rubric.ao2Max}: integrate specific case details such as ${effectiveAppWords?.slice(0, 4).join(", ") || "named figures/products"}.`
+          `Application is 0/${rubric.ao2Max}: integrate specific case details such as ${effectiveAppWords?.slice(0, 4).join(", ") || "named figures/products"} (do not rely solely on the company name).`
         );
       } else if (rubric.ao2Max > 0 && finalAo2 < rubric.ao2Max) {
         improvements.push(
@@ -1858,47 +2536,38 @@ export async function evaluateStudentEssay(
         );
       }
       if (rubric.ao3Max > 0 && finalAo3 < rubric.ao3Max) {
-        improvements.push("Develop full two-point analytical chains using 'this leads to... as a result...'.");
+        improvements.push("Develop full causal chains linking 'because -> therefore' to a clear business impact (profit, cash flow, unit costs, or sales).");
       }
-      if (rubric.ao4Max > 0 && finalAo4 === 0) {
+      if (rubric.ao4Max > 0 && finalAo4 < rubric.ao4Max) {
         improvements.push(
-          "AO4 Evaluation is 0: write a reasoned conclusion weighing both sides and justifying your decision with 'overall... because...'."
-        );
-      } else if (rubric.ao4Max > 0 && finalAo4 < rubric.ao4Max) {
-        improvements.push(
-          "For full AO4 marks (2/2), weigh both sides ('however'/'although') and justify your recommendation in context ('because...')."
+          ao4Result?.feedback ||
+            "Weigh both sides and justify your final decision with 'because/since/as' linked to a case detail for 2/2 AO4."
         );
       }
 
       let ao4FeedbackText = "Not assessed for this mark tier.";
       if (rubric.ao4Max > 0) {
-        if (ao4CappedToZero) {
-          ao4FeedbackText = `AO4 score: 0/${rubric.ao4Max} (Capped: Missing evaluative judgment term).`;
-        } else if (finalAo4 === 0) {
-          ao4FeedbackText = `AO4 score: 0/${rubric.ao4Max}. Needs a justified conclusion weighing trade-offs in context.`;
-        } else if (finalAo4 < rubric.ao4Max) {
-          ao4FeedbackText = `Partial evaluation (${finalAo4}/${rubric.ao4Max}): Judgment phrasing detected [${evalScan.foundWords.slice(0, 3).join(", ")}]; add two-sided weighing + justification in context for full marks.`;
-        } else {
-          ao4FeedbackText = `Full evaluation marks (${finalAo4}/${rubric.ao4Max}): Balanced trade-off judgment with contextual justification [${evalScan.foundWords.slice(0, 3).join(", ")}].`;
-        }
+        ao4FeedbackText =
+          ao4Result?.feedback ||
+          `AO4 score: ${finalAo4}/${rubric.ao4Max}. Needs a justified decision weighing both sides in case context.`;
       }
 
       const activeModelShortLabel =
         webllmEngine?.tier
           ? getActiveQwenConfig(webllmEngine.tier).shortLabel
           : getActiveQwenConfig().shortLabel;
-      let examinerNotes = `[${activeModelShortLabel} Strict 0264 Examiner] Awarded ${totalScore}/${marks} marks (${percentage}%).`;
+      let examinerNotes = `[${activeModelShortLabel} Calibrated 0264 Examiner] Awarded ${totalScore}/${marks} marks (${percentage}%).`;
       if (finalAo1 === 0) {
         examinerNotes += " Key syllabus knowledge points from the mark scheme were missing.";
       }
       if (ao2CappedToZero) {
-        examinerNotes += " AO2 Application capped at 0 (no case context keywords found).";
+        examinerNotes += " AO2 Application capped at 0 (no concrete case facts found beyond company name).";
       }
       if (rubric.ao4Max > 0 && finalAo4 === 0) {
-        examinerNotes += " AO4 Evaluation scored 0 (no justified evaluative conclusion).";
+        examinerNotes += " AO4 Evaluation scored 0 (no justified decision or two-sided contrast).";
       }
-      if (totalScore >= marks * 0.7 && llmResult.examiner_notes) {
-        examinerNotes += ` ${llmResult.examiner_notes}`;
+      if (llmResult.checklist?.improvement && totalScore < marks) {
+        examinerNotes += ` Next step: ${llmResult.checklist.improvement}`;
       }
 
       return {
@@ -1913,8 +2582,8 @@ export async function evaluateStudentEssay(
               finalAo1 === 0
                 ? `0/${rubric.ao1Max}: Insufficient alignment with 0264 mark scheme knowledge points.`
                 : finalAo1 < rubric.ao1Max
-                ? `Partial knowledge (${finalAo1}/${rubric.ao1Max}): Develop distinct syllabus points cleanly.`
-                : llmResult.ao_feedback.AO1 || "Full mark scheme knowledge points demonstrated.",
+                ? `Partial knowledge (${finalAo1}/${rubric.ao1Max}): ${singleRepeatedPointCap ? "Repeated point counted once; add a second distinct idea." : "Develop two distinct syllabus points."}`
+                : llmResult.checklist?.strength || "Full mark scheme knowledge points demonstrated.",
           },
           ao2: {
             score: finalAo2,
@@ -1923,9 +2592,9 @@ export async function evaluateStudentEssay(
               rubric.ao2Max === 0
                 ? "Not assessed for this mark tier."
                 : finalAo2 === 0
-                ? `0/${rubric.ao2Max}: No required case application keywords detected.`
+                ? `0/${rubric.ao2Max}: No concrete case application facts detected.`
                 : finalAo2 < rubric.ao2Max
-                ? `Partial application (${finalAo2}/${rubric.ao2Max}): Only limited context matched [${appScan.foundWords.slice(0, 2).join(", ")}]; apply 2+ case details.`
+                ? `Partial application (${finalAo2}/${rubric.ao2Max}): Matched [${appScan.foundWords.slice(0, 2).join(", ")}]; apply 2+ case details.`
                 : `Strong application (${finalAo2}/${rubric.ao2Max}): Applied case context [${appScan.foundWords.slice(0, 3).join(", ")}].`,
           },
           ao3: {
@@ -1935,10 +2604,10 @@ export async function evaluateStudentEssay(
               rubric.ao3Max === 0
                 ? "Not assessed for this mark tier."
                 : finalAo3 === 0
-                ? `0/${rubric.ao3Max}: Descriptive; lacks cause-and-effect chains ('this leads to...').`
+                ? `0/${rubric.ao3Max}: Lacks explanatory connectives ('because', 'therefore', 'which leads to') with a business mechanism.`
                 : finalAo3 < rubric.ao3Max
                 ? `Partial analysis (${finalAo3}/${rubric.ao3Max}): Extend causal chains across both points.`
-                : llmResult.ao_feedback.AO3 || "Developed multi-step cause-and-effect reasoning.",
+                : "Developed multi-step cause-and-effect reasoning.",
           },
           ao4: {
             score: finalAo4,
@@ -1963,10 +2632,11 @@ export async function evaluateStudentEssay(
     }
   }
 
-  // 3. Instant CIE 0264 Senior Examiner (uses exact same strict ceilings)
-  const { finalAo1, finalAo2, finalAo3, finalAo4 } = computeStrictCeilings();
+  // 3. Instant CIE 0264 Senior Examiner (uses exact same calibrated Paper 1 engine)
+  const { finalAo1, finalAo2, finalAo3, finalAo4, ao4Result } = computeCalibratedPaper1Scores();
   const totalScore = Math.min(marks, finalAo1 + finalAo2 + finalAo3 + finalAo4);
   const percentage = marks > 0 ? Math.round((totalScore / marks) * 100) : 0;
+  const ruleEnforcement = finalizeRuleEnforcement(finalAo4, ao4Result);
 
   const strengths: string[] = [];
   const improvements: string[] = [];
@@ -1981,34 +2651,33 @@ export async function evaluateStudentEssay(
   else if (finalAo3 > 0) strengths.push("Included basic causal explanation.");
 
   if (finalAo4 >= rubric.ao4Max && rubric.ao4Max > 0) strengths.push("Delivered a balanced, justified evaluative conclusion in context.");
-  else if (finalAo4 > 0) strengths.push("Attempted an evaluative conclusion.");
+  else if (finalAo4 > 0) strengths.push("Attempted an evaluative decision or contrast.");
 
   if (strengths.length === 0) strengths.push("Submitted an exam response, though key mark scheme criteria were missed.");
 
   if (rubric.ao1Max > 0 && finalAo1 < rubric.ao1Max) {
-    improvements.push("Address all required syllabus knowledge points precisely matching the 0264 mark scheme.");
+    improvements.push("Address all required syllabus knowledge points matching the 0264 mark scheme.");
   }
   if (rubric.ao2Max > 0 && finalAo2 < rubric.ao2Max) {
     improvements.push(
       finalAo2 === 0
-        ? `Rule Cap: Application is 0/${rubric.ao2Max}. Cite case facts such as: ${effectiveAppWords?.slice(0, 4).join(", ") || "named figures/products"}.`
+        ? `Rule Cap: Application is 0/${rubric.ao2Max}. Cite case facts such as: ${effectiveAppWords?.slice(0, 4).join(", ") || "named figures/products"} (not just the company name).`
         : `Apply at least 2 distinct case references (${effectiveAppWords?.slice(0, 4).join(", ") || "figures"}) for full AO2.`
     );
   }
   if (rubric.ao3Max > 0 && finalAo3 < rubric.ao3Max) {
-    improvements.push("Extend causal analytical chains using 'this leads to... as a result...'.");
+    improvements.push("Extend causal analytical chains using 'because -> therefore -> business impact'.");
   }
   if (rubric.ao4Max > 0 && finalAo4 < rubric.ao4Max) {
     improvements.push(
-      finalAo4 === 0
-        ? "AO4 Evaluation is 0: conclude with a justified recommendation weighing trade-offs ('overall... however... because...')."
-        : "Develop a balanced trade-off judgment grounded in the case study for full 2/2 AO4."
+      ao4Result?.feedback ||
+        "Weigh both sides and justify your final decision with 'because/since/as' linked to a case detail for 2/2 AO4."
     );
   }
 
-  let examinerNotes = `[Cambridge 0264 Strict Examiner] Awarded ${totalScore}/${marks} marks (${percentage}%). `;
-  if (ao2CappedToZero) examinerNotes += "AO2 was capped at 0 because required case application words were missing. ";
-  if (rubric.ao4Max > 0 && finalAo4 === 0) examinerNotes += "AO4 scored 0 because no justified evaluative judgment was demonstrated. ";
+  let examinerNotes = `[Cambridge 0264 Calibrated Examiner] Awarded ${totalScore}/${marks} marks (${percentage}%). `;
+  if (ao2CappedToZero) examinerNotes += "AO2 was capped at 0 because concrete case facts were missing. ";
+  if (rubric.ao4Max > 0 && finalAo4 === 0) examinerNotes += "AO4 scored 0 because no justified evaluative judgment or two-sided contrast was demonstrated. ";
   if (percentage >= 85) examinerNotes += "Excellent response demonstrating Grade A* examination mastery.";
   else if (percentage >= 65) examinerNotes += "Strong response demonstrating solid Grade B/A technique.";
   else if (percentage >= 45) examinerNotes += "Developing response; address missing AO criteria above to reach higher bands.";
@@ -2022,7 +2691,7 @@ export async function evaluateStudentEssay(
         finalAo1 === 0
           ? `0/${rubric.ao1Max}: Insufficient syllabus knowledge matching mark scheme.`
           : finalAo1 < rubric.ao1Max
-          ? `Partial knowledge (${finalAo1}/${rubric.ao1Max}): Cover all required mark scheme points.`
+          ? `Partial knowledge (${finalAo1}/${rubric.ao1Max}): ${singleRepeatedPointCap ? "Repeated point counted once; add a second distinct point." : "Cover all required mark scheme points."}`
           : "Full 0264 mark scheme knowledge points demonstrated.",
     },
     ao2: {
@@ -2032,7 +2701,7 @@ export async function evaluateStudentEssay(
         rubric.ao2Max === 0
           ? "Not assessed for this mark tier."
           : finalAo2 === 0
-          ? `0/${rubric.ao2Max}: No case study context applied.`
+          ? `0/${rubric.ao2Max}: No concrete case study context applied.`
           : finalAo2 < rubric.ao2Max
           ? `Partial application (${finalAo2}/${rubric.ao2Max}): Referenced [${appScan.foundWords.slice(0, 2).join(", ")}]; include 2+ case details.`
           : `Explicitly applied to case study facts (${appScan.foundWords.slice(0, 3).join(", ")}).`,
@@ -2044,7 +2713,7 @@ export async function evaluateStudentEssay(
         rubric.ao3Max === 0
           ? "Not assessed for this mark tier."
           : finalAo3 === 0
-          ? `0/${rubric.ao3Max}: Descriptive; lacks cause-and-effect chains ('this leads to...').`
+          ? `0/${rubric.ao3Max}: Lacks explanatory connectives ('because', 'therefore', 'which leads to') with a business mechanism.`
           : finalAo3 < rubric.ao3Max
           ? `Partial analysis (${finalAo3}/${rubric.ao3Max}): Deepen causal chains across your points.`
           : "Clear multi-step cause-and-effect analysis linking decisions to commercial outcomes.",
@@ -2055,11 +2724,7 @@ export async function evaluateStudentEssay(
       feedback:
         rubric.ao4Max === 0
           ? "Not assessed for this mark tier."
-          : finalAo4 === 0
-          ? `0/${rubric.ao4Max}: Missing balanced evaluation with justified conclusion.`
-          : finalAo4 < rubric.ao4Max
-          ? `Partial evaluation (${finalAo4}/${rubric.ao4Max}): Judgment phrasing used; weigh both sides and justify in context for full marks.`
-          : `Full evaluation (${finalAo4}/${rubric.ao4Max}): Balanced consideration of trade-offs followed by a justified conclusion.`,
+          : ao4Result?.feedback || `AO4 score: ${finalAo4}/${rubric.ao4Max}.`,
     },
   };
 
@@ -2113,16 +2778,34 @@ export interface Paper2EvaluationResult {
   overrideReason?: string;
 }
 
+function formatPaper2MarkSchemeBullets(markScheme: any): string {
+  if (!markScheme || typeof markScheme !== "object") {
+    return String(markScheme || "");
+  }
+  const bullets: string[] = [];
+  for (const [key, val] of Object.entries(markScheme)) {
+    const cleanKey = key.replace(/_/g, " ");
+    if (Array.isArray(val) && val.length > 0) {
+      bullets.push(`- ${cleanKey}: ${val.join("; ")}`);
+    } else if (typeof val === "string" && val.trim()) {
+      bullets.push(`- ${cleanKey}: ${val.trim()}`);
+    }
+  }
+  return bullets.length > 0 ? bullets.join("\n") : JSON.stringify(markScheme);
+}
+
 /**
- * Strict Cambridge 0264 Paper 2 Case Study Examiner (Local Qwen 3.5 2B / 0.8B Lite + Mark Scheme Enforcement)
+ * Calibrated Cambridge 0264 / 0450 Paper 2 Case Study Examiner (Local Qwen 3.5 2B / 0.8B Lite)
+ * - 12-mark Part (b): AO1 max 2, AO2 max 3, AO3 max 4, AO4 max 3 (Level 1 / Level 2 / Level 3)
+ * - 8-mark Part (a): AO1 max 2, AO2 max 2, AO3 max 4 (no AO4, Level 1 / Level 2 / Level 3)
  */
 export async function evaluatePaper2Answer(
   input: Paper2EvaluatorInput
 ): Promise<Paper2EvaluationResult> {
   const { questionNumber, questionText, markValue, markScheme, modelAnswer, validAppWords, studentAnswer, caseMainStem, webllmEngine } = input;
   const answer = studentAnswer.trim();
-  const lowerAnswer = answer.toLowerCase();
 
+  const ao1Max = 2;
   const ao2Max = markValue === 12 ? 3 : 2;
   const ao3Max = 4;
   const ao4Max = markValue === 12 ? 3 : 0;
@@ -2136,11 +2819,11 @@ export async function evaluatePaper2Answer(
   const appScan = { passed: appDetection.passed, foundWords: appDetection.foundWords };
   const causalScan = scanCausalAnalysis(answer);
   const paper2CausalScan = scanPaper2CausalChains(answer);
-  const finalEvalScan = scanPaper2FinalParagraphEvaluation(
-    answer,
-    effectiveAppWords,
-    caseMainStem
-  );
+  const ao3Guardrail = hasAo3CausalConnectiveAndMechanism(answer);
+  const dedup = deduplicateRepeatedSentences(answer);
+  const textForAo1 = dedup.uniqueSentences.length > 0 ? dedup.deduplicatedText : answer;
+  const singleRepeatedPointCap = dedup.duplicateCount > 0 && dedup.uniqueSentences.length <= 1;
+  const vagueFillerOnly = isPureVagueFillerAnswer(answer);
 
   const p2WordCount = answer ? answer.split(/\s+/).length : 0;
 
@@ -2148,18 +2831,22 @@ export async function evaluatePaper2Answer(
     return {
       totalScore: 0,
       maxMarks: markValue,
-      level: markValue === 12 ? "Level 0 (0 marks)" : "Band 0 (0 marks)",
+      level: "Level 0 (0 marks)",
       levelDescription: "Response too brief to earn credit under Cambridge 0264 mark scheme criteria.",
       percentage: 0,
       aoBreakdown: {
-        ao1: { score: 0, max: 2, feedback: "Under 10 words; insufficient knowledge demonstrated." },
+        ao1: { score: 0, max: ao1Max, feedback: "Under 10 words; insufficient knowledge demonstrated." },
         ao2: { score: 0, max: ao2Max, feedback: "No case context applied." },
         ao3: { score: 0, max: ao3Max, feedback: "No analysis developed." },
         ...(markValue === 12 ? { ao4: { score: 0, max: ao4Max, feedback: "No evaluative judgment or conclusion." } } : {}),
       },
       strengths: [],
       improvements: ["Write a developed response referencing specific details from the case study and Appendices."],
-      examinerNotes: "Response is below minimum examinable standard for Paper 2.",
+      examinerNotes: `Level 0: 0/${markValue} — Response is below minimum examinable standard. Requirement to Reach Level 3: ${
+        markValue === 12
+          ? "Demonstrate syllabus knowledge (AO1 >= 2), consistent case application (AO2 >= 2), developed causal chains (AO3 >= 3), and a balanced, justified final recommendation (AO4 >= 2)."
+          : "Explain two clear points in case context with developed 'because -> therefore' causal chains."
+      }`,
       isAiEvaluated: false,
       appWordsFound: [],
       evaluatedAt: new Date().toISOString(),
@@ -2169,22 +2856,27 @@ export async function evaluatePaper2Answer(
   // Exact or >=85% reproduction of official model answer
   const isModelMatch = checkIsExactOrSubstantialModelAnswer(answer, modelAnswer);
   if (isModelMatch) {
-    const levelName = markValue === 12 ? "Level 3 (9–12 marks)" : "Band 3 (7–8 marks)";
+    const levelName = markValue === 12 ? "Level 3 (9–12 marks)" : "Level 3 (7–8 marks)";
     return {
       totalScore: markValue,
       maxMarks: markValue,
       level: levelName,
-      levelDescription: "Exemplary answer matching Cambridge Model Answer with full context and supported evaluation.",
+      levelDescription:
+        markValue === 12
+          ? "Supported Evaluation & Recommendation — exemplary Cambridge standard."
+          : "Developed Contextual Analysis — exemplary Cambridge standard.",
       percentage: 100,
       aoBreakdown: {
-        ao1: { score: 2, max: 2, feedback: "Exemplar syllabus knowledge and concept accuracy." },
+        ao1: { score: ao1Max, max: ao1Max, feedback: "Exemplar syllabus knowledge and concept accuracy." },
         ao2: { score: ao2Max, max: ao2Max, feedback: `Seamlessly contextualised to case facts (${effectiveAppWords.slice(0, 3).join(", ")}).` },
-        ao3: { score: 4, max: 4, feedback: "Comprehensive multi-step cause-and-effect reasoning." },
-        ...(markValue === 12 ? { ao4: { score: 3, max: 3, feedback: "Fully justified and balanced final recommendation." } } : {}),
+        ao3: { score: ao3Max, max: ao3Max, feedback: "Comprehensive multi-step cause-and-effect reasoning." },
+        ...(markValue === 12 ? { ao4: { score: ao4Max, max: ao4Max, feedback: "Fully justified and balanced final recommendation outweighing alternatives." } } : {}),
       },
       strengths: ["Direct match with official Cambridge Mark Scheme Model Answer.", "Full mastery of all assessment objectives."],
       improvements: ["Maintain this concise exam technique under timed conditions."],
-      examinerNotes: `[Cambridge 0264 Senior Examiner] Awarded full ${markValue}/${markValue} marks (${levelName}). Exemplar standard.`,
+      examinerNotes: `Level 3: ${markValue}/${markValue} — ${
+        markValue === 12 ? "Supported Evaluation & Recommendation" : "Developed Contextual Analysis"
+      }. Exemplar Cambridge Model Answer standard.`,
       isAiEvaluated: false,
       appWordsFound: effectiveAppWords,
       evaluatedAt: new Date().toISOString(),
@@ -2192,8 +2884,8 @@ export async function evaluatePaper2Answer(
   }
 
   const msKps: string[] = Array.isArray(markScheme?.knowledge_max_2) ? markScheme.knowledge_max_2 : [];
-  const knowledgeEval = checkKnowledgePointMatches(answer, msKps, modelAnswer);
-  const syllabusTermCount = countSyllabusTerms(lowerAnswer);
+  const knowledgeEval = checkKnowledgePointMatches(textForAo1, msKps, modelAnswer);
+  const syllabusTermCount = countSyllabusTerms(textForAo1.toLowerCase());
   const calcCheck = checkCalculationAccuracy(
     answer,
     questionText,
@@ -2202,663 +2894,444 @@ export async function evaluatePaper2Answer(
     JSON.stringify(markScheme || {})
   );
 
-  // Strict Cambridge 0264 Paper 2 Evidence Ceilings & Levels Gating
-  const computePaper2Scores = (llm?: {
-    awarded?: number;
-    ao1?: number;
-    ao2?: number;
-    ao3?: number;
-    ao4?: number;
-    chainFlags?: {
-      option1?: boolean;
-      option2?: boolean;
-      option3?: boolean;
-    };
-    finalEval?: {
-      makesClearChoice?: boolean;
-      weighsBenefitVsDrawback?: boolean;
-      explainsRejectedWorse?: boolean;
-    };
-  }) => {
+  // Calibrated Cambridge 0264 / 0450 Level-of-Response Band Engine
+  const computePaper2Scores = (checklist?: QwenChecklistResult) => {
+    const qwenAo1Raw = checklist
+      ? [checklist.ao1_point1, checklist.ao1_point2, checklist.ao1_point3].filter(Boolean).length
+      : 0;
+    const qwenAo3Raw = checklist
+      ? [checklist.ao3_chain1, checklist.ao3_chain2, checklist.ao3_chain3].filter(Boolean).length
+      : 0;
+
     // --- AO1 (max 2) ---
-    let ao1Ceiling = 0;
-    let ao1Floor = 0;
+    let ao1Score = 0;
     if (calcCheck.isCalculation && calcCheck.expectedOutputs > 0) {
-      ao1Ceiling =
+      ao1Score =
         calcCheck.matchedOutputs >= calcCheck.expectedOutputs
           ? 2
           : calcCheck.matchedOutputs >= 1 || calcCheck.hasWorking
           ? 1
           : 0;
-      ao1Floor = ao1Ceiling;
-    } else if (
-      p2WordCount >= 35 &&
-      (knowledgeEval.isFullMatch || (knowledgeEval.domainOverlapCount >= 4 && syllabusTermCount >= 2))
-    ) {
-      ao1Ceiling = 2;
-      ao1Floor = knowledgeEval.isFullMatch ? 2 : 1;
-    } else if (
-      p2WordCount >= 12 &&
-      (knowledgeEval.matchedCount >= 1 || knowledgeEval.domainOverlapCount >= 2 || syllabusTermCount >= 2)
-    ) {
-      ao1Ceiling = 1;
-      ao1Floor = 1;
+    } else if (!vagueFillerOnly) {
+      let detAo1 = 0;
+      if (
+        p2WordCount >= 30 &&
+        (knowledgeEval.isFullMatch ||
+          (knowledgeEval.domainOverlapCount >= 4 && syllabusTermCount >= 2) ||
+          (syllabusTermCount >= 3 && knowledgeEval.domainOverlapCount >= 2))
+      ) {
+        detAo1 = 2;
+      } else if (
+        p2WordCount >= 12 &&
+        (knowledgeEval.matchedCount >= 1 || knowledgeEval.domainOverlapCount >= 2 || syllabusTermCount >= 2)
+      ) {
+        detAo1 = 1;
+      }
+
+      let llmAo1 = 0;
+      if (checklist) {
+        llmAo1 =
+          qwenAo1Raw >= 2 && p2WordCount >= 22 && dedup.uniqueSentences.length >= 2
+            ? 2
+            : qwenAo1Raw >= 1 && p2WordCount >= 10
+            ? 1
+            : 0;
+      }
+
+      ao1Score = Math.min(2, Math.max(detAo1, llmAo1));
+      if (singleRepeatedPointCap) {
+        ao1Score = Math.min(ao1Score, 1);
+      }
     }
 
-    const onTopic = ao1Ceiling > 0 || (llm?.ao1 !== undefined && llm.ao1 >= 1 && syllabusTermCount >= 1);
+    const onTopic = ao1Score > 0;
 
-    // --- AO2 (max 3 for 12m, 2 for 8m) ---
-    let ao2Ceiling = 0;
-    let ao2Floor = 0;
+    // --- AO2 (max 3 for 12m, max 2 for 8m; company names excluded) ---
+    let ao2Score = 0;
     if (onTopic && effectiveAppWords.length > 0 && appScan.passed) {
+      if (ao2Max >= 3 && appScan.foundWords.length >= 3 && p2WordCount >= 40) {
+        ao2Score = 3;
+      } else if (appScan.foundWords.length >= 2 && p2WordCount >= 28) {
+        ao2Score = Math.min(ao2Max, 2);
+      } else {
+        ao2Score = 1;
+      }
+    } else if (onTopic && effectiveAppWords.length === 0) {
+      ao2Score = p2WordCount >= 45 ? ao2Max : 1;
+    }
+
+    // --- AO3 (max 4) — Causal Connective + Business Mechanism Guardrail ---
+    let ao3Score = 0;
+    if (onTopic && ao3Guardrail.passed) {
+      const twoStep = paper2CausalScan.validatedChains;
+      const singleStep = paper2CausalScan.singleStepReasons;
+      const paraWithChains = paper2CausalScan.paragraphsWithValidatedChains;
+      const paraWithAnalysis = paper2CausalScan.paragraphsWithAnalysis;
+
       if (markValue === 12) {
-        if (appScan.foundWords.length >= 3 && p2WordCount >= 70) {
-          ao2Ceiling = 3;
-          ao2Floor = 2;
-        } else if (appScan.foundWords.length >= 2 && p2WordCount >= 45) {
-          ao2Ceiling = 2;
-          ao2Floor = 1;
-        } else {
-          ao2Ceiling = 1;
-          ao2Floor = 1;
+        if (
+          (twoStep >= 2 && paraWithChains >= 2 && p2WordCount >= 55) ||
+          (twoStep >= 3 && p2WordCount >= 75) ||
+          (qwenAo3Raw >= 3 && twoStep >= 2 && p2WordCount >= 65)
+        ) {
+          ao3Score = 4;
+        } else if (
+          ((singleStep >= 4 && paraWithAnalysis >= 2) ||
+            (twoStep >= 1 && (singleStep >= 1 || paraWithAnalysis >= 2 || qwenAo3Raw >= 2))) &&
+          p2WordCount >= 45
+        ) {
+          ao3Score = 3;
+        } else if (
+          (twoStep >= 1 && p2WordCount >= 28) ||
+          (singleStep >= 2 && p2WordCount >= 30) ||
+          (qwenAo3Raw >= 1 && p2WordCount >= 30 && singleStep >= 1)
+        ) {
+          ao3Score = 2;
+        } else if ((singleStep >= 1 || causalScan.basicReasons >= 1) && p2WordCount >= 18) {
+          ao3Score = 1;
         }
       } else {
-        if (appScan.foundWords.length >= 2 && p2WordCount >= 40) {
-          ao2Ceiling = 2;
-          ao2Floor = 1;
-        } else {
-          ao2Ceiling = 1;
-          ao2Floor = 1;
-        }
-      }
-    } else if (onTopic && effectiveAppWords.length === 0 && llm?.ao2 !== undefined) {
-      ao2Ceiling = p2WordCount >= 45 ? Math.min(ao2Max, llm.ao2) : Math.min(1, llm.ao2);
-    }
+        // 8-mark Part (a): two explained contextual points
+        const strong = Math.max(twoStep, causalScan.strongChains);
+        const reason = Math.max(singleStep, causalScan.basicReasons);
 
-    // --- AO3 (max 4) ---
-    // Strict two-step chain enforcement for 12m; structured Qwen chain_flags reconcile deterministically
-    let ao3Ceiling = 0;
-    let ao3DeterministicTarget = 0;
-    const hasChainFlags =
-      markValue === 12 &&
-      llm?.chainFlags !== undefined &&
-      (typeof llm.chainFlags.option1 === "boolean" ||
-        typeof llm.chainFlags.option2 === "boolean" ||
-        typeof llm.chainFlags.option3 === "boolean");
-    const llmChainCount = hasChainFlags
-      ? [llm?.chainFlags?.option1, llm?.chainFlags?.option2, llm?.chainFlags?.option3].filter(
-          Boolean
-        ).length
-      : undefined;
-
-    if (onTopic) {
-      if (markValue === 12) {
-        const twoStep = paper2CausalScan.validatedChains;
-        const singleStep = paper2CausalScan.singleStepReasons;
-
-        if (twoStep >= 3 && p2WordCount >= 80) {
-          ao3Ceiling = 4;
-        } else if (twoStep === 2 && p2WordCount >= 55) {
-          ao3Ceiling = 3;
-        } else if (twoStep === 1 && p2WordCount >= 38) {
-          ao3Ceiling = 2;
-        } else if (twoStep === 0 && singleStep >= 1 && p2WordCount >= 24) {
-          ao3Ceiling = 1;
-        } else {
-          // Pure cost/speed assertions without operational -> business consequence score 0
-          ao3Ceiling = 0;
-        }
-
-        if (llmChainCount !== undefined) {
-          let flagCap = 0;
-          if (llmChainCount >= 3) {
-            flagCap = 4;
-          } else if (llmChainCount === 2) {
-            // Allow 4 only when 2-option essays also have 3+ validated two-step chains across adv/disadv
-            flagCap = twoStep >= 3 && p2WordCount >= 80 ? 4 : 3;
-          } else if (llmChainCount === 1) {
-            flagCap = 2;
-          } else {
-            // Qwen reported 0 two-step chains across options: allow max 1 only if a valid single-step reason exists
-            flagCap = singleStep >= 1 || twoStep >= 1 ? 1 : 0;
-          }
-          ao3Ceiling = Math.min(ao3Ceiling, flagCap);
-        }
-        ao3DeterministicTarget = ao3Ceiling;
-      } else {
-        // 8-mark Paper 2 analysis (two explained contextual points)
-        const strong = Math.max(paper2CausalScan.validatedChains, causalScan.strongChains);
-        const reason = Math.max(paper2CausalScan.singleStepReasons, causalScan.basicReasons);
-        if ((strong >= 3 || (strong >= 2 && reason >= 2)) && p2WordCount >= 60) {
-          ao3Ceiling = 4;
-        } else if (strong >= 2 && p2WordCount >= 48) {
-          ao3Ceiling = 3;
-        } else if ((strong >= 1 || reason >= 2) && p2WordCount >= 32) {
-          ao3Ceiling = 2;
-        } else if (p2WordCount >= 20 && (reason >= 1 || knowledgeEval.domainOverlapCount >= 2)) {
-          ao3Ceiling = 1;
-        }
-        ao3DeterministicTarget = ao3Ceiling;
-      }
-    }
-
-    // --- AO4 (max 3 for 12m only, scoped strictly to FINAL PARAGRAPH) ---
-    let ao4Ceiling = 0;
-    if (markValue === 12 && onTopic && p2WordCount >= 30) {
-      // Deterministic final-paragraph verdict controls eligibility (early paragraphs ignored)
-      if (!finalEvalScan.makesClearChoice) {
-        ao4Ceiling = 0;
-      } else {
-        ao4Ceiling = finalEvalScan.ao4DeterministicCeiling;
-
-        // Reconcile with structured Qwen final_paragraph_eval flags (tightens if Qwen spots weak conclusion)
-        if (llm?.finalEval) {
-          const {
-            makesClearChoice: llmChoice,
-            weighsBenefitVsDrawback: llmWeighs,
-            explainsRejectedWorse: llmRejected,
-          } = llm.finalEval;
-
-          if (llmChoice === false) {
-            ao4Ceiling = 0;
-          } else if (llmWeighs === false && llmRejected === false) {
-            // Choice asserted without weighing trade-offs or explaining why rejected options are worse -> max 1/3
-            ao4Ceiling = Math.min(ao4Ceiling, 1);
-          } else if (
-            (llmWeighs === true || llmRejected === true) &&
-            (finalEvalScan.weighsBenefitVsDrawbackInContext || finalEvalScan.explainsWhyRejectedWorse)
-          ) {
-            ao4Ceiling = Math.min(ao4Ceiling, finalEvalScan.hasCaseContextInFinal ? 3 : 2);
-          }
+        if (
+          ((twoStep >= 2 || (twoStep >= 1 && singleStep >= 2) || (strong >= 3)) && p2WordCount >= 48) ||
+          (qwenAo3Raw >= 3 && (twoStep >= 1 || strong >= 1) && p2WordCount >= 50)
+        ) {
+          ao3Score = 4;
+        } else if (
+          ((twoStep >= 1 || singleStep >= 3 || strong >= 2) && p2WordCount >= 30) ||
+          (qwenAo3Raw >= 2 && p2WordCount >= 35 && (strong >= 1 || reason >= 2))
+        ) {
+          ao3Score = 3;
+        } else if (
+          ((reason >= 2 || strong >= 1) && p2WordCount >= 22) ||
+          (qwenAo3Raw >= 1 && p2WordCount >= 24)
+        ) {
+          ao3Score = 2;
+        } else if (p2WordCount >= 14 && (reason >= 1 || knowledgeEval.domainOverlapCount >= 2)) {
+          ao3Score = 1;
         }
       }
     }
 
-    const reconcile = (
-      ceiling: number,
-      floor: number,
-      llmVal: number | undefined,
-      strongEvidence: boolean
-    ): number => {
-      const safeFloor = Math.min(ceiling, floor);
-      if (llmVal === undefined || !Number.isFinite(llmVal)) return ceiling;
-      const clamped = Math.min(ceiling, Math.max(safeFloor, Math.round(llmVal)));
-      if (clamped < ceiling && !strongEvidence) return clamped;
-      return ceiling;
-    };
-
-    let ao1Score = reconcile(ao1Ceiling, ao1Floor, llm?.ao1, knowledgeEval.isFullMatch && p2WordCount >= 40);
-    let ao2Score = reconcile(ao2Ceiling, ao2Floor, llm?.ao2, appScan.foundWords.length >= 3 && p2WordCount >= 65);
-    // For 12m, compute AO3 and AO4 deterministically from structured chain_flags & final_paragraph_eval + scanners
-    let ao3Score =
-      markValue === 12
-        ? ao3DeterministicTarget
-        : reconcile(ao3Ceiling, 0, llm?.ao3, paper2CausalScan.validatedChains >= 3 && p2WordCount >= 60);
-    let ao4Score = markValue === 12 ? ao4Ceiling : 0;
-
-    // Cambridge 0264 Paper 2 Gate 1: Level 2+ requires contextual application ("in context")
-    if (effectiveAppWords.length > 0 && ao2Score === 0) {
-      const maxNoContext = markValue === 12 ? 4 : 3;
-      if (ao1Score + ao3Score + ao4Score > maxNoContext) {
-        ao4Score = 0;
-        ao3Score = Math.min(ao3Score, Math.max(0, maxNoContext - ao1Score));
-      }
+    // --- AO4 (max 3 for 12m only; deterministic final-paragraph evaluator) ---
+    let ao4Result: DeterministicAo4Result | null = null;
+    let ao4Score = 0;
+    if (markValue === 12 && onTopic && p2WordCount >= 28) {
+      ao4Result = evaluateDeterministicAo4({
+        answer,
+        marks: 12,
+        ao2Score,
+        ao3Score,
+        effectiveAppWords,
+        caseContext: caseMainStem,
+      });
+      ao4Score = ao4Result.score;
     }
 
-    // Cambridge 0264 Paper 2 Gate 2: Hard Levels Gating (AO4 cannot bypass weak AO3 on 12m essays)
-    let levelGateReason: string | null = null;
+    // --- Official Cambridge Level Band Gating ---
+    let totalScore = 0;
+    let levelBand = "";
+    let bandTitle = "";
+    let levelDescription = "";
+    let requirementToLevel3 = "";
+
     if (markValue === 12) {
-      if (ao3Score === 0) {
-        if (ao4Score > 0) {
-          levelGateReason = "Capped in Level 1 (max 4/12): AO3 = 0 forces AO4 = 0.";
-        }
+      // 12-mark Level 1 / Level 2 / Level 3 Gating (AO1:2, AO2:3, AO3:4, AO4:3):
+      if (ao3Score === 0 || ao2Score === 0 || ao1Score === 0 || ao3Score < 2) {
+        // Level 1 (1–4 marks — Limited / Descriptive)
         ao4Score = 0;
-        if (ao1Score + ao2Score > 4) {
-          ao2Score = Math.max(0, 4 - ao1Score);
+        const rawL1 = ao1Score + ao2Score + ao3Score;
+        totalScore = Math.min(4, Math.max(onTopic ? 1 : 0, rawL1));
+        if (ao1Score + ao2Score + ao3Score > totalScore) {
+          ao3Score = Math.max(0, totalScore - ao1Score - ao2Score);
+          if (ao1Score + ao2Score > totalScore) {
+            ao2Score = Math.max(0, totalScore - ao1Score);
+          }
         }
-      } else if (ao3Score === 1) {
-        if (ao4Score > 1) {
-          levelGateReason = "Capped in Level 2 (max 7/12): AO3 = 1 caps AO4 at 1.";
+        levelBand = "Level 1 (1–4 marks)";
+        bandTitle = "Limited / Descriptive";
+        levelDescription = "Basic syllabus statements with missing/limited case context or no developed causal chains.";
+        const missing: string[] = [];
+        if (ao2Score === 0) missing.push("apply concrete case facts/figures (AO2)");
+        if (ao3Score < 2) missing.push("develop 'because -> therefore' causal chains (AO3 >= 2 for Level 2, >= 3 for Level 3)");
+        missing.push("add a two-sided comparison and justified final recommendation in context (AO4 >= 2)");
+        requirementToLevel3 = `Requirement to Reach Level 3: ${missing.join("; ")}.`;
+      } else if (!(ao1Score >= 2 && ao2Score >= 2 && ao3Score >= 3 && ao4Score >= 2)) {
+        // Level 2 (5–8 marks — Developed Analysis in Context)
+        // Cap total at 8/12 maximum when any Level 3 criterion is missing (e.g. AO4 < 2 or AO3 < 3).
+        // Preserve AO4 >= 2 when AO3 >= 2 by trimming AO2 before touching AO4.
+        const rawL2 = ao1Score + ao2Score + ao3Score + ao4Score;
+        totalScore = Math.min(8, Math.max(5, rawL2));
+        if (ao1Score + ao2Score + ao3Score + ao4Score > 8) {
+          let excess = ao1Score + ao2Score + ao3Score + ao4Score - 8;
+          if (ao3Score >= 2 && ao4Score >= 2 && ao2Score > 2) {
+            const trimAo2 = Math.min(excess, ao2Score - 2);
+            ao2Score -= trimAo2;
+            excess -= trimAo2;
+          }
+          if (excess > 0 && ao3Score >= 3 && ao4Score === 0) {
+            const trimAo3 = Math.min(excess, ao3Score - 2);
+            ao3Score -= trimAo3;
+            excess -= trimAo3;
+          }
+          if (excess > 0) {
+            const minAo4 = ao3Score >= 2 && ao4Score >= 2 ? 2 : 0;
+            const trimAo4 = Math.min(excess, Math.max(0, ao4Score - minAo4));
+            ao4Score -= trimAo4;
+            excess -= trimAo4;
+          }
+          if (excess > 0) {
+            ao2Score = Math.max(1, ao2Score - excess);
+          }
         }
-        ao4Score = Math.min(ao4Score, 1);
-      } else if (ao3Score === 2) {
-        if (ao4Score > 2) {
-          levelGateReason = "Capped at bottom of Level 3 (max 9/12): AO3 = 2 caps AO4 at 2.";
+        levelBand = "Level 2 (5–8 marks)";
+        bandTitle = "Developed Analysis in Context";
+        levelDescription =
+          "Developed causal analysis applied to the case context, but missing full Level 3 supported evaluation or breadth.";
+        const missing: string[] = [];
+        if (ao1Score < 2) missing.push("cover 2 distinct syllabus concepts (AO1 = 2/2)");
+        if (ao2Score < 2) missing.push("apply 2+ distinct case details (AO2 >= 2/3)");
+        if (ao3Score < 3) missing.push("develop two-step causal chains across options (AO3 >= 3/4)");
+        if (ao4Score < 2) {
+          missing.push(
+            "add a two-sided comparison and a justified final recommendation with case figures (AO4 >= 2/3)"
+          );
         }
-        ao4Score = Math.min(ao4Score, 2);
+        requirementToLevel3 = `Requirement to Reach Level 3: ${missing.join("; ")}.`;
+      } else {
+        // Level 3 (9–12 marks — Supported Evaluation & Recommendation)
+        // AO1 (max 2) + AO2 (max 3) + AO3 (max 4) + AO4 (max 3) naturally yields 9–12.
+        const rawL3 = ao1Score + ao2Score + ao3Score + ao4Score;
+        totalScore = Math.min(12, Math.max(9, rawL3));
+        levelBand = "Level 3 (9–12 marks)";
+        bandTitle = "Supported Evaluation & Recommendation";
+        levelDescription =
+          ao4Score === 3
+            ? "Developed multi-option causal analysis in context with a justified recommendation explaining why the chosen option outweighs rejected alternatives."
+            : "Developed analysis in context with two-sided comparison and justified final recommendation.";
+        requirementToLevel3 =
+          totalScore < 12
+            ? "To reach 12/12: Ensure 3/3 AO2, 4/4 AO3 across options, and 3/3 AO4 weighing trade-offs and rejected alternatives with case figures."
+            : "Full Level 3 Cambridge standard achieved.";
       }
-      // Only allow AO4 === 3 when AO3 >= 3
-      if (ao3Score < 3 && ao4Score >= 3) {
-        ao4Score = 2;
+    } else {
+      // 8-mark Part (a) Level 1 / Level 2 / Level 3 Gating:
+      if (ao2Score === 0 || ao3Score === 0 || ao1Score === 0) {
+        // Level 1 (1–3 marks — Limited Identification)
+        const rawL1 = ao1Score + ao2Score + ao3Score;
+        totalScore = Math.min(3, Math.max(onTopic ? 1 : 0, rawL1));
+        if (ao1Score + ao2Score + ao3Score > totalScore) {
+          ao3Score = Math.max(0, totalScore - ao1Score - ao2Score);
+          if (ao1Score + ao2Score > totalScore) {
+            ao2Score = Math.max(0, totalScore - ao1Score);
+          }
+        }
+        levelBand = "Level 1 (1–3 marks)";
+        bandTitle = "Limited Identification";
+        levelDescription = "Simple identification with missing case context or no causal explanation.";
+        const missing: string[] = [];
+        if (ao2Score < 2) missing.push("integrate 2+ concrete case details (AO2 = 2/2)");
+        if (ao3Score < 3) missing.push("develop two-step 'because -> therefore' chains (AO3 >= 3/4)");
+        requirementToLevel3 = `Requirement to Reach Level 3: ${missing.join("; ")}.`;
+      } else if (!(ao1Score >= 2 && ao2Score >= 2 && ao3Score >= 3)) {
+        // Level 2 (4–6 marks — Applied Explanation)
+        const rawL2 = ao1Score + ao2Score + ao3Score;
+        totalScore = Math.min(6, Math.max(4, rawL2));
+        if (ao1Score + ao2Score + ao3Score > 6) {
+          ao3Score = Math.max(1, 6 - ao1Score - ao2Score);
+        }
+        levelBand = "Level 2 (4–6 marks)";
+        bandTitle = "Applied Explanation";
+        levelDescription = "Applied to the business context with some causal explanation.";
+        const missing: string[] = [];
+        if (ao1Score < 2) missing.push("state 2 distinct syllabus points (AO1 = 2/2)");
+        if (ao2Score < 2) missing.push("apply 2+ concrete case facts (AO2 = 2/2)");
+        if (ao3Score < 3) missing.push("extend causal reasoning on both points (AO3 >= 3/4)");
+        requirementToLevel3 = `Requirement to Reach Level 3: ${missing.join("; ")}.`;
+      } else {
+        // Level 3 (7–8 marks — Developed Contextual Analysis)
+        totalScore = Math.min(8, Math.max(7, ao1Score + ao2Score + ao3Score));
+        levelBand = "Level 3 (7–8 marks)";
+        bandTitle = "Developed Contextual Analysis";
+        levelDescription =
+          "Two clearly explained points with developed causal chains consistently applied to the case.";
+        requirementToLevel3 =
+          totalScore < 8
+            ? "To reach 8/8: Extend multi-step causal links on both points to achieve 4/4 AO3."
+            : "Full Level 3 Cambridge standard achieved.";
       }
     }
 
-    const levelMaxCap =
-      markValue === 12
-        ? ao3Score === 0
-          ? 4
-          : ao3Score === 1
-          ? 7
-          : ao3Score === 2
-          ? 9
-          : 12
-        : markValue;
+    const levelNumberMatch = levelBand.match(/Level\s+(\d)/);
+    const levelLabelShort = `Level ${levelNumberMatch ? levelNumberMatch[1] : "1"}: ${totalScore}/${markValue} — ${bandTitle}`;
 
-    const totalScore = Math.min(markValue, levelMaxCap, ao1Score + ao2Score + ao3Score + ao4Score);
-    return { ao1Score, ao2Score, ao3Score, ao4Score, totalScore, levelGateReason };
+    return {
+      ao1Score,
+      ao2Score,
+      ao3Score,
+      ao4Score,
+      ao4Result,
+      totalScore,
+      levelBand,
+      levelLabelShort,
+      levelDescription,
+      requirementToLevel3,
+    };
+  };
+
+  // Helper to assemble final Paper2EvaluationResult consistently for both AI and Fallback paths
+  const buildPaper2Result = (
+    computed: ReturnType<typeof computePaper2Scores>,
+    isAi: boolean,
+    checklist?: QwenChecklistResult
+  ): Paper2EvaluationResult => {
+    const {
+      ao1Score,
+      ao2Score,
+      ao3Score,
+      ao4Score,
+      ao4Result,
+      totalScore,
+      levelBand,
+      levelLabelShort,
+      levelDescription,
+      requirementToLevel3,
+    } = computed;
+
+    const strengths: string[] = [];
+    if (ao1Score >= 2) strengths.push(checklist?.strength || "Accurate identification of syllabus concepts.");
+    else if (ao1Score === 1) strengths.push(checklist?.strength || "Identified a relevant syllabus point.");
+    if (ao2Score >= 2) strengths.push(`Consistently applied case context (${appScan.foundWords.slice(0, 3).join(", ")}).`);
+    else if (ao2Score === 1) strengths.push(`Referenced case fact (${appScan.foundWords.slice(0, 2).join(", ")}).`);
+    if (ao3Score >= 3) strengths.push("Developed cause-and-effect analytical chains.");
+    else if (ao3Score >= 1) strengths.push("Included some causal reasoning.");
+    if (markValue === 12 && ao4Score >= 2) strengths.push("Included reasoned evaluation and judgment.");
+    if (strengths.length === 0) strengths.push("Engaged with the question prompt.");
+
+    const improvements: string[] = [];
+    if (ao1Score < 2) {
+      improvements.push(
+        checklist?.improvement || "Demonstrate two distinct Cambridge syllabus concepts aligned to the mark scheme."
+      );
+    }
+    if (ao2Score === 0) {
+      improvements.push(
+        `Include specific case facts/figures such as: ${effectiveAppWords.slice(0, 4).join(", ") || "figures from Appendices 1–3"} (company names alone do not score AO2).`
+      );
+    } else if (ao2Score < ao2Max) {
+      improvements.push(`Cite ${ao2Max >= 3 ? "3+" : "2+"} distinct figures or concrete facts from the case study & Appendices for full ${ao2Max}/${ao2Max} AO2.`);
+    }
+    if (ao3Score < 3) {
+      improvements.push(
+        checklist?.improvement ||
+          "Build 'because -> therefore -> business impact' chains per point (impact on profit, cash flow, defects, or sales)."
+      );
+    } else if (ao3Score < 4) {
+      improvements.push("Extend developed causal chains across all points for full 4/4 AO3.");
+    }
+    if (markValue === 12 && ao4Score < ao4Max) {
+      improvements.push(
+        ao4Result?.feedback ||
+          "In your final paragraph, weigh both sides, justify your recommendation with case details, and explain why rejected alternatives are worse."
+      );
+    }
+
+    const prefix = isAi && webllmEngine
+      ? `[${getActiveQwenConfig(webllmEngine.tier).shortLabel} Calibrated 0264 Examiner]`
+      : "[Cambridge 0264 Calibrated Examiner]";
+
+    const examinerNotes = `${prefix} ${levelLabelShort}. ${requirementToLevel3}`;
+
+    return {
+      totalScore,
+      maxMarks: markValue,
+      level: levelBand,
+      levelDescription,
+      percentage: Math.round((totalScore / markValue) * 100),
+      aoBreakdown: {
+        ao1: {
+          score: ao1Score,
+          max: ao1Max,
+          feedback:
+            ao1Score === 0
+              ? "0/2: Syllabus knowledge did not match the 0264 mark scheme."
+              : ao1Score === 1
+              ? `1/2: ${singleRepeatedPointCap ? "Repeated idea counted once; add a second distinct concept." : "Basic knowledge shown; add a second syllabus point."}`
+              : checklist?.strength || "2/2: Business concepts accurately demonstrated.",
+        },
+        ao2: {
+          score: ao2Score,
+          max: ao2Max,
+          feedback:
+            ao2Score === 0
+              ? `0/${ao2Max}: No concrete case study facts detected (company name-dropping alone does not earn AO2).`
+              : ao2Score < ao2Max
+              ? `Partial application (${ao2Score}/${ao2Max}): Matched [${appScan.foundWords.slice(0, 2).join(", ")}]; cite ${ao2Max >= 3 ? "3+" : "2+"} case details for ${ao2Max}/${ao2Max}.`
+              : `${ao2Max}/${ao2Max}: Applied concrete case facts (${appScan.foundWords.slice(0, 3).join(", ")}).`,
+        },
+        ao3: {
+          score: ao3Score,
+          max: ao3Max,
+          feedback:
+            ao3Score === 0
+              ? "0/4: Lacks explanatory connectives ('because', 'therefore', 'which leads to') with a business mechanism."
+              : ao3Score < 3
+              ? `Developing analysis (${ao3Score}/4): ${paper2CausalScan.validatedChains} two-step chain(s), ${paper2CausalScan.singleStepReasons} single-step reason(s); trace operational effect to profit/cash flow/sales.`
+              : `Developed causal analysis (${ao3Score}/4): ${paper2CausalScan.validatedChains} two-step chain(s), ${paper2CausalScan.singleStepReasons} single-step reason(s).`,
+        },
+        ...(markValue === 12
+          ? {
+              ao4: {
+                score: ao4Score,
+                max: ao4Max,
+                feedback:
+                  ao4Result?.feedback ||
+                  `AO4 score: ${ao4Score}/${ao4Max}.`,
+              },
+            }
+          : {}),
+      },
+      strengths,
+      improvements: improvements.length > 0 ? improvements : ["Maintain precise focus on Appendices 1–3."],
+      examinerNotes,
+      isAiEvaluated: isAi,
+      appWordsFound: appScan.foundWords,
+      evaluatedAt: new Date().toISOString(),
+    };
   };
 
   // 1. Try Qwen 3.5 (2B / 0.8B Lite) Local AI Evaluation if engine available
+  // Sends ONLY questionText, markValue, short markScheme bullets, and studentAnswer (NO long case stem).
   if (webllmEngine) {
     try {
-      const p2ActiveCfg = getActiveQwenConfig(webllmEngine.tier);
-      const p2PreScan: RulePreScanContext = {
-        appWordsRequired: effectiveAppWords,
-        appWordsFound: appScan.foundWords,
-        ao2CappedToZero: effectiveAppWords.length > 0 && !appScan.passed,
-        causalChainsMatched: paper2CausalScan.matchedChains,
-        strongCausalCount: paper2CausalScan.validatedChains,
-        basicReasonCount: paper2CausalScan.singleStepReasons,
-        ao3ValidatedChains: paper2CausalScan.validatedChains,
-        evalWordsFound: finalEvalScan.foundWords,
-        evalJudgmentCount: finalEvalScan.judgmentCount,
-        evalQualifierCount: finalEvalScan.qualifierCount,
-        ao4CappedToZero: markValue === 12 && !finalEvalScan.makesClearChoice,
-        evalScopeLabel: markValue === 12 ? "FINAL PARAGRAPH ONLY" : undefined,
-        finalParagraphTradeOffDetected:
-          markValue === 12 ? finalEvalScan.weighsBenefitVsDrawbackInContext : undefined,
-        finalParagraphRejectedOptionExplained:
-          markValue === 12 ? finalEvalScan.explainsWhyRejectedWorse : undefined,
-      };
-      const p2PreScanBlock = formatRulePreScanForPrompt(p2PreScan);
-
-      const systemPrompt =
-        markValue === 12
-          ? `You are ${p2ActiveCfg.shortLabel} functioning as a strict Cambridge IGCSE Business Studies (0264 / 0450) Senior Examiner grading Paper 2 (12 marks: AO1 max 2, AO2 max 3, AO3 max 4, AO4 max 3).
-
-STRICT AO3 TWO-STEP ANALYSIS CHAIN RULES:
-A valid analytical chain MUST contain a TWO-STEP cause-and-effect link explaining the business impact: [Action] -> [Operational Effect] -> [Impact on profit, cash flow, defects, or sales].
-Mere statements of cost or speed WITHOUT a business consequence do NOT count as analytical chains:
-- FAIL (NOT a chain): "Exhibiting at trade fairs incurs high booth and travel costs." (Cost statement only — no operational effect or business impact.)
-- FAIL (NOT a chain): "Analyzing rival websites is cheap and quick." (Speed/cost statement only — no business consequence.)
-- PASS (Valid two-step chain): "Direct interviews gather exact specifications from bio-engineers, which prevents costly redesigns and product defects, thereby protecting BCT's profit margins." (Action -> operational effect -> business impact.)
-
-STRICT AO4 FINAL-PARAGRAPH EVALUATION RULES:
-- Evaluate AO4 STRICTLY from the FINAL PARAGRAPH ONLY. Do NOT credit "however" or balance terms found in earlier paragraphs as AO4.
-- Award 3/3 AO4 ONLY if the FINAL paragraph BOTH makes a clear choice AND explicitly weighs why the benefit outweighs the drawback in case context OR explains why the rejected options are worse.
-- A generic assertion like "Overall, I recommend Option A as it is the best way" without weighing trade-offs in context MUST score max 1/3 AO4.
-
-CAMBRIDGE LEVELS GATING:
-- Level 3 (9-12 marks) requires developed two-step AO3 analysis across multiple options (AO3 >= 3) + justified contextual evaluation in the final paragraph.
-- If AO3 = 0: AO4 = 0 (total max 4/12, Level 1).
-- If AO3 = 1: AO4 max 1 (total max 7/12, Level 2).
-- If AO3 = 2: AO4 max 2 (total max 9/12, bottom of Level 3).
-- Only allow AO4 = 3 when AO3 >= 3.
-
-${p2PreScanBlock}
-
-Output strictly valid JSON matching the requested schema — no markdown wrappers or non-JSON text.`
-          : `You are ${p2ActiveCfg.shortLabel} functioning as a calibrated Cambridge IGCSE Business Studies (0264 / 0450) Senior Examiner grading Paper 2 (8 marks: AO1 max 2, AO2 max 2, AO3 max 4, no AO4).
-Award credit fairly for every valid knowledge/application point shown (do NOT give 0 if valid business points are written), and apply strict 0264 Band descriptors:
-- Band 3 (7-8 marks): Two well-developed analytical points in context with two-step causal reasoning.
-- Band 2 (4-6 marks): Applied analysis in context with developing explanation.
-- Band 1 (1-3 marks): Basic knowledge/outline points with limited context.
-
-${p2PreScanBlock}
-
-Output strictly JSON matching the requested schema — no markdown wrappers or non-JSON text.`;
-
-      const userPrompt = `### QUESTION ${questionNumber} (${markValue} marks)
-${questionText}
-
-### CASE STUDY SUMMARY
-${caseMainStem.slice(0, 450)}
-
-### OFFICIAL 0264 MARK SCHEME
-${JSON.stringify(markScheme, null, 2)}
-
-### CASE APPLICATION KEYWORDS
-${effectiveAppWords.join(", ")}
-
-### STUDENT CANDIDATE ANSWER (${p2WordCount} words)
-${answer}
-${
-  markValue === 12
-    ? `\n### FINAL PARAGRAPH (INSPECT ONLY THIS PARAGRAPH FOR AO4 EVALUATION FLAGS)\n${finalEvalScan.finalParagraph}\n`
-    : ""
-}
-### TASK
-Grade strictly against the 0264 mark scheme, AO3 PASS/FAIL chain rules, and Website Rule Engine pre-scan. Return strictly JSON:
-{
-  "marks_awarded": <number 0..${markValue}>,
-  "ao_scores": { "ao1": <0..2>, "ao2": <0..${ao2Max}>, "ao3": <0..4>${markValue === 12 ? `, "ao4": <0..3>` : ""} },
-  "chain_flags": {
-    "option_1_two_step_chain": <boolean>,
-    "option_2_two_step_chain": <boolean>,
-    "option_3_two_step_chain": <boolean>
-  },${
-    markValue === 12
-      ? `
-  "final_paragraph_eval": {
-    "makes_clear_choice": <boolean>,
-    "weighs_benefit_vs_drawback_in_context": <boolean>,
-    "explains_why_rejected_options_are_worse": <boolean>
-  },`
-      : ""
-  }
-  "level": <string>,
-  "level_feedback": <string explaining level>,
-  "ao_breakdown": {
-    "ao1_feedback": <string>,
-    "ao2_feedback": <string>,
-    "ao3_feedback": <string>${markValue === 12 ? `,
-    "ao4_feedback": <string>` : ""}
-  },
-  "strengths": [<string>, <string>],
-  "improvements": [<string>, <string>],
-  "examiner_notes": <string>
-}`;
+      const userPrompt = buildChecklistUserPrompt({
+        questionText: `${questionNumber ? `${questionNumber}: ` : ""}${questionText}`,
+        markValue,
+        markSchemeText: formatPaper2MarkSchemeBullets(markScheme),
+        studentAnswer: answer,
+      });
 
       const raw = await runQwenChatCompletion({
         engine: webllmEngine,
-        systemPrompt,
+        systemPrompt: CALIBRATED_CAMBRIDGE_SYSTEM_PROMPT,
         userPrompt,
-        maxNewTokens: 560,
+        maxNewTokens: 260,
       });
 
       if (raw && raw.trim()) {
-        const jsonMatch = raw.match(/\{[\s\S]*\}/);
-        if (jsonMatch) {
-          const parsed = JSON.parse(jsonMatch[0]);
-          const awarded = Math.min(markValue, Math.max(0, Math.round(Number(parsed.marks_awarded) || 0)));
-
-          const parsedAo1 = typeof parsed.ao_scores?.ao1 === "number" ? parsed.ao_scores.ao1 : undefined;
-          const parsedAo2 = typeof parsed.ao_scores?.ao2 === "number" ? parsed.ao_scores.ao2 : undefined;
-          const parsedAo3 = typeof parsed.ao_scores?.ao3 === "number" ? parsed.ao_scores.ao3 : undefined;
-          const parsedAo4 = typeof parsed.ao_scores?.ao4 === "number" ? parsed.ao_scores.ao4 : undefined;
-
-          const parsedChainFlags =
-            parsed.chain_flags && typeof parsed.chain_flags === "object"
-              ? {
-                  option1:
-                    typeof parsed.chain_flags.option_1_two_step_chain === "boolean"
-                      ? parsed.chain_flags.option_1_two_step_chain
-                      : undefined,
-                  option2:
-                    typeof parsed.chain_flags.option_2_two_step_chain === "boolean"
-                      ? parsed.chain_flags.option_2_two_step_chain
-                      : undefined,
-                  option3:
-                    typeof parsed.chain_flags.option_3_two_step_chain === "boolean"
-                      ? parsed.chain_flags.option_3_two_step_chain
-                      : undefined,
-                }
-              : undefined;
-
-          const parsedFinalEval =
-            parsed.final_paragraph_eval && typeof parsed.final_paragraph_eval === "object"
-              ? {
-                  makesClearChoice:
-                    typeof parsed.final_paragraph_eval.makes_clear_choice === "boolean"
-                      ? parsed.final_paragraph_eval.makes_clear_choice
-                      : undefined,
-                  weighsBenefitVsDrawback:
-                    typeof parsed.final_paragraph_eval.weighs_benefit_vs_drawback_in_context === "boolean"
-                      ? parsed.final_paragraph_eval.weighs_benefit_vs_drawback_in_context
-                      : undefined,
-                  explainsRejectedWorse:
-                    typeof parsed.final_paragraph_eval.explains_why_rejected_options_are_worse === "boolean"
-                      ? parsed.final_paragraph_eval.explains_why_rejected_options_are_worse
-                      : undefined,
-                }
-              : undefined;
-
-          const { ao1Score, ao2Score, ao3Score, ao4Score, totalScore, levelGateReason } = computePaper2Scores({
-            awarded,
-            ao1: parsedAo1,
-            ao2: parsedAo2,
-            ao3: parsedAo3,
-            ao4: parsedAo4,
-            chainFlags: parsedChainFlags,
-            finalEval: parsedFinalEval,
-          });
-
-          const finalLevel =
-            markValue === 12
-              ? totalScore >= 9
-                ? "Level 3 (9–12 marks)"
-                : totalScore >= 5
-                ? "Level 2 (5–8 marks)"
-                : totalScore >= 1
-                ? "Level 1 (1–4 marks)"
-                : "Level 0 (0 marks)"
-              : totalScore >= 7
-              ? "Band 3 (7–8 marks)"
-              : totalScore >= 4
-              ? "Band 2 (4–6 marks)"
-              : totalScore >= 1
-              ? "Band 1 (1–3 marks)"
-              : "Band 0 (0 marks)";
-
-          let ao4Feedback = "";
-          if (markValue === 12) {
-            if (ao4Score === 0) {
-              ao4Feedback =
-                ao3Score === 0
-                  ? "AO4 score: 0/3 (Level 1 Gate: AO3 = 0 caps AO4 at 0)."
-                  : "AO4 score: 0/3 (No clear evaluative choice or recommendation found in final paragraph).";
-            } else if (ao4Score === 1) {
-              ao4Feedback =
-                ao3Score === 1 && finalEvalScan.ao4DeterministicCeiling > 1
-                  ? "Capped at 1/3 (Level 2 Gate: AO3 = 1 limits AO4 to max 1/3)."
-                  : `Basic evaluation (1/3): Final paragraph states a choice [${finalEvalScan.foundWords.slice(0, 2).join(", ") || "choice"}] without weighing trade-offs in case context or explaining why rejected options are worse.`;
-            } else if (ao4Score === 2) {
-              ao4Feedback =
-                ao3Score === 2 && finalEvalScan.ao4DeterministicCeiling === 3
-                  ? "Capped at 2/3 (Level 3 Gate: AO3 = 2 limits AO4 to max 2/3; add a 3rd option chain for 3/3)."
-                  : `Partial evaluation (2/3): Final paragraph makes a choice with partial weighing/comparison; anchor trade-offs directly in case context for 3/3.`;
-            } else {
-              ao4Feedback =
-                parsed.ao_breakdown?.ao4_feedback ||
-                `Full evaluation marks (3/3): Final paragraph weighs contextual trade-offs / rejected alternatives to justify choice.`;
-            }
-          }
-
-          const improvements: string[] = [];
-          if (ao1Score < 2) improvements.push("Demonstrate precise Cambridge syllabus concepts aligned to the mark scheme.");
-          if (ao2Score === 0) {
-            improvements.push(`Include specific case facts/figures such as: ${effectiveAppWords.slice(0, 4).join(", ")}.`);
-          } else if (ao2Score < ao2Max) {
-            improvements.push(`Cite ${ao2Max}+ distinct figures or facts from the case study & Appendices for full AO2.`);
-          }
-          if (ao3Score < 3) {
-            improvements.push("Build two-step causal chains per option (action -> operational effect -> impact on profit, cash flow, defects, or sales); avoid bare cost/speed statements.");
-          } else if (ao3Score < 4) {
-            improvements.push("Extend developed two-step causal chains across all options for full 4/4 AO3.");
-          }
-          if (markValue === 12 && ao4Score < 3) {
-            improvements.push("In your final paragraph, make a clear choice AND weigh why the benefit outweighs the drawback in case context or explain why rejected options are worse.");
-          }
-
-          const strengths: string[] = [];
-          if (ao1Score >= 2) strengths.push(parsed.ao_breakdown?.ao1_feedback || "Accurate syllabus concepts identified.");
-          if (ao2Score >= 2) strengths.push(`Applied case facts (${appScan.foundWords.slice(0, 3).join(", ")}).`);
-          if (ao3Score >= 3) strengths.push("Developed two-step cause-and-effect analytical chains.");
-          if (markValue === 12 && ao4Score >= 2) strengths.push("Included reasoned evaluation in the final paragraph.");
-          if (strengths.length === 0) strengths.push("Engaged with the question prompt.");
-
-          return {
-            totalScore,
-            maxMarks: markValue,
-            level: finalLevel,
-            levelDescription: `Awarded ${totalScore}/${markValue} marks under ${finalLevel}.`,
-            percentage: Math.round((totalScore / markValue) * 100),
-            aoBreakdown: {
-              ao1: {
-                score: ao1Score,
-                max: 2,
-                feedback:
-                  ao1Score === 0
-                    ? "0/2: Syllabus knowledge did not match the 0264 mark scheme."
-                    : ao1Score === 1
-                    ? "1/2: Basic knowledge shown; expand full syllabus points."
-                    : parsed.ao_breakdown?.ao1_feedback || "2/2: Business concepts accurately evaluated.",
-              },
-              ao2: {
-                score: ao2Score,
-                max: ao2Max,
-                feedback:
-                  ao2Score === 0
-                    ? `0/${ao2Max}: No required case study context keywords detected.`
-                    : ao2Score < ao2Max
-                    ? `Partial application (${ao2Score}/${ao2Max}): Matched [${appScan.foundWords.slice(0, 2).join(", ")}]; cite more case data.`
-                    : `Applied case facts (${appScan.foundWords.slice(0, 3).join(", ")}).`,
-              },
-              ao3: {
-                score: ao3Score,
-                max: ao3Max,
-                feedback:
-                  ao3Score === 0
-                    ? "0/4: Descriptive or bare cost/speed statements without two-step business consequence chains."
-                    : ao3Score < 3
-                    ? `Developing analysis (${ao3Score}/4): ${paper2CausalScan.validatedChains} two-step chain(s) detected; trace operational effect to profit/cash flow/sales.`
-                    : parsed.ao_breakdown?.ao3_feedback || `Developed two-step analytical chains (${ao3Score}/4).`,
-              },
-              ...(markValue === 12 ? { ao4: { score: ao4Score, max: 3, feedback: ao4Feedback } } : {}),
-            },
-            strengths,
-            improvements: improvements.length > 0 ? improvements : ["Maintain precise focus on Appendices 1–3."],
-            examinerNotes: `[${getActiveQwenConfig(webllmEngine.tier).shortLabel} Strict 0264 Examiner] Awarded ${totalScore}/${markValue} marks (${finalLevel}).${
-              levelGateReason
-                ? ` ${levelGateReason}`
-                : markValue === 12 && ao4Score === 0
-                ? " AO4 Evaluation scored 0/3 because no justified evaluative judgment was found in the final paragraph."
-                : ao2Score === 0
-                ? " Capped in lowest band because no case study context was applied."
-                : totalScore >= markValue * 0.7 && parsed.examiner_notes
-                ? ` ${parsed.examiner_notes}`
-                : ""
-            }`,
-            isAiEvaluated: true,
-            appWordsFound: appScan.foundWords,
-            evaluatedAt: new Date().toISOString(),
-          };
-        }
+        const checklist = parseChecklistResponse(raw);
+        const computed = computePaper2Scores(checklist);
+        return buildPaper2Result(computed, true, checklist);
       }
     } catch (aiErr) {
       console.warn("Local Qwen evaluation error, falling back to deterministic examiner:", aiErr);
     }
   }
 
-  // 2. Deterministic Cambridge 0264 Senior Examiner Fallback (exact same strict calibration)
-  const { ao1Score, ao2Score, ao3Score, ao4Score, totalScore, levelGateReason } = computePaper2Scores();
-
-  let level = "";
-  let levelDesc = "";
-  if (markValue === 12) {
-    if (totalScore >= 9) {
-      level = "Level 3 (9–12 marks)";
-      levelDesc = "Detailed discussion of options with contextual analysis and supported recommendation.";
-    } else if (totalScore >= 5) {
-      level = "Level 2 (5–8 marks)";
-      levelDesc = "Good discussion of advantages and disadvantages applied to the business context.";
-    } else if (totalScore >= 1) {
-      level = "Level 1 (1–4 marks)";
-      levelDesc = "Basic outline of points with limited or missing case context.";
-    } else {
-      level = "Level 0 (0 marks)";
-      levelDesc = "No creditable points matching the 0264 mark scheme.";
-    }
-  } else {
-    if (totalScore >= 7) {
-      level = "Band 3 (7–8 marks)";
-      levelDesc = "Comprehensive identification and thorough contextual development.";
-    } else if (totalScore >= 4) {
-      level = "Band 2 (4–6 marks)";
-      levelDesc = "Valid points identified with relevant contextual explanation.";
-    } else if (totalScore >= 1) {
-      level = "Band 1 (1–3 marks)";
-      levelDesc = "Basic points identified with limited application.";
-    } else {
-      level = "Band 0 (0 marks)";
-      levelDesc = "No creditable points matching the 0264 mark scheme.";
-    }
-  }
-
-  const strengths: string[] = [];
-  const improvements: string[] = [];
-
-  if (ao1Score >= 2) strengths.push("Accurate identification of syllabus concepts.");
-  if (ao2Score > 0) strengths.push(`Contextualised using case facts (${appScan.foundWords.slice(0, 3).join(", ")}).`);
-  if (ao3Score >= 3) strengths.push("Strong multi-step cause-and-effect reasoning.");
-  if (ao4Score >= 2) strengths.push("Balanced final-paragraph evaluation with clear recommendation.");
-  if (strengths.length === 0) strengths.push("Submitted response; review mark scheme criteria to improve.");
-
-  if (ao1Score < 2) {
-    improvements.push("Ensure your core points align clearly with the 0264 syllabus mark scheme.");
-  }
-  if (ao2Score < ao2Max) {
-    improvements.push(`Include at least ${ao2Max} distinct case facts/figures such as: ${effectiveAppWords.slice(0, 4).join(", ")}.`);
-  }
-  if (markValue === 12 && ao4Score < 3) {
-    improvements.push("In the final paragraph, make a clear choice AND weigh why the benefit outweighs the drawback in case context or explain why rejected options are worse.");
-  }
-  if (ao3Score < 3) {
-    improvements.push("Develop two-step causal chains (action -> operational effect -> impact on profit, cash flow, defects, or sales) rather than bare cost/speed points.");
-  }
-
-  let p2Ao4Feedback =
-    ao3Score === 0 && markValue === 12
-      ? "AO4 score: 0/3 (Level 1 Gate: AO3 = 0 forces AO4 = 0)."
-      : "AO4 score: 0/3 (No clear choice or reasoned judgment found in final paragraph).";
-  if (ao4Score === 3) {
-    p2Ao4Feedback = `Full evaluation marks (3/3): Final paragraph weighs trade-offs in case context / rejected options [${finalEvalScan.foundWords.slice(0, 3).join(", ") || "justified"}].`;
-  } else if (ao4Score === 2) {
-    p2Ao4Feedback =
-      ao3Score === 2 && finalEvalScan.ao4DeterministicCeiling === 3
-        ? "Capped at 2/3 (Level 3 Gate: AO3 = 2 caps AO4 at 2; develop a 3rd option chain for 3/3)."
-        : `Partial evaluation (2/3): Final paragraph judgment detected [${finalEvalScan.foundWords.slice(0, 3).join(", ") || "judgment"}]; tie trade-offs explicitly to case context for 3/3.`;
-  } else if (ao4Score === 1) {
-    p2Ao4Feedback =
-      ao3Score === 1 && finalEvalScan.ao4DeterministicCeiling > 1
-        ? "Capped at 1/3 (Level 2 Gate: AO3 = 1 caps AO4 at 1)."
-        : `Basic evaluation (1/3): Final paragraph asserts a choice without weighing trade-offs in case context or explaining why rejected options are worse.`;
-  }
-
-  return {
-    totalScore,
-    maxMarks: markValue,
-    level,
-    levelDescription: levelDesc,
-    percentage: Math.round((totalScore / markValue) * 100),
-    aoBreakdown: {
-      ao1: {
-        score: ao1Score,
-        max: 2,
-        feedback: ao1Score === 0 ? "0/2: Insufficient alignment with mark scheme." : ao1Score === 1 ? "1/2: Basic syllabus principle identified." : "2/2: Clear identification of core business principles.",
-      },
-      ao2: {
-        score: ao2Score,
-        max: ao2Max,
-        feedback: ao2Score === 0 ? "0 marks: No specific case details detected." : `Applied case keywords (${appScan.foundWords.slice(0, 3).join(", ")}).`,
-      },
-      ao3: {
-        score: ao3Score,
-        max: ao3Max,
-        feedback:
-          ao3Score === 0
-            ? "0/4: Purely descriptive or bare cost/speed assertions without two-step business impact chains."
-            : markValue === 12
-            ? `Cause-and-effect reasoning assessed (${paper2CausalScan.validatedChains} two-step chain(s), ${paper2CausalScan.singleStepReasons} single-step reason(s)).`
-            : `Cause-and-effect reasoning assessed (${Math.max(paper2CausalScan.validatedChains, causalScan.strongChains)} analytical chains found).`,
-      },
-      ...(markValue === 12 ? { ao4: { score: ao4Score, max: 3, feedback: p2Ao4Feedback } } : {}),
-    },
-    strengths,
-    improvements,
-    examinerNotes: `[Cambridge 0264 Strict Examiner] Awarded ${totalScore}/${markValue} marks (${level}). ${levelGateReason ? `${levelGateReason} ` : ""}${levelDesc}`,
-    isAiEvaluated: false,
-    appWordsFound: appScan.foundWords,
-    evaluatedAt: new Date().toISOString(),
-  };
+  // 2. Deterministic Cambridge 0264 Senior Examiner Fallback (exact same Band descriptors)
+  const fallbackComputed = computePaper2Scores();
+  return buildPaper2Result(fallbackComputed, false);
 }

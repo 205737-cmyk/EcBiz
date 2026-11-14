@@ -341,6 +341,17 @@ export const CIE_ESSAY_JSON_SCHEMA = {
   required: ["marks_awarded", "band", "ao_feedback", "examiner_notes"],
 } as const;
 
+export interface QwenChecklistResult {
+  ao1_point1: boolean;
+  ao1_point2: boolean;
+  ao1_point3: boolean;
+  ao3_chain1: boolean;
+  ao3_chain2: boolean;
+  ao3_chain3: boolean;
+  strength: string;
+  improvement: string;
+}
+
 export interface EvaluateEssayWebLLMInput {
   essayText: string;
   examQuestion: string;
@@ -367,6 +378,23 @@ export interface WebLLMEvaluationOutput {
     AO4?: string;
   };
   examiner_notes: string;
+  checklist?: QwenChecklistResult;
+}
+
+/**
+ * Strips any <think>...</think> blocks and extracts the substring between
+ * the first '{' and last '}' so extra conversational text never breaks JSON.parse().
+ */
+export function extractJsonObjectString(raw: string): string | null {
+  if (!raw || typeof raw !== "string") return null;
+  const withoutThink = raw
+    .replace(/<think>[\s\S]*?<\/think>/gi, "")
+    .replace(/<think>[\s\S]*$/gi, "")
+    .trim();
+  const firstBrace = withoutThink.indexOf("{");
+  const lastBrace = withoutThink.lastIndexOf("}");
+  if (firstBrace === -1 || lastBrace <= firstBrace) return null;
+  return withoutThink.slice(firstBrace, lastBrace + 1);
 }
 
 export function formatRulePreScanForPrompt(preScan?: RulePreScanContext): string {
@@ -443,7 +471,7 @@ export async function runQwenChatCompletion(opts: {
   maxNewTokens?: number;
   timeoutMs?: number;
 }): Promise<string> {
-  const { engine, systemPrompt, userPrompt, maxNewTokens = 320, timeoutMs = 25000 } = opts;
+  const { engine, systemPrompt, userPrompt, maxNewTokens = 260, timeoutMs = 25000 } = opts;
 
   if (!engine) {
     throw new WebLLMEvaluationError("Qwen model engine is not loaded.");
@@ -456,10 +484,12 @@ export async function runQwenChatCompletion(opts: {
           { role: "system", content: systemPrompt },
           { role: "user", content: userPrompt },
         ],
-        temperature: 0.1,
+        temperature: 0.0,
         max_tokens: maxNewTokens,
-      });
-      return legacy?.choices?.[0]?.message?.content || "";
+        enable_thinking: false,
+      } as any);
+      const legacyContent = legacy?.choices?.[0]?.message?.content || "";
+      return legacyContent.replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
     }
     throw new WebLLMEvaluationError("Invalid Qwen engine instance.");
   }
@@ -491,6 +521,7 @@ export async function runQwenChatCompletion(opts: {
           ...inputs,
           max_new_tokens: maxNewTokens,
           do_sample: false,
+          temperature: 0.0,
           return_dict_in_generate: false,
         } as any),
         new Promise<never>((_, reject) => {
@@ -881,19 +912,131 @@ export async function switchQwenTier(
  * Injects deterministic Website Rule Engine pre-scan findings into the system prompt and enforces
  * fast JSON output with enable_thinking: false.
  */
+export const CALIBRATED_CAMBRIDGE_SYSTEM_PROMPT = [
+  "You are a fair, calibrated Cambridge IGCSE Business Studies (0264/0450) examiner. Grade ONLY against the provided Mark Scheme bullets.",
+  "- NOT TOO GENEROUS: Reject vague filler ('it makes more money', 'customers will be happy', 'good for the business') with no specific business mechanism -> false.",
+  "- NOT TOO HARSH: Accept valid student paraphrases and synonyms that express the same business meaning as the mark scheme bullet; exact textbook wording is NOT required -> true.",
+  "- Example: Mark scheme = 'reduces unit costs via bulk buying'. Student = 'buying large quantities lowers the cost per item' -> true. Student = 'it saves money' -> false.",
+  "- Reply ONLY with strict JSON.",
+].join("\n");
+
+export function buildChecklistUserPrompt(opts: {
+  questionText: string;
+  markValue: number;
+  markSchemeText: string;
+  studentAnswer: string;
+}): string {
+  const cleanQuestion = opts.questionText
+    .replace(/\nContext\s*\/\s*Case\s*Scenario:[\s\S]*$/i, "")
+    .trim();
+
+  return `QUESTION (${opts.markValue} marks): ${cleanQuestion}
+
+MARK SCHEME BULLETS:
+${opts.markSchemeText}
+
+STUDENT ANSWER:
+${opts.studentAnswer}
+
+Return strictly JSON:
+{
+  "ao1_point1": <boolean>,
+  "ao1_point2": <boolean>,
+  "ao1_point3": <boolean>,
+  "ao3_chain1": <boolean>,
+  "ao3_chain2": <boolean>,
+  "ao3_chain3": <boolean>,
+  "strength": "<One specific mark-scheme concept the student explained well.>",
+  "improvement": "<The exact missing mark-scheme point or 'because -> therefore' link needed.>"
+}`;
+}
+
+export function parseChecklistResponse(rawContent: string): QwenChecklistResult {
+  const jsonSlice = extractJsonObjectString(rawContent);
+  if (!jsonSlice) {
+    throw new WebLLMEvaluationError(
+      `Qwen response did not contain valid JSON: ${rawContent}`
+    );
+  }
+
+  let parsed: any;
+  try {
+    parsed = JSON.parse(jsonSlice);
+  } catch (jsonErr) {
+    throw new WebLLMEvaluationError(
+      `Failed to parse JSON response from Qwen: ${rawContent}`,
+      jsonErr
+    );
+  }
+
+  const toBool = (v: unknown): boolean => v === true || v === "true";
+
+  const hasChecklistKeys =
+    typeof parsed.ao1_point1 === "boolean" ||
+    typeof parsed.ao1_point2 === "boolean" ||
+    typeof parsed.ao3_chain1 === "boolean";
+
+  if (!hasChecklistKeys && typeof parsed.marks_awarded !== "number") {
+    throw new WebLLMEvaluationError(
+      `Qwen response failed checklist schema verification: ${JSON.stringify(parsed)}`
+    );
+  }
+
+  const ao1_point1 = hasChecklistKeys
+    ? toBool(parsed.ao1_point1)
+    : Number(parsed.ao_scores?.AO1 ?? parsed.ao_scores?.ao1 ?? 0) >= 1;
+  const ao1_point2 = hasChecklistKeys
+    ? toBool(parsed.ao1_point2)
+    : Number(parsed.ao_scores?.AO1 ?? parsed.ao_scores?.ao1 ?? 0) >= 2;
+  const ao1_point3 = hasChecklistKeys ? toBool(parsed.ao1_point3) : false;
+
+  const ao3_chain1 = hasChecklistKeys
+    ? toBool(parsed.ao3_chain1)
+    : Number(parsed.ao_scores?.AO3 ?? parsed.ao_scores?.ao3 ?? 0) >= 1;
+  const ao3_chain2 = hasChecklistKeys
+    ? toBool(parsed.ao3_chain2)
+    : Number(parsed.ao_scores?.AO3 ?? parsed.ao_scores?.ao3 ?? 0) >= 2;
+  const ao3_chain3 = hasChecklistKeys
+    ? toBool(parsed.ao3_chain3)
+    : Number(parsed.ao_scores?.AO3 ?? parsed.ao_scores?.ao3 ?? 0) >= 3;
+
+  const strength =
+    typeof parsed.strength === "string" && parsed.strength.trim()
+      ? parsed.strength.trim()
+      : typeof parsed.ao_feedback?.AO1 === "string"
+      ? parsed.ao_feedback.AO1
+      : "Identified relevant syllabus terminology.";
+
+  const improvement =
+    typeof parsed.improvement === "string" && parsed.improvement.trim()
+      ? parsed.improvement.trim()
+      : typeof parsed.ao_feedback?.AO3 === "string"
+      ? parsed.ao_feedback.AO3
+      : "Add a specific mark-scheme concept with a 'because -> therefore' analytical link.";
+
+  return {
+    ao1_point1,
+    ao1_point2,
+    ao1_point3,
+    ao3_chain1,
+    ao3_chain2,
+    ao3_chain3,
+    strength,
+    improvement,
+  };
+}
+
+/**
+ * Evaluates candidate answer using local Qwen 3.5 (2B or 0.8B Lite) via @huggingface/transformers WebGPU.
+ * Sends ONLY question, mark_value, concise mark_scheme bullets, and student answer (no long case stem).
+ * Uses temperature 0.0, max_tokens 260, enable_thinking: false, and boolean checklist JSON output.
+ */
 export async function evaluateEssayWebLLM(
   input: EvaluateEssayWebLLMInput
 ): Promise<WebLLMEvaluationOutput> {
-  const { essayText, examQuestion, markScheme, maxMarks, rulePreScan, onProgress } = input;
+  const { essayText, examQuestion, markScheme, maxMarks, onProgress } = input;
 
   try {
-    const trimmed = essayText.trim();
-    const wordCount = trimmed ? trimmed.split(/\s+/).length : 0;
-    const paragraphCount = essayText
-      .split(/\n+/)
-      .map((p) => p.trim())
-      .filter(Boolean).length;
-
     let engine = input.engine || engineInstance;
     if (!engine) {
       engine = await initializeWebLLM(onProgress);
@@ -902,113 +1045,65 @@ export async function evaluateEssayWebLLM(
       throw new WebLLMEvaluationError("Local Qwen WebGPU engine instance unavailable.");
     }
 
-    const activeConfig = QWEN_MODELS[(engine.tier as QwenModelTier) || currentStatus.activeTier || "2b"];
-    const preScanBlock = formatRulePreScanForPrompt(rulePreScan);
-
-    const systemPrompt = [
-      `You are ${activeConfig.shortLabel} functioning as a calibrated Cambridge IGCSE Business Studies (0264 / 0450) Senior Examiner.`,
-      "Grade accurately against the official mark scheme — award credit fairly for every valid point shown, and withhold marks only for missing criteria:",
-      "(1) AO1 Knowledge: award 1 mark per valid syllabus point/definition (up to max; do NOT give 0 if accurate business knowledge is written).",
-      "(2) AO2 Application: 0 if completely generic; 1 mark if basic context is applied; 2 marks ONLY if 2+ distinct case facts/figures are integrated.",
-      "(3) AO3 Analysis: 0 for pure description; 1 mark for basic cause-effect; 2 marks ONLY for 2+ developed chains ('this leads to... as a result...').",
-      "(4) AO4 Evaluation: 0 if no judgment/recommendation; 1 for simple conclusion; 2 ONLY for weighing both sides in context with justification.",
-      preScanBlock,
-      "Keep marks_awarded equal to AO1+AO2+AO3+AO4. Output strictly valid JSON only — no markdown fences, no commentary outside JSON.",
-    ]
-      .filter(Boolean)
-      .join("\n\n");
-
-    const userPrompt = `### EXAM QUESTION (Total Max Marks: ${maxMarks})
-${examQuestion}
-
-### CIE 0264 MARK SCHEME & RUBRIC
-${markScheme}
-
-### STATISTICAL METRICS
-- Word Count: ${wordCount}
-- Paragraph Count: ${paragraphCount}
-
-### CANDIDATE ANSWER TO GRADE
-${essayText}
-
-### TASK
-Grade fairly and strictly out of ${maxMarks} total marks using the mark scheme and Website Rule Engine pre-scan above. Return valid JSON:
-- "marks_awarded": integer 0..${maxMarks} (must equal AO1 + AO2 + AO3 + AO4)
-- "band": integer 1..3
-- "ao_scores": {"AO1": <int>, "AO2": <int>, "AO3": <int>, "AO4": <int>}
-- "ao_feedback": {"AO1": <string>, "AO2": <string>, "AO3": <string>, "AO4": <string>}
-- "examiner_notes": <string matching the exact marks_awarded>`;
+    const userPrompt = buildChecklistUserPrompt({
+      questionText: examQuestion,
+      markValue: maxMarks,
+      markSchemeText: markScheme,
+      studentAnswer: essayText,
+    });
 
     const rawContent = await runQwenChatCompletion({
       engine,
-      systemPrompt,
+      systemPrompt: CALIBRATED_CAMBRIDGE_SYSTEM_PROMPT,
       userPrompt,
-      maxNewTokens: 320,
+      maxNewTokens: 260,
     });
 
     if (!rawContent || !rawContent.trim()) {
       throw new WebLLMEvaluationError("Local Qwen returned an empty response.");
     }
 
-    let parsed: any;
-    try {
-      parsed = JSON.parse(rawContent.trim());
-    } catch {
-      const jsonMatch = rawContent.match(/\{[\s\S]*\}/);
-      if (jsonMatch) {
-        try {
-          parsed = JSON.parse(jsonMatch[0]);
-        } catch (jsonErr) {
-          throw new WebLLMEvaluationError(
-            `Failed to parse JSON response from Qwen: ${rawContent}`,
-            jsonErr
-          );
-        }
-      } else {
-        throw new WebLLMEvaluationError(
-          `Qwen response did not contain valid JSON: ${rawContent}`
-        );
-      }
-    }
+    const checklist = parseChecklistResponse(rawContent);
+    const ao1Count = Math.min(
+      2,
+      [checklist.ao1_point1, checklist.ao1_point2, checklist.ao1_point3].filter(Boolean).length
+    );
+    const ao3Count = [checklist.ao3_chain1, checklist.ao3_chain2, checklist.ao3_chain3].filter(
+      Boolean
+    ).length;
 
-    if (
-      typeof parsed.marks_awarded !== "number" ||
-      typeof parsed.band !== "number" ||
-      !parsed.ao_feedback ||
-      typeof parsed.ao_feedback !== "object" ||
-      typeof parsed.ao_feedback.AO1 !== "string" ||
-      typeof parsed.ao_feedback.AO2 !== "string" ||
-      typeof parsed.examiner_notes !== "string"
-    ) {
-      throw new WebLLMEvaluationError(
-        `Qwen response failed required schema verification: ${JSON.stringify(parsed)}`
-      );
-    }
+    const mappedAo3 =
+      maxMarks >= 12
+        ? ao3Count >= 3
+          ? 4
+          : ao3Count === 2
+          ? 3
+          : ao3Count === 1
+          ? 2
+          : 0
+        : maxMarks === 8
+        ? Math.min(4, ao3Count * 2)
+        : Math.min(2, ao3Count);
 
-    const parseOptionalScore = (val: unknown): number | undefined =>
-      typeof val === "number" && Number.isFinite(val)
-        ? Math.max(0, Math.round(val))
-        : undefined;
+    const totalEstimate = Math.min(maxMarks, ao1Count + mappedAo3);
+    const band =
+      totalEstimate >= maxMarks * 0.7 ? 3 : totalEstimate >= maxMarks * 0.4 ? 2 : 1;
 
     return {
-      marks_awarded: Math.min(maxMarks, Math.max(0, Math.round(parsed.marks_awarded))),
-      band: parsed.band,
-      ao_scores:
-        parsed.ao_scores && typeof parsed.ao_scores === "object"
-          ? {
-              AO1: parseOptionalScore(parsed.ao_scores.AO1),
-              AO2: parseOptionalScore(parsed.ao_scores.AO2),
-              AO3: parseOptionalScore(parsed.ao_scores.AO3),
-              AO4: parseOptionalScore(parsed.ao_scores.AO4),
-            }
-          : undefined,
-      ao_feedback: {
-        AO1: parsed.ao_feedback.AO1,
-        AO2: parsed.ao_feedback.AO2,
-        AO3: parsed.ao_feedback.AO3,
-        AO4: parsed.ao_feedback.AO4,
+      marks_awarded: totalEstimate,
+      band,
+      ao_scores: {
+        AO1: ao1Count,
+        AO3: mappedAo3,
       },
-      examiner_notes: parsed.examiner_notes,
+      ao_feedback: {
+        AO1: checklist.strength,
+        AO2: "Evaluated deterministically against case context.",
+        AO3: ao3Count > 0 ? checklist.strength : checklist.improvement,
+        AO4: checklist.improvement,
+      },
+      examiner_notes: `${checklist.strength} ${checklist.improvement}`.trim(),
+      checklist,
     };
   } catch (err: unknown) {
     if (err instanceof WebLLMEvaluationError) {
@@ -1032,7 +1127,7 @@ export async function evaluateEssayWithWebLLM(
       engine,
       systemPrompt,
       userPrompt,
-      maxNewTokens: 320,
+      maxNewTokens: 260,
     });
     return content || null;
   } catch (e) {

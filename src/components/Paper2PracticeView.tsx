@@ -219,16 +219,10 @@ export function Paper2PracticeView({
     }
   };
 
-  // Trigger evaluation
+  // Trigger evaluation — always marks immediately (uses Qwen if loaded in memory, otherwise CIE 0264 Examiner)
   const handleSubmitCurrentQuestion = async () => {
     const text = (answers[currentQuestionIdx] || "").trim();
     if (!text) return;
-
-    // If Qwen is not loaded yet, prompt student once
-    if (!webllmEngine && !isModelDownloaded && !localStorage.getItem("qwen_prompt_dismissed")) {
-      setShowDownloadPromptModal(true);
-      return;
-    }
 
     setIsEvaluating(true);
     setTimerActive(false);
@@ -245,7 +239,7 @@ export function Paper2PracticeView({
         validAppWords: activeQuestion.qwen_marking_keys?.valid_app_words || [],
         studentAnswer: text,
         caseMainStem: activeScenario.case_study_insert.main_stem,
-        webllmEngine: engineToUse,
+        webllmEngine: engineToUse || undefined,
       });
 
       setEvaluations((prev) => ({ ...prev, [currentQuestionIdx]: evalRes }));
@@ -678,8 +672,14 @@ export function Paper2PracticeView({
             />
           </div>
           <p className="text-[11px] text-amber-700 dark:text-amber-400 mt-1.5">
-            Once downloaded, model weights stay cached permanently in your browser storage. You won't have to download them again!
+            Downloading in the background — you can still click Submit anytime to mark immediately with Instant CIE 0264 Examiner!
           </p>
+        </div>
+      )}
+
+      {!webllmStatus.isLoading && webllmStatus.error && (
+        <div className="px-4 py-2.5 border-x border-amber-200 dark:border-amber-800/60 bg-amber-50/70 dark:bg-amber-950/30 text-xs text-amber-800 dark:text-amber-300 flex items-center justify-between gap-2">
+          <span>{webllmStatus.error} Instant CIE 0264 Examiner remains active for marking.</span>
         </div>
       )}
 
@@ -962,7 +962,11 @@ export function Paper2PracticeView({
                   {isEvaluating ? (
                     <>
                       <Sparkles className="w-4 h-4 animate-spin" />
-                      <span>Assessing with {QWEN_MODELS[webllmStatus.activeTier].shortLabel}...</span>
+                      <span>
+                        {webllmEngine || getLoadedQwenEngine()
+                          ? `Assessing with ${QWEN_MODELS[webllmStatus.activeTier].shortLabel}...`
+                          : "Assessing with CIE 0264 Examiner..."}
+                      </span>
                     </>
                   ) : (
                     <>

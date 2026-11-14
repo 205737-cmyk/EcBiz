@@ -506,18 +506,21 @@ export function PracticeStudio({
   const [timerRunning, setTimerRunning] = useState<boolean>(false);
 
   // Engine: Instant CIE Examiner vs Local Qwen 3.5 (2B Desktop / 0.8B Lite Fallback)
-  const [aiEngineType, setAiEngineType] = useState<"instant" | "webllm">("webllm");
+  const [aiEngineType, setAiEngineType] = useState<"instant" | "webllm">(() =>
+    getLoadedQwenEngine() ? "webllm" : "instant"
+  );
   const [webllmStatus, setWebllmStatus] = useState<WebLLMStatus>(() => getQwenStatusSnapshot());
   const [webllmEngine, setWebllmEngine] = useState<any>(() => getLoadedQwenEngine());
 
-  // Subscribe to global Qwen status/tier changes and auto-load if supported & cached
+  // Subscribe to global Qwen status/tier changes and auto-load if already cached for Qwen 3.5
   useEffect(() => {
     const unsubscribe = subscribeQwenStatus((status) => {
       setWebllmStatus(status);
       const loaded = getLoadedQwenEngine();
       if (status.isReady && loaded) {
         setWebllmEngine(loaded);
-      } else if (!status.isReady && !status.isLoading) {
+        setAiEngineType("webllm");
+      } else if (!status.isLoading) {
         setWebllmEngine(loaded);
       }
     });
@@ -549,13 +552,14 @@ export function PracticeStudio({
     return () => clearInterval(interval);
   }, [timerRunning]);
 
-  // Load Local Qwen (2B or 0.8B Lite based on device tier / header preference)
+  // Load Local Qwen (2B or 0.8B Lite based on device tier / header preference) in background
   const handleLoadWebLLM = async () => {
     try {
       const cfg = QWEN_MODELS[webllmStatus.activeTier];
       setWebllmStatus((prev) => ({
         ...prev,
         isLoading: true,
+        error: null,
         progressText: `Loading ${cfg.shortLabel} weights...`,
       }));
       const engine = await initializeWebLLM((status) => {
@@ -764,16 +768,18 @@ export function PracticeStudio({
         };
       }
 
-      let engineToUse = webllmEngine || getLoadedQwenEngine();
-      if (aiEngineType === "webllm" && !engineToUse && webllmStatus.isSupported) {
-        try {
-          engineToUse = await initializeWebLLM((status) => setWebllmStatus(status));
-          if (engineToUse) {
-            setWebllmEngine(engineToUse);
-          }
-        } catch (e) {
-          console.warn("Could not initialize Local Qwen, using fallback examiner:", e);
-        }
+      // Never block essay grading on a multi-hundred-MB model download:
+      // use local Qwen immediately if ready in memory, otherwise mark instantly with CIE 0264 rules.
+      const readyEngine = aiEngineType === "webllm" ? (webllmEngine || getLoadedQwenEngine()) : null;
+      if (aiEngineType === "webllm" && !readyEngine && webllmStatus.isSupported && !webllmStatus.isLoading) {
+        initializeWebLLM((status) => setWebllmStatus(status))
+          .then((engine) => {
+            if (engine) {
+              setWebllmEngine(engine);
+              setAiEngineType("webllm");
+            }
+          })
+          .catch((e) => console.warn("Background Qwen initialization failed:", e));
       }
 
       const result = await evaluateStudentEssay({
@@ -783,7 +789,7 @@ export function PracticeStudio({
         marks: targetMarks,
         rubric,
         studentAnswer,
-        webllmEngine: aiEngineType === "webllm" ? (engineToUse || undefined) : undefined,
+        webllmEngine: readyEngine || undefined,
         validAppWords,
         deterministicRules,
         modelAnswer,
@@ -913,20 +919,28 @@ export function PracticeStudio({
             <button
               onClick={() => {
                 const loaded = webllmEngine || getLoadedQwenEngine();
-                if (!loaded && webllmStatus.isSupported) {
+                if (!loaded && webllmStatus.isSupported && !webllmStatus.isLoading) {
                   handleLoadWebLLM();
-                } else {
+                } else if (loaded) {
                   setAiEngineType("webllm");
                 }
               }}
               aria-pressed={aiEngineType === "webllm"}
               className="study-engine-option"
-              title={webllmStatus.fallbackReason || webllmStatus.activeLabel}
+              title={
+                webllmStatus.error ||
+                webllmStatus.fallbackReason ||
+                (webllmStatus.isReady
+                  ? webllmStatus.activeLabel
+                  : `Click to load ${QWEN_MODELS[webllmStatus.activeTier].shortLabel} (${QWEN_MODELS[webllmStatus.activeTier].approxDownloadSize}) in background`)
+              }
             >
               <span>
                 {webllmStatus.isReady
                   ? webllmStatus.activeLabel
-                  : `Local ${QWEN_MODELS[webllmStatus.activeTier].shortLabel}`}
+                  : webllmStatus.isLoading
+                    ? `Loading ${QWEN_MODELS[webllmStatus.activeTier].shortLabel}`
+                    : `Load ${QWEN_MODELS[webllmStatus.activeTier].shortLabel}`}
               </span>
               {webllmStatus.isLoading && (
                 <span className="text-[10px] text-amber-500 font-mono animate-pulse">({webllmStatus.progressPercent}%)</span>
@@ -944,6 +958,25 @@ export function PracticeStudio({
             </button>
           </div>
         </div>
+
+        {(webllmStatus.isLoading || webllmStatus.error) && (
+          <div
+            className={`mt-2 px-3 py-2 rounded-xl border text-xs flex flex-wrap items-center justify-between gap-2 ${
+              webllmStatus.error
+                ? "bg-amber-50/80 dark:bg-amber-950/30 border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-300"
+                : "bg-sky-50/80 dark:bg-sky-950/30 border-sky-200 dark:border-sky-800 text-sky-900 dark:text-sky-200"
+            }`}
+          >
+            <span className="truncate">
+              {webllmStatus.error
+                ? `${webllmStatus.error} You can still mark answers immediately with Instant Examiner.`
+                : `${webllmStatus.progressText || `Loading ${QWEN_MODELS[webllmStatus.activeTier].shortLabel}...`} (You can still mark answers immediately!)`}
+            </span>
+            {webllmStatus.isLoading && (
+              <span className="font-mono font-bold shrink-0">{webllmStatus.progressPercent}%</span>
+            )}
+          </div>
+        )}
 
         <div className="study-workspace">
           <aside className="study-section-rail" aria-label="Practice navigation">

@@ -12,11 +12,16 @@ import {
 import {
   extractJsonObjectString,
   parseChecklistResponse,
+  parseParagraphAuditResponse,
   buildChecklistUserPrompt,
+  buildParagraphAuditUserPrompt,
+  evaluateEssayWebLLM,
+  CAMBRIDGE_0264_SYSTEM_PROMPT,
+  CAMBRIDGE_0264_PARAGRAPH_JSON_SCHEMA,
 } from "../src/lib/engine/webllm";
 
 const BCT_CASE_STEM =
-  "BioCell Tech (BCT) is a private limited company that manufactures benchtop laboratory bioreactors for biopharmaceutical research institutes. BCT operates one high-precision assembly plant employing 30 bio-engineers and software technicians. Management plans to expand into industrial-scale single-use cell culture bioreactors, requiring an investment of $1,700,000 in stainless steel vessel machining centers and automated sensor calibration chambers. Managing Director Brian is evaluating whether to finance this expansion via venture capital investment or securing a 5-year bank loan. Under batch production, BCT's monthly operations generate fixed overheads of $40,000 and total variable costs of $120,000 while producing 200 bioreactor units. BCT faces quality challenges, as 4% of bioreactors fail thermal temperature-sensor calibration testing, requiring manual sensor re-alignment and recalibration.";
+  "BioCell Tech (BCT) is a private limited company that manufactures benchtop laboratory bioreactors for biopharmaceutical research institutes. BCT operates one high-precision assembly plant employing 30 bio-engineers and software technicians. Management plans to expand into industrial-scale single-use cell culture bioreactors, requiring an investment of $1,700,000 in stainless steel vessel machining centers and automated sensor calibration chambers. Managing Director Brian is evaluating whether to finance this expansion via venture capital investment or securing a 5-year bank loan. Under batch production, BCT's monthly operations generate fixed overheads of $40,000 and total variable costs of $120,000 while producing 200 bioreactor units at a $1,000 contract price. BCT faces quality challenges, as 4% of bioreactors fail thermal temperature-sensor calibration testing, requiring manual sensor re-alignment and recalibration. Statement of Financial Position (2025): Cash $0.1m, Bank Overdraft $0.5m, Trade Payables $0.7m, Inventory $1.1m, Trade Receivables $0.4m, Long-Term Bank Loan $1.7m.";
 
 const BCT_1B_QUESTION =
   "Consider three market research methods BCT could use before launching industrial bioreactors: Direct technical interviews with pharmaceutical bioprocess directors, Analyzing rival laboratory equipment websites, or Exhibiting at international biotechnology trade fairs. Which method should BCT choose? Justify your recommendation.";
@@ -126,16 +131,35 @@ async function runTests() {
   assert.equal(detResult.aoBreakdown.ao4?.score, 2, `Expected strong Level 3 AO4 = 2/3 without mitigation, got ${detResult.aoBreakdown.ao4?.score}`);
   assert.equal(detResult.totalScore, 10, `Expected strong 4-para BCT essay to land at 10/12, got ${detResult.totalScore}`);
 
-  // 3. Conservative Qwen 3.5 0.8B checklist path (should NOT pull 4-para essay down to Level 2)
+  // 3. Conservative Qwen 3.5 0.8B Anti-Halo paragraphs[] path (should NOT pull 4-para essay down to Level 2)
   const mock08B = createMockWebLLMEngine("0.8b", {
-    ao1_point1: true,
-    ao1_point2: false,
-    ao1_point3: false,
-    ao3_chain1: true,
-    ao3_chain2: false,
-    ao3_chain3: false,
-    strength: "Applied primary and secondary research concepts to BCT.",
-    improvement: "Add more liquidity figures.",
+    question_type: "paper2_12m_b",
+    paragraphs: [
+      {
+        paragraph_number: 1,
+        role: "option",
+        isolated_quote: "Direct technical interviews with pharmaceutical bioprocess directors...",
+        k_score: 1,
+        app_score: 1,
+        an_score: 1,
+        eval_score: 0,
+        subtotal: 3,
+        critique: "Strong P1.",
+      },
+      {
+        paragraph_number: 2,
+        role: "option",
+        isolated_quote: "Analyzing rival laboratory equipment websites...",
+        k_score: 0,
+        app_score: 0,
+        an_score: 0,
+        eval_score: 0,
+        subtotal: 0,
+        critique: "Conservative AI under-score on P2.",
+      },
+    ],
+    level_recommendation: "Level 2",
+    overall_critique: "Applied primary and secondary research concepts to BCT.",
   });
   const res08B = await evaluatePaper2Answer({
     questionNumber: "1(b)",
@@ -157,16 +181,57 @@ async function runTests() {
   assert.ok(res08B.level.includes("Level 3"), `0.8B path expected Level 3, got ${res08B.level}`);
   assert.equal(res08B.totalScore, 10, `0.8B path expected 10/12, got ${res08B.totalScore}`);
 
-  // 4. Qwen 3.5 2B checklist path
+  // 4. Qwen 3.5 2B Anti-Halo paragraphs[] path
   const mock2B = createMockWebLLMEngine("2b", {
-    ao1_point1: true,
-    ao1_point2: true,
-    ao1_point3: true,
-    ao3_chain1: true,
-    ao3_chain2: true,
-    ao3_chain3: true,
-    strength: "Analyzed all three market research methods in BCT context.",
-    improvement: "Strong Level 3 response.",
+    question_type: "paper2_12m_b",
+    paragraphs: [
+      {
+        paragraph_number: 1,
+        role: "option",
+        isolated_quote: "Direct technical interviews...",
+        k_score: 1,
+        app_score: 1,
+        an_score: 1,
+        eval_score: 0,
+        subtotal: 3,
+        critique: "Strong K+App+An.",
+      },
+      {
+        paragraph_number: 2,
+        role: "option",
+        isolated_quote: "Analyzing rival laboratory equipment websites...",
+        k_score: 1,
+        app_score: 1,
+        an_score: 1,
+        eval_score: 0,
+        subtotal: 3,
+        critique: "Strong K+App+An.",
+      },
+      {
+        paragraph_number: 3,
+        role: "option",
+        isolated_quote: "Exhibiting at international biotechnology trade fairs...",
+        k_score: 1,
+        app_score: 1,
+        an_score: 1,
+        eval_score: 0,
+        subtotal: 3,
+        critique: "Strong K+App+An.",
+      },
+      {
+        paragraph_number: 4,
+        role: "conclusion",
+        isolated_quote: "Recommendation BCT should choose Direct technical interviews...",
+        k_score: 0,
+        app_score: 0,
+        an_score: 0,
+        eval_score: 2,
+        subtotal: 2,
+        critique: "Comparative recommendation in context.",
+      },
+    ],
+    level_recommendation: "Level 3",
+    overall_critique: "Analyzed all three market research methods in BCT context.",
   });
   const res2B = await evaluatePaper2Answer({
     questionNumber: "1(b)",
@@ -348,11 +413,11 @@ Overall, direct technical interviews are the best way for BCT.`;
   });
   assert.ok(noConcRes.totalScore <= 8, `No-conclusion essay must cap at <= 8/12, got ${noConcRes.totalScore}`);
 
-  // 10. 8-mark Paper 2 Part (a) calibration (Strict 4 x 2 = 8 per-paragraph model):
-  // - 2 full [K+App+An] paragraphs -> strictly 4/8 (2 + 2 + 0 + 0)
-  // - P1:2/2 + P2:2/2 + P3:1/2 [K only] + P4:0/2 -> strictly 5/8
-  // - 4 full [K+App+An] paragraphs -> 8/8 (ao1: 2, ao2: 2, ao3: 4)
-  // - Duplicate paragraph -> 0/2 (duplicate point)
+  // 10. 8-mark Paper 2 Part (a) calibration (Separate Paragraph Audit -> Level 1–3):
+  // - 2+ paragraphs BOTH with strong K + App + detailed An -> Level 3 (7–8/8)
+  // - P1 strong + P2 missing App & An (no halo spillover) -> Level 2 (4–6/8)
+  // - Generic points with weak/missing App & An -> Level 1 (1–3/8)
+  // - Duplicate paragraph -> 0 subtotal, caps total <= 4/8
   const p2EightMarkTwoParaEssay = `Venture capital provides equity funding without mandatory monthly interest charges. Since BCT already faces $40,000 monthly fixed overheads, avoiding debt repayments preserves working capital and protects profit margins on its 200 bioreactor units.
 
 Furthermore, venture capitalists bring commercial connections with global biopharmaceutical manufacturers. Because BCT plans a $1,700,000 expansion into industrial bioreactors, these contacts help secure high-value supply contracts and increase future sales revenue.`;
@@ -386,29 +451,34 @@ Furthermore, venture capitalists bring commercial connections with global biopha
     studentAnswer: p2EightMarkTwoParaEssay,
     caseMainStem: BCT_CASE_STEM,
   });
-  console.log("8m Paper 2 Part (a) 2-paragraph cap (4/8):", {
+  console.log("8m Paper 2 Part (a) 2+ strong K+App+detailed An -> Level 3:", {
     total: p2EightTwoParaRes.totalScore,
+    level: p2EightTwoParaRes.level,
     ao: p2EightTwoParaRes.aoBreakdown,
     notes: p2EightTwoParaRes.examinerNotes,
   });
-  assert.equal(p2EightTwoParaRes.totalScore, 4, `2 full paragraphs in 8m Paper 2 (a) must cap at 4/8, got ${p2EightTwoParaRes.totalScore}`);
+  assert.ok(
+    p2EightTwoParaRes.level.includes("Level 3"),
+    `2+ strong [K+App+detailed An] paragraphs in Paper 2 (a) expected Level 3, got ${p2EightTwoParaRes.level}`
+  );
+  assert.ok(
+    p2EightTwoParaRes.totalScore >= 7 && p2EightTwoParaRes.totalScore <= 8,
+    `Expected Level 3 score 7-8/8, got ${p2EightTwoParaRes.totalScore}`
+  );
   assert.equal(
     p2EightTwoParaRes.aoBreakdown.ao1.score +
       p2EightTwoParaRes.aoBreakdown.ao2.score +
       p2EightTwoParaRes.aoBreakdown.ao3.score,
-    4,
-    "AO sum must equal totalScore (4)"
+    p2EightTwoParaRes.totalScore,
+    "AO sum must equal totalScore"
   );
-  assert.ok(
-    p2EightTwoParaRes.examinerNotes.includes("P1: 2/2 [K+App+An] · P2: 2/2 [K+App+An] · P3: 0/2 · P4: 0/2 → Total: 4/8"),
-    `Unexpected examinerNotes for 4/8: ${p2EightTwoParaRes.examinerNotes}`
-  );
+  assert.equal(p2EightTwoParaRes.paragraphAudits?.length, 2, "Should audit 2 isolated paragraphs");
 
-  // P1:2/2 + P2:2/2 + P3:1/2 [K only — missing App & An] + P4:0/2 = 5/8
-  const p2EightFiveMarkEssay =
-    p2EightMarkTwoParaEssay +
-    "\n\nIn addition, equity investors provide strategic financial advice and shared business risk.";
-  const p2EightFiveRes = await evaluatePaper2Answer({
+  // Level 2 (4–6): P1 is strong [K+App+detailed An], while P2 lacks App & An (ZERO halo spillover!)
+  const p2EightMixedLevel2Essay = `Venture capital provides equity funding without mandatory monthly interest charges. Since BCT already faces $40,000 monthly fixed overheads, avoiding debt repayments preserves working capital and protects profit margins on its 200 bioreactor units.
+
+In addition, equity investors provide strategic financial advice and shared business risk.`;
+  const p2EightMixedRes = await evaluatePaper2Answer({
     questionNumber: "1(a)",
     questionText:
       "Explain four advantages to BCT of securing venture capital to finance its $1,700,000 industrial bioreactor expansion.",
@@ -416,32 +486,54 @@ Furthermore, venture capitalists bring commercial connections with global biopha
     markScheme: p2EightMs,
     modelAnswer: "Four advantages applied to BCT with causal chains.",
     validAppWords: p2EightAppWords,
-    studentAnswer: p2EightFiveMarkEssay,
+    studentAnswer: p2EightMixedLevel2Essay,
     caseMainStem: BCT_CASE_STEM,
   });
-  console.log("8m Paper 2 Part (a) 5/8 result:", {
-    total: p2EightFiveRes.totalScore,
-    ao: {
-      ao1: p2EightFiveRes.aoBreakdown.ao1.score,
-      ao2: p2EightFiveRes.aoBreakdown.ao2.score,
-      ao3: p2EightFiveRes.aoBreakdown.ao3.score,
-    },
-    notes: p2EightFiveRes.examinerNotes,
+  console.log("8m Paper 2 Part (a) P1 strong + P2 generic -> Level 2:", {
+    total: p2EightMixedRes.totalScore,
+    level: p2EightMixedRes.level,
+    p2Audit: p2EightMixedRes.paragraphAudits?.[1],
   });
-  assert.equal(p2EightFiveRes.totalScore, 5, `Expected 5/8, got ${p2EightFiveRes.totalScore}`);
-  assert.equal(
-    p2EightFiveRes.aoBreakdown.ao1.score +
-      p2EightFiveRes.aoBreakdown.ao2.score +
-      p2EightFiveRes.aoBreakdown.ao3.score,
-    5,
-    "AO sum must equal totalScore (5)"
+  assert.ok(
+    p2EightMixedRes.level.includes("Level 2"),
+    `P1 strong + P2 generic expected Level 2 (4-6), got ${p2EightMixedRes.level}`
   );
   assert.ok(
-    p2EightFiveRes.examinerNotes.includes("P3: 1/2 [K only — missing App & An]"),
-    `Expected missing App & An note for P3, got: ${p2EightFiveRes.examinerNotes}`
+    p2EightMixedRes.totalScore >= 4 && p2EightMixedRes.totalScore <= 6,
+    `Expected Level 2 score 4-6/8, got ${p2EightMixedRes.totalScore}`
+  );
+  assert.equal(p2EightMixedRes.paragraphAudits?.[1]?.app_score, 0, "P2 must NOT inherit App from P1");
+  assert.equal(p2EightMixedRes.paragraphAudits?.[1]?.an_score, 0, "P2 must NOT inherit An from P1");
+
+  // Level 1 (1–3): Generic points with weak/missing App and An
+  const p2EightGenericLevel1Essay = `Venture capital raises equity funding without monthly interest charges.
+
+Equity investors also offer useful business expertise and shared risk.`;
+  const p2EightGenericRes = await evaluatePaper2Answer({
+    questionNumber: "1(a)",
+    questionText:
+      "Explain four advantages to BCT of securing venture capital to finance its $1,700,000 industrial bioreactor expansion.",
+    markValue: 8,
+    markScheme: p2EightMs,
+    modelAnswer: "Four advantages applied to BCT with causal chains.",
+    validAppWords: p2EightAppWords,
+    studentAnswer: p2EightGenericLevel1Essay,
+    caseMainStem: BCT_CASE_STEM,
+  });
+  console.log("8m Paper 2 Part (a) generic -> Level 1:", {
+    total: p2EightGenericRes.totalScore,
+    level: p2EightGenericRes.level,
+  });
+  assert.ok(
+    p2EightGenericRes.level.includes("Level 1"),
+    `Generic P1+P2 expected Level 1 (1-3), got ${p2EightGenericRes.level}`
+  );
+  assert.ok(
+    p2EightGenericRes.totalScore >= 1 && p2EightGenericRes.totalScore <= 3,
+    `Expected Level 1 score 1-3/8, got ${p2EightGenericRes.totalScore}`
   );
 
-  // 4 full [K+App+An] paragraphs -> 8/8 (AO1:2, AO2:2, AO3:4)
+  // Full 8/8 with 4 strong [K+App+detailed An] paragraphs
   const p2EightFullFourParaEssay = `${p2EightMarkTwoParaEssay}
 
 Additionally, venture capital supplies a large lump sum of $1,700,000 without requiring BCT to pledge its high-precision assembly plant as collateral. Because no asset security is lost, BCT lowers insolvency risk if its 4% sensor defect rate delays deliveries.
@@ -461,25 +553,13 @@ Finally, sharing financial risk with venture capitalists gives Managing Director
   });
   console.log("8m Paper 2 Part (a) 4-para full result (8/8):", {
     total: p2EightFullRes.totalScore,
-    ao: {
-      ao1: p2EightFullRes.aoBreakdown.ao1.score,
-      ao2: p2EightFullRes.aoBreakdown.ao2.score,
-      ao3: p2EightFullRes.aoBreakdown.ao3.score,
-    },
-    notes: p2EightFullRes.examinerNotes,
+    level: p2EightFullRes.level,
+    ao: p2EightFullRes.aoBreakdown,
   });
-  assert.equal(p2EightFullRes.aoBreakdown.ao1.score, 2, "4x2=8 expected 2/2 AO1");
-  assert.equal(p2EightFullRes.aoBreakdown.ao2.score, 2, "4x2=8 expected 2/2 AO2");
-  assert.equal(p2EightFullRes.aoBreakdown.ao3.score, 4, "4x2=8 expected 4/4 AO3");
-  assert.equal(p2EightFullRes.totalScore, 8, `Expected 8/8 for 4 full [K+App+An] paragraphs, got ${p2EightFullRes.totalScore}`);
-  assert.ok(
-    p2EightFullRes.examinerNotes.includes(
-      "P1: 2/2 [K+App+An] · P2: 2/2 [K+App+An] · P3: 2/2 [K+App+An] · P4: 2/2 [K+App+An] → Total: 8/8"
-    ),
-    `Expected 8/8 segment breakdown, got: ${p2EightFullRes.examinerNotes}`
-  );
+  assert.equal(p2EightFullRes.totalScore, 8, `Expected 8/8 for 4 full [K+App+detailed An] paragraphs, got ${p2EightFullRes.totalScore}`);
+  assert.ok(p2EightFullRes.level.includes("Level 3"), "Expected Level 3 for 8/8");
 
-  // Duplicate paragraph in Paper 2 8m gets 0/2
+  // Duplicate paragraph in Paper 2 8m gets 0 subtotal -> cannot reach Level 2 or 3
   const p2EightDupEssay = `Venture capital provides equity funding without mandatory monthly interest charges. Since BCT already faces $40,000 monthly fixed overheads, avoiding debt repayments preserves working capital and protects profit margins on its 200 bioreactor units.
 
 Venture capital provides equity funding without mandatory monthly interest charges. Since BCT already faces $40,000 monthly fixed overheads, avoiding debt repayments preserves working capital and protects profit margins on its 200 bioreactor units.`;
@@ -494,7 +574,9 @@ Venture capital provides equity funding without mandatory monthly interest charg
     studentAnswer: p2EightDupEssay,
     caseMainStem: BCT_CASE_STEM,
   });
-  assert.equal(p2EightDupRes.totalScore, 2, `Duplicate P2 must score 0/2 -> total 2/8, got ${p2EightDupRes.totalScore}`);
+  assert.equal(p2EightDupRes.paragraphAudits?.[1]?.is_duplicate, true, "Duplicate P2 must be flagged");
+  assert.equal(p2EightDupRes.paragraphAudits?.[1]?.subtotal, 0, "Duplicate P2 must score 0 subtotal");
+  assert.ok(p2EightDupRes.totalScore <= 4, `Duplicate P2 must cap total <= 4/8, got ${p2EightDupRes.totalScore}`);
 
   // Alias p2EightMarkEssay for Paper 1 8m tests below
   const p2EightMarkEssay = p2EightMarkTwoParaEssay;
@@ -807,7 +889,7 @@ Furthermore, venture capitalists bring valuable expertise and business contacts.
   });
   assert.equal(p1SixSingleParaRes.totalScore, 3, `Paper 1 6m single paragraph must cap at 3/6, got ${p1SixSingleParaRes.totalScore}`);
 
-  // 13. splitResponsePoints, vague filler, deduplication, and WebLLM <think> + 4-flag checklist parsing
+  // 13. splitResponsePoints, vague filler, deduplication, and Anti-Halo Paragraph Audit JSON + Arithmetic Immunity Tests
   const splitLabeled = splitResponsePoints(
     "Benefit 1: Higher productivity in the factory. Benefit 2: Lower unit costs from bulk buying."
   );
@@ -820,24 +902,241 @@ Furthermore, venture capitalists bring valuable expertise and business contacts.
   );
   assert.equal(dedup.duplicateCount, 1, "Duplicate near-identical sentence should be flagged");
 
-  const stripped = extractJsonObjectString(
-    '<think>reasoning here</think> Here is JSON: {"ao1_point1":true,"ao1_point2":true,"ao1_point3":false,"ao1_point4":true,"ao3_chain1":true,"ao3_chain2":false,"ao3_chain3":false,"ao3_chain4":true,"strength":"ok","improvement":"none"} hope this helps'
+  // 13a. Verify schema & system prompt requirements
+  assert.ok(
+    CAMBRIDGE_0264_SYSTEM_PROMPT.includes("Cambridge IGCSE Business (0264)"),
+    "System prompt must specify Cambridge IGCSE Business (0264)"
   );
-  assert.ok(stripped !== null);
-  const parsed = parseChecklistResponse(stripped!);
-  assert.equal(parsed.ao1_point2, true);
-  assert.equal(parsed.ao1_point4, true);
-  assert.equal(parsed.ao3_chain4, true);
+  assert.ok(
+    CAMBRIDGE_0264_SYSTEM_PROMPT.includes("isolated_quote") &&
+      CAMBRIDGE_0264_SYSTEM_PROMPT.includes("COMPLETE VACUUM"),
+    "System prompt must enforce isolated_quote & vacuum evaluation"
+  );
+  assert.ok(
+    !("total_score" in CAMBRIDGE_0264_PARAGRAPH_JSON_SCHEMA.properties),
+    "JSON schema must NOT include total_score so AI never computes final sums"
+  );
 
-  const shortPrompt = buildChecklistUserPrompt({
+  // 13b. parseParagraphAuditResponse strips <think> AND overrides hallucinated AI subtotal math
+  const rawWithWrongSubtotal = `<think>Hidden thinking tokens...</think>
+  {
+    "question_type": "paper1_6m",
+    "paragraphs": [
+      {
+        "paragraph_number": 1,
+        "role": "body_point",
+        "isolated_quote": "Para 1 text",
+        "k_score": 1,
+        "app_score": 1,
+        "an_score": 1,
+        "eval_score": 5,
+        "subtotal": 99,
+        "critique": "Good"
+      },
+      {
+        "paragraph_number": 2,
+        "role": "body_point",
+        "isolated_quote": "Para 2 text",
+        "k_score": 1,
+        "app_score": 0,
+        "an_score": 0,
+        "eval_score": 0,
+        "subtotal": 3,
+        "critique": "Missing App/An"
+      }
+    ],
+    "overall_critique": "Develop P2."
+  }`;
+  const parsedAudit = parseParagraphAuditResponse(rawWithWrongSubtotal, "paper1_6m");
+  assert.equal(parsedAudit.paragraphs[0].eval_score, 0, "eval_score must clamp to 0 for paper1_6m");
+  assert.equal(parsedAudit.paragraphs[0].subtotal, 3, "subtotal must be recomputed in TS (1+1+1+0 = 3)");
+  assert.equal(parsedAudit.paragraphs[1].subtotal, 1, "subtotal must be recomputed in TS (1+0+0+0 = 1), overriding AI '3'");
+
+  // Legacy parseChecklistResponse backwards compatibility with paragraphs[] output
+  const legacyCompat = parseChecklistResponse(rawWithWrongSubtotal);
+  assert.equal(legacyCompat.ao1_point1, true);
+  assert.equal(legacyCompat.ao1_point2, true);
+  assert.equal(legacyCompat.ao3_chain1, true);
+  assert.equal(legacyCompat.ao3_chain2, false);
+
+  // 13c. evaluateEssayWebLLM computes Paper 1 marks strictly via sum(p.subtotal)
+  const mockArithmeticBug = createMockWebLLMEngine("2b", {
+    question_type: "paper1_8m",
+    total_score: 8,
+    paragraphs: [
+      {
+        paragraph_number: 1,
+        role: "option",
+        isolated_quote: "P1",
+        k_score: 1,
+        app_score: 1,
+        an_score: 1,
+        eval_score: 0,
+        subtotal: 8, // wrong
+        critique: "P1 strong.",
+      },
+      {
+        paragraph_number: 2,
+        role: "option",
+        isolated_quote: "P2",
+        k_score: 1,
+        app_score: 0,
+        an_score: 0,
+        eval_score: 0,
+        subtotal: 3, // wrong
+        critique: "P2 generic.",
+      },
+      {
+        paragraph_number: 3,
+        role: "conclusion",
+        isolated_quote: "P3",
+        k_score: 0,
+        app_score: 0,
+        an_score: 0,
+        eval_score: 1,
+        subtotal: 2, // wrong
+        critique: "P3 partial.",
+      },
+    ],
+  });
+  const webllmOut = await evaluateEssayWebLLM({
+    essayText: "P1\n\nP2\n\nP3",
+    examQuestion: "Test 8m",
+    markScheme: "Test rubric",
+    maxMarks: 8,
+    paper: 1,
+    engine: mockArithmeticBug,
+  });
+  assert.equal(
+    webllmOut.marks_awarded,
+    5,
+    `evaluateEssayWebLLM must sum recomputed subtotals (3+1+1=5), ignoring AI total_score=8; got ${webllmOut.marks_awarded}`
+  );
+
+  // 13d. Anti-Halo Clamping in evaluateStudentEssay: even if Qwen suffers halo effect and awards P2 App+An for a generic sentence, evaluator clamps P2 to K-only (1/3)
+  const haloInfectedAiEngine = createMockWebLLMEngine("2b", {
+    question_type: "paper1_8m",
+    paragraphs: [
+      {
+        paragraph_number: 1,
+        role: "option",
+        isolated_quote:
+          "Venture capital provides equity funding without mandatory monthly interest charges. Since BCT already faces $40,000 monthly fixed overheads, avoiding debt repayments preserves working capital on its 200 bioreactor units.",
+        k_score: 1,
+        app_score: 1,
+        an_score: 1,
+        eval_score: 0,
+        subtotal: 3,
+        critique: "Strong P1.",
+      },
+      {
+        paragraph_number: 2,
+        role: "option",
+        isolated_quote: "Furthermore, venture capitalists provide useful expertise.",
+        k_score: 1,
+        app_score: 1, // halo!
+        an_score: 1, // halo!
+        eval_score: 0,
+        subtotal: 3, // halo!
+        critique: "AI wrongly carried over halo from P1.",
+      },
+      {
+        paragraph_number: 3,
+        role: "conclusion",
+        isolated_quote:
+          "Overall, I recommend venture capital rather than a bank loan because avoiding interest on the $1,700,000 investment protects cash flow when fixed overheads are $40,000.",
+        k_score: 0,
+        app_score: 0,
+        an_score: 0,
+        eval_score: 2,
+        subtotal: 2,
+        critique: "Justified comparison in case context.",
+      },
+    ],
+  });
+  const antiHaloP1Res = await evaluateStudentEssay({
+    questionTitle: "Paper 1 Q4(d) (8 marks)",
+    questionPrompt: "Do you think BCT should use venture capital rather than a bank loan? Justify your answer.",
+    caseContext: BCT_CASE_STEM,
+    marks: 8,
+    rubric: p1EightRubric,
+    studentAnswer: `Venture capital provides equity funding without mandatory monthly interest charges. Since BCT already faces $40,000 monthly fixed overheads, avoiding debt repayments preserves working capital on its 200 bioreactor units.
+
+Furthermore, venture capitalists provide useful expertise.
+
+Overall, I recommend venture capital rather than a bank loan because avoiding interest on the $1,700,000 investment protects cash flow when fixed overheads are $40,000.`,
+    validAppWords: ["$1,700,000", "$40,000", "200 bioreactor units"],
+    modelAnswer: "Model",
+    webllmEngine: haloInfectedAiEngine,
+  });
+  console.log("Anti-Halo P1 8m Clamping Test:", {
+    total: antiHaloP1Res.totalScore,
+    audits: antiHaloP1Res.paragraphAudits?.map((p) => `${p.paragraph_number}:${p.subtotal}/${p.max_subtotal}`),
+  });
+  assert.equal(antiHaloP1Res.paragraphAudits?.[0]?.subtotal, 3, "P1 should get 3/3");
+  assert.equal(antiHaloP1Res.paragraphAudits?.[1]?.subtotal, 1, "Generic P2 must be clamped to 1/3 [K only] despite halo AI JSON");
+  assert.equal(antiHaloP1Res.paragraphAudits?.[2]?.subtotal, 2, "Conclusion with rejected-option comparison in context should get 2/2");
+  assert.equal(antiHaloP1Res.totalScore, 6, `Total must equal sum(3 + 1 + 2) = 6, got ${antiHaloP1Res.totalScore}`);
+
+  // 13e. Conclusion repeating P1 gets 0/2
+  const repeatConcRes = await evaluateStudentEssay({
+    questionTitle: "Paper 1 Q4(d) (8 marks)",
+    questionPrompt: "Do you think BCT should use venture capital rather than a bank loan? Justify your answer.",
+    caseContext: BCT_CASE_STEM,
+    marks: 8,
+    rubric: p1EightRubric,
+    studentAnswer: `Venture capital provides equity funding without mandatory monthly interest charges. Since BCT already faces $40,000 monthly fixed overheads, avoiding debt repayments preserves working capital on its 200 bioreactor units.
+
+Furthermore, venture capitalists bring commercial connections with global biopharmaceutical manufacturers for $1,700,000 industrial bioreactors, increasing future revenue.
+
+In conclusion, venture capital provides equity funding without mandatory monthly interest charges because avoiding debt repayments preserves working capital on its $40,000 overheads and 200 bioreactor units.`,
+    validAppWords: ["$1,700,000", "$40,000", "200 bioreactor units", "industrial bioreactors"],
+    modelAnswer: "Model",
+  });
+  assert.equal(repeatConcRes.paragraphAudits?.[2]?.is_duplicate, true, "Conclusion repeating P1 must be flagged duplicate");
+  assert.equal(repeatConcRes.paragraphAudits?.[2]?.subtotal, 0, "Conclusion repeating P1 must score 0/2");
+  assert.equal(repeatConcRes.aoBreakdown.ao4.score, 0, "AO4 must be 0/2 when conclusion repeats P1");
+
+  // 13f. Paper 2 12-mark Halo Rejection: Option 1 & 2 strong, Option 3 generic (no App/An) + Conclusion -> Level 2 (<= 8)
+  const p2TwelveMissingOpt3App = `Direct technical interviews with bioprocess directors ensure accurate specifications for industrial bioreactors because clients state exact requirements. However, diverting 30 bio-engineers delays output below 200 units/month.
+
+Analyzing rival websites saves cash because secondary research avoids $1,700,000 commitments. However, rival websites fail to show custom client demand, lowering future sales.
+
+Trade fairs attract customers.
+
+Recommendation
+BCT should choose Direct technical interviews because confirming specifications prevents failure before spending $1,700,000, whereas trade fairs cost too much and websites lack order feedback.`;
+  const p2TwelveHaloCapRes = await evaluatePaper2Answer({
+    questionNumber: "1(b)",
+    questionText: BCT_1B_QUESTION,
+    markValue: 12,
+    markScheme: BCT_1B_MARK_SCHEME,
+    modelAnswer: BCT_1B_MODEL_ANSWER,
+    validAppWords: BCT_1B_VALID_APP_WORDS,
+    studentAnswer: p2TwelveMissingOpt3App,
+    caseMainStem: BCT_CASE_STEM,
+  });
+  assert.ok(!p2TwelveHaloCapRes.level.includes("Level 3"), `Missing App/An on Option 3 must prevent Level 3, got ${p2TwelveHaloCapRes.level}`);
+  assert.ok(p2TwelveHaloCapRes.totalScore <= 8, `Missing App/An on Option 3 must cap at <= 8/12, got ${p2TwelveHaloCapRes.totalScore}`);
+
+  // 13g. buildParagraphAuditUserPrompt respects concise prompt and includes structured schema fields
+  const shortPrompt = buildParagraphAuditUserPrompt({
+    questionType: "paper2_12m_b",
     questionText: "Test question",
     markValue: 12,
     markSchemeText: "- AO1: Test",
     studentAnswer: "Test answer",
   });
-  assert.ok(!shortPrompt.includes("BioCell Tech"), "Prompt should NOT include long case stem");
-  assert.ok(shortPrompt.includes("ao1_point4"), "Prompt should include ao1_point4");
-  assert.ok(shortPrompt.includes("ao3_chain4"), "Prompt should include ao3_chain4");
+  assert.ok(!shortPrompt.includes("BioCell Tech"), "Prompt without caseContextSummary should NOT inject stem");
+  assert.ok(shortPrompt.includes("isolated_quote"), "Prompt must request isolated_quote");
+  assert.ok(!shortPrompt.includes('"total_score"'), "Prompt must not ask for total_score");
+  const compatPrompt = buildChecklistUserPrompt({
+    questionText: "Test question",
+    markValue: 12,
+    markSchemeText: "- AO1: Test",
+    studentAnswer: "Test answer",
+  });
+  assert.ok(compatPrompt.includes("paragraphs"), "Compat prompt builder must emit paragraphs schema");
 
   console.log("ALL GRADING REGRESSION TESTS PASSED!");
 }

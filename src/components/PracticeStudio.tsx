@@ -2185,6 +2185,81 @@ export function PracticeStudio({
             </div>
           </div>
 
+          {/* Anti-Halo Paragraph Audit Breakdown */}
+          {evaluationResult.paragraphAudits && evaluationResult.paragraphAudits.length > 0 && (
+            <div className="p-4 bg-slate-50 dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 space-y-3 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <strong className="text-slate-900 dark:text-slate-100 font-mono text-[11px] uppercase tracking-wider">
+                  Cambridge 0264 Anti-Halo Paragraph Isolation Audit
+                </strong>
+                <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
+                  Evaluated in vacuum · Total = Σ paragraph subtotals
+                </span>
+              </div>
+
+              <div className="space-y-2.5">
+                {evaluationResult.paragraphAudits.map((p) => (
+                  <div
+                    key={p.paragraph_number}
+                    className={`p-3 rounded-lg border space-y-1.5 ${
+                      p.is_duplicate || p.subtotal === 0
+                        ? "bg-rose-50/60 dark:bg-rose-950/20 border-rose-200 dark:border-rose-900"
+                        : p.max_subtotal && p.subtotal >= p.max_subtotal
+                        ? "bg-emerald-50/60 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-900"
+                        : "bg-white dark:bg-neutral-900 border-slate-200 dark:border-slate-800"
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-mono font-bold text-slate-900 dark:text-slate-100">
+                          Paragraph {p.paragraph_number}
+                        </span>
+                        <span className="px-2 py-0.5 rounded bg-slate-200/80 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-mono text-[10px] uppercase">
+                          {p.role === "conclusion"
+                            ? "Conclusion"
+                            : p.role === "option"
+                            ? "Option"
+                            : "Body Point"}
+                        </span>
+                        {p.is_duplicate && (
+                          <span className="px-2 py-0.5 rounded bg-rose-200 dark:bg-rose-900/70 text-rose-900 dark:text-rose-200 font-mono text-[10px] font-bold">
+                            Duplicate (0 marks)
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2 font-mono text-[11px]">
+                        {p.role === "conclusion" ? (
+                          <span className="text-slate-700 dark:text-slate-300">
+                            Eval: {p.eval_score ?? 0}/{p.max_subtotal ?? 2}
+                          </span>
+                        ) : (
+                          <span className="text-slate-700 dark:text-slate-300">
+                            K:{p.k_score} · App:{p.app_score}
+                            {evaluationResult.aoBreakdown.ao3.max > 0 ? ` · An:${p.an_score}` : ""}
+                          </span>
+                        )}
+                        <span className="px-2 py-0.5 rounded bg-[#0F2042] dark:bg-[#38BDF8] text-white dark:text-black font-bold">
+                          {p.subtotal}/{p.max_subtotal ?? 3}
+                        </span>
+                      </div>
+                    </div>
+
+                    {p.isolated_quote && (
+                      <blockquote className="text-[11px] italic text-slate-600 dark:text-slate-400 border-l-2 border-slate-300 dark:border-slate-700 pl-2.5 line-clamp-3">
+                        "{p.isolated_quote}"
+                      </blockquote>
+                    )}
+
+                    <p className="text-[11px] font-sans text-slate-800 dark:text-slate-200">
+                      {p.critique}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
           {/* Strengths & Improvements */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
             <div className="p-4 bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900 rounded-xl space-y-1.5">

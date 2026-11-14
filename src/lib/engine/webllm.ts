@@ -1,9 +1,12 @@
 /**
  * Local In-Browser Transformers.js (WebGPU) AI Assessment Engine
+ * Cambridge IGCSE Business (0264) — Anti-Halo Paragraph Isolation Grader
  * Uses AutoModelForCausalLM (text-only Qwen3_5ForCausalLM, skipping vision_encoder ~350MB)
  * Runs Qwen 3.5 2B (q4f16) on capable desktop/Mac devices and Qwen 3.5 0.8B (q4f16)
  * automatically on iOS Safari / low-memory (<6GB) devices or upon WebGPU OOM fallback.
  */
+
+import type { GradingQuestionType, ParagraphAuditItem } from "../types";
 
 export type QwenModelTier = "2b" | "0.8b";
 export type QwenTierPreference = "auto" | "2b" | "0.8b";
@@ -312,34 +315,63 @@ export class WebLLMEvaluationError extends Error {
   }
 }
 
-export const CIE_ESSAY_JSON_SCHEMA = {
+export const CAMBRIDGE_0264_PARAGRAPH_JSON_SCHEMA = {
   type: "object",
+  additionalProperties: false,
   properties: {
-    marks_awarded: { type: "integer" },
-    band: { type: "integer" },
-    ao_scores: {
-      type: "object",
-      properties: {
-        AO1: { type: "integer" },
-        AO2: { type: "integer" },
-        AO3: { type: "integer" },
-        AO4: { type: "integer" },
+    question_type: {
+      type: "string",
+      enum: ["paper1_2m", "paper1_4m", "paper1_6m", "paper1_8m", "paper2_8m_a", "paper2_12m_b"],
+    },
+    paragraphs: {
+      type: "array",
+      minItems: 1,
+      items: {
+        type: "object",
+        additionalProperties: false,
+        properties: {
+          paragraph_number: { type: "integer", minimum: 1 },
+          role: {
+            type: "string",
+            enum: ["body_point", "option", "conclusion"],
+          },
+          isolated_quote: { type: "string" },
+          k_score: { type: "integer", minimum: 0, maximum: 1 },
+          app_score: { type: "integer", minimum: 0, maximum: 1 },
+          an_score: { type: "integer", minimum: 0, maximum: 1 },
+          eval_score: { type: "integer", minimum: 0, maximum: 3 },
+          subtotal: { type: "integer", minimum: 0, maximum: 3 },
+          critique: { type: "string" },
+        },
+        required: [
+          "paragraph_number",
+          "isolated_quote",
+          "k_score",
+          "app_score",
+          "an_score",
+          "eval_score",
+          "subtotal",
+          "critique",
+        ],
       },
     },
-    ao_feedback: {
-      type: "object",
-      properties: {
-        AO1: { type: "string" },
-        AO2: { type: "string" },
-        AO3: { type: "string" },
-        AO4: { type: "string" },
-      },
-      required: ["AO1", "AO2"],
+    level_recommendation: {
+      type: "string",
+      enum: ["Level 0", "Level 1", "Level 2", "Level 3"],
     },
-    examiner_notes: { type: "string" },
+    overall_critique: { type: "string" },
   },
-  required: ["marks_awarded", "band", "ao_feedback", "examiner_notes"],
+  required: ["paragraphs"],
 } as const;
+
+export const CIE_ESSAY_JSON_SCHEMA = CAMBRIDGE_0264_PARAGRAPH_JSON_SCHEMA;
+
+export interface QwenParagraphAuditResult {
+  question_type?: GradingQuestionType;
+  paragraphs: ParagraphAuditItem[];
+  level_recommendation?: "Level 0" | "Level 1" | "Level 2" | "Level 3";
+  overall_critique: string;
+}
 
 export interface QwenChecklistResult {
   ao1_point1: boolean;
@@ -359,6 +391,10 @@ export interface EvaluateEssayWebLLMInput {
   examQuestion: string;
   markScheme: string;
   maxMarks: number;
+  paper?: 1 | 2;
+  questionType?: GradingQuestionType;
+  caseContextSummary?: string;
+  targetAppKeywords?: string[];
   engine?: any;
   rulePreScan?: RulePreScanContext;
   onProgress?: WebLLMProgressCallback;
@@ -380,6 +416,8 @@ export interface WebLLMEvaluationOutput {
     AO4?: string;
   };
   examiner_notes: string;
+  paragraphs: ParagraphAuditItem[];
+  paragraphAudit: QwenParagraphAuditResult;
   checklist?: QwenChecklistResult;
 }
 
@@ -472,8 +510,16 @@ export async function runQwenChatCompletion(opts: {
   userPrompt: string;
   maxNewTokens?: number;
   timeoutMs?: number;
+  temperature?: number;
 }): Promise<string> {
-  const { engine, systemPrompt, userPrompt, maxNewTokens = 260, timeoutMs = 25000 } = opts;
+  const {
+    engine,
+    systemPrompt,
+    userPrompt,
+    maxNewTokens = 760,
+    timeoutMs = 40000,
+    temperature = 0.0,
+  } = opts;
 
   if (!engine) {
     throw new WebLLMEvaluationError("Qwen model engine is not loaded.");
@@ -486,7 +532,7 @@ export async function runQwenChatCompletion(opts: {
           { role: "system", content: systemPrompt },
           { role: "user", content: userPrompt },
         ],
-        temperature: 0.0,
+        temperature,
         max_tokens: maxNewTokens,
         enable_thinking: false,
       } as any);
@@ -674,14 +720,15 @@ async function loadSpecificTier(
     },
     chat: {
       completions: {
-        create: async ({ messages, max_tokens }) => {
+        create: async ({ messages, max_tokens, temperature }) => {
           const sys = messages.find((m) => m.role === "system")?.content || "";
           const usr = messages.find((m) => m.role === "user")?.content || "";
           const content = await runQwenChatCompletion({
             engine: wrapper,
             systemPrompt: sys,
             userPrompt: usr,
-            maxNewTokens: max_tokens || 260,
+            maxNewTokens: max_tokens || 760,
+            temperature: typeof temperature === "number" ? temperature : 0.0,
           });
           return { choices: [{ message: { content } }] };
         },
@@ -909,52 +956,326 @@ export async function switchQwenTier(
   return initializeWebLLM(onProgress, resolved);
 }
 
+export function resolveGradingQuestionType(
+  marks: number,
+  paper?: 1 | 2
+): GradingQuestionType {
+  if (paper === 2) {
+    return marks >= 12 ? "paper2_12m_b" : "paper2_8m_a";
+  }
+  if (marks <= 2) return "paper1_2m";
+  if (marks <= 4) return "paper1_4m";
+  if (marks <= 6) return "paper1_6m";
+  if (marks === 8) return "paper1_8m";
+  return "paper2_12m_b";
+}
+
+export function computeRecommendedMaxTokens(studentAnswer: string, questionType: GradingQuestionType): number {
+  const words = studentAnswer.trim() ? studentAnswer.trim().split(/\s+/).length : 0;
+  const baseByType =
+    questionType === "paper2_12m_b"
+      ? 420
+      : questionType === "paper1_8m" || questionType === "paper2_8m_a"
+      ? 360
+      : 280;
+  return Math.min(1150, Math.max(460, Math.ceil(words * 2.2) + baseByType));
+}
+
 /**
- * Evaluates candidate essay using local Qwen 3.5 (2B or 0.8B Lite) via @huggingface/transformers WebGPU.
- * Injects deterministic Website Rule Engine pre-scan findings into the system prompt and enforces
- * fast JSON output with enable_thinking: false.
+ * Cambridge IGCSE Business (0264) Anti-Halo Paragraph Isolation System Prompt
  */
-export const CALIBRATED_CAMBRIDGE_SYSTEM_PROMPT = [
-  "You are a fair, calibrated Cambridge IGCSE Business Studies (0264/0450) examiner. Grade ONLY against the provided Mark Scheme bullets.",
-  "- NOT TOO GENEROUS: Reject vague filler ('it makes more money', 'customers will be happy', 'good for the business') with no specific business mechanism -> false.",
-  "- NOT TOO HARSH: Accept valid student paraphrases and synonyms that express the same business meaning as the mark scheme bullet; exact textbook wording is NOT required -> true.",
-  "- Example: Mark scheme = 'reduces unit costs via bulk buying'. Student = 'buying large quantities lowers the cost per item' -> true. Student = 'it saves money' -> false.",
-  "- Reply ONLY with strict JSON.",
+export const CAMBRIDGE_0264_SYSTEM_PROMPT = [
+  "You are a strict Senior Examiner for Cambridge IGCSE Business (0264).",
+  "Your marking MUST obey Anti-Halo Paragraph Isolation and Cambridge 0264 Assessment Objectives.",
+  "",
+  "CRITICAL RULE 1 — MANDATORY PARAGRAPH SPLITTING & VERBATIM ISOLATION:",
+  "- Before scoring anything, split the student's response into individual paragraphs (or distinct numbered points).",
+  "- Output the EXACT verbatim text of each paragraph inside its own JSON object field `isolated_quote`.",
+  "",
+  "CRITICAL RULE 2 — ANTI-HALO VACUUM EVALUATION (ZERO CARRY-OVER):",
+  "- Evaluate EACH paragraph in a COMPLETE VACUUM based ONLY on what appears inside THAT paragraph's `isolated_quote`.",
+  "- Case study Application (`app_score`) or Analysis (`an_score`) or Evaluation (`eval_score`) in Paragraph 1 CANNOT carry over to Paragraph 2, Paragraph 3, or the Conclusion.",
+  "- If Paragraph 2 or Paragraph 3 is a short generic sentence lacking its own case context or cause-and-effect chain INSIDE `isolated_quote`, it MUST score 0 for `app_score` and/or `an_score`.",
+  "- Name-dropping ONLY the company name without concrete case facts, products, figures, or circumstances does NOT count as Application (`app_score: 0`).",
+  "- Repeating an earlier point or repeating Paragraph 1 in a later paragraph or Conclusion MUST score 0 across all criteria (`subtotal: 0`).",
+  "- Reject vague filler ('saves money', 'makes more profit', 'happy customers' with no specific business mechanism).",
+  "- Accept valid student paraphrases of mark-scheme knowledge points (`k_score: 1`) when genuinely present in that quote.",
+  "",
+  "SUPPORTED CAMBRIDGE 0264 MARK SCHEMES BY QUESTION TYPE:",
+  "1. `paper1_2m` (Paper 1 — 2 Marks): Up to 2 distinct points/definition components. Each: `k_score` (0-1), `app_score`: 0, `an_score`: 0, `eval_score`: 0, `subtotal`: 0-1.",
+  "2. `paper1_4m` (Paper 1 — 4 Marks: 2 paragraphs x 2 marks = 4): Each paragraph (max 2): `k_score` (0-1) + `app_score` (0-1, case context INSIDE that paragraph). `an_score`: 0, `eval_score`: 0, `subtotal`: 0-2.",
+  "3. `paper1_6m` (Paper 1 — 6 Marks: 2 paragraphs x 3 marks = 6): Each paragraph (max 3): `k_score` (0-1) + `app_score` (0-1 INSIDE that paragraph) + `an_score` (0-1 cause-and-effect chain INSIDE that paragraph). `eval_score`: 0, `subtotal`: 0-3.",
+  "4. `paper1_8m` (Paper 1 — 8 Marks: 3 paragraphs = 3 + 3 + 2):",
+  "   - Paragraph 1 (Option/Side 1, role='option', max 3): `k_score` (0-1) + `app_score` (0-1) + `an_score` (0-1), `eval_score`: 0.",
+  "   - Paragraph 2 (Option/Side 2, role='option', max 3): `k_score` (0-1) + `app_score` (0-1) + `an_score` (0-1), `eval_score`: 0.",
+  "   - Paragraph 3 (Conclusion, role='conclusion', max 2): `k_score`: 0, `app_score`: 0, `an_score`: 0, `eval_score` (0-2): +1 for clear decision/choice + 1 for justified comparison explaining WHY it is better than the rejected option using case context INSIDE Paragraph 3 (repeating Paragraph 1 gets 0).",
+  "5. `paper2_8m_a` (Paper 2 — 8-Mark Part (a) Separate Paragraph Audit -> Level 1-3):",
+  "   - Audit every paragraph individually: `k_score` (0-1), `app_score` (0-1), `an_score` (0-1), `eval_score`: 0 (unless prompt asks for a conclusion/recommendation).",
+  "   - Level 3 (7-8): 2+ paragraphs BOTH have strong K + App + detailed multi-step An (and conclusion if asked).",
+  "   - Level 2 (4-6): Paragraphs have K + App + basic An, OR one paragraph is strong while another lacks App/An.",
+  "   - Level 1 (1-3): Generic points with weak/missing App and An.",
+  "6. `paper2_12m_b` (Paper 2 — 12-Mark Part (b) 3 Option Paragraphs + 1 Conclusion -> Level 1-3):",
+  "   - Audit every option paragraph individually (`role='option'`): `k_score` (0-1), `app_score` (0-1), `an_score` (0-1), `eval_score`: 0.",
+  "   - Audit final Conclusion paragraph (`role='conclusion'`): `k_score`: 0, `app_score`: 0, `an_score`: 0, `eval_score` (0-3): weighing trade-offs & comparing options in context INSIDE that final quote (not repeating earlier points).",
+  "   - Level 3 (9-12): All 3 option paragraphs have K + App + detailed An, PLUS conclusion with justified Eval comparing options in context.",
+  "   - Level 2 (5-8): Options have K + App + some An, OR conclusion merely repeats earlier points.",
+  "   - Level 1 (1-4): Generic statements with weak/missing App and An.",
+  "",
+  "CRITICAL OUTPUT RULES:",
+  "- Do NOT calculate or output any `total_score` or `marks_awarded` field. Application code sums Paper 1 `subtotal` fields and computes Paper 2 levels.",
+  "- Output ONLY valid JSON matching the required schema (no markdown fences, no commentary).",
 ].join("\n");
+
+export const CALIBRATED_CAMBRIDGE_SYSTEM_PROMPT = CAMBRIDGE_0264_SYSTEM_PROMPT;
+
+function describeRubricForQuestionType(questionType: GradingQuestionType): string {
+  switch (questionType) {
+    case "paper1_2m":
+      return "paper1_2m (Paper 1 — 2 Marks): Up to 2 points. Per point: k_score (0-1), app_score=0, an_score=0, eval_score=0, subtotal=k_score (max 1 per point).";
+    case "paper1_4m":
+      return "paper1_4m (Paper 1 — 4 Marks: 2 paragraphs x 2 marks): Max 2 body paragraphs. Each: k_score (0-1) + app_score (0-1 INSIDE quote), an_score=0, eval_score=0, subtotal=k_score+app_score (max 2).";
+    case "paper1_6m":
+      return "paper1_6m (Paper 1 — 6 Marks: 2 paragraphs x 3 marks): Max 2 body paragraphs. Each: k_score (0-1) + app_score (0-1 INSIDE quote) + an_score (0-1 INSIDE quote), eval_score=0, subtotal=k_score+app_score+an_score (max 3).";
+    case "paper1_8m":
+      return "paper1_8m (Paper 1 — 8 Marks: 3 paragraphs = 3 + 3 + 2): P1 & P2 (role='option', max 3 each): k_score(0-1)+app_score(0-1)+an_score(0-1). P3 (role='conclusion', max 2): k_score=0, app_score=0, an_score=0, eval_score(0-2: 1 for clear decision + 1 for justified comparison vs rejected option in case context INSIDE P3; repeating P1 gets 0).";
+    case "paper2_8m_a":
+      return "paper2_8m_a (Paper 2 — 8-Mark Part (a) -> Level 1-3): Audit EVERY paragraph individually: k_score(0-1), app_score(0-1), an_score(0-1), eval_score=0, subtotal=k+app+an. Evaluate Level 3 (2+ strong K+App+detailed An), Level 2 (K+App+basic An or mixed), or Level 1 (generic/weak App & An).";
+    case "paper2_12m_b":
+      return "paper2_12m_b (Paper 2 — 12-Mark Part (b) -> Level 1-3): Audit 3 option paragraphs (k_score 0-1, app_score 0-1, an_score 0-1, eval_score=0) + 1 final conclusion paragraph (role='conclusion', k=0, app=0, an=0, eval_score 0-3 weighing trade-offs/comparing options in context without repeating earlier points).";
+  }
+}
+
+export function buildParagraphAuditUserPrompt(opts: {
+  questionType: GradingQuestionType;
+  questionText: string;
+  markValue: number;
+  markSchemeText: string;
+  studentAnswer: string;
+  caseContextSummary?: string;
+  targetAppKeywords?: string[];
+}): string {
+  const cleanQuestion = opts.questionText
+    .replace(/\nContext\s*\/\s*Case\s*Scenario:[\s\S]*$/i, "")
+    .trim();
+
+  const contextSection = opts.caseContextSummary?.trim()
+    ? `\nCASE STUDY FACTS (for verifying Application INSIDE each isolated paragraph):\n${opts.caseContextSummary.trim().slice(0, 750)}`
+    : "";
+
+  const appKeywordsLine =
+    opts.targetAppKeywords && opts.targetAppKeywords.length > 0
+      ? `\nTARGET CASE CONTEXT KEYWORDS (non-company-name facts): ${opts.targetAppKeywords.slice(0, 12).join(", ")}`
+      : "";
+
+  const requiresEvalRecommendation =
+    opts.questionType === "paper2_8m_a" || opts.questionType === "paper2_12m_b";
+
+  return `QUESTION TYPE: ${describeRubricForQuestionType(opts.questionType)}
+QUESTION (${opts.markValue} marks): ${cleanQuestion}${contextSection}${appKeywordsLine}
+
+MARK SCHEME CRITERIA:
+${opts.markSchemeText}
+
+STUDENT ANSWER (Split into paragraphs first and evaluate each \`isolated_quote\` in a COMPLETE VACUUM — ZERO carry-over across paragraphs):
+${opts.studentAnswer}
+
+Return STRICT JSON matching this exact structure (NO \`total_score\` field):
+{
+  "question_type": "${opts.questionType}",
+  "paragraphs": [
+    {
+      "paragraph_number": 1,
+      "role": "body_point | option | conclusion",
+      "isolated_quote": "<exact verbatim text of paragraph 1>",
+      "k_score": 0,
+      "app_score": 0,
+      "an_score": 0,
+      "eval_score": 0,
+      "subtotal": 0,
+      "critique": "<specific vacuum critique of THIS paragraph only>"
+    }
+  ]${requiresEvalRecommendation ? `,
+  "level_recommendation": "Level 1 | Level 2 | Level 3"` : ""},
+  "overall_critique": "<brief 1-sentence Cambridge 0264 next-step advice>"
+}`;
+}
 
 export function buildChecklistUserPrompt(opts: {
   questionText: string;
   markValue: number;
   markSchemeText: string;
   studentAnswer: string;
+  paper?: 1 | 2;
+  questionType?: GradingQuestionType;
+  caseContextSummary?: string;
+  targetAppKeywords?: string[];
 }): string {
-  const cleanQuestion = opts.questionText
-    .replace(/\nContext\s*\/\s*Case\s*Scenario:[\s\S]*$/i, "")
-    .trim();
-
-  return `QUESTION (${opts.markValue} marks): ${cleanQuestion}
-
-MARK SCHEME BULLETS:
-${opts.markSchemeText}
-
-STUDENT ANSWER:
-${opts.studentAnswer}
-
-Return strictly JSON:
-{
-  "ao1_point1": <boolean>,
-  "ao1_point2": <boolean>,
-  "ao1_point3": <boolean>,
-  "ao1_point4": <boolean>,
-  "ao3_chain1": <boolean>,
-  "ao3_chain2": <boolean>,
-  "ao3_chain3": <boolean>,
-  "ao3_chain4": <boolean>,
-  "strength": "<One specific mark-scheme concept the student explained well.>",
-  "improvement": "<The exact missing mark-scheme point or 'because -> therefore' link needed.>"
-}`;
+  const questionType =
+    opts.questionType || resolveGradingQuestionType(opts.markValue, opts.paper);
+  return buildParagraphAuditUserPrompt({
+    questionType,
+    questionText: opts.questionText,
+    markValue: opts.markValue,
+    markSchemeText: opts.markSchemeText,
+    studentAnswer: opts.studentAnswer,
+    caseContextSummary: opts.caseContextSummary,
+    targetAppKeywords: opts.targetAppKeywords,
+  });
 }
 
+function clampInt(val: unknown, min: number, max: number): number {
+  const n = Number(val);
+  if (!Number.isFinite(n)) return min;
+  return Math.max(min, Math.min(max, Math.round(n)));
+}
+
+/**
+ * Parses Qwen's structured paragraph audit JSON response, strips any <think> tags,
+ * clamps per-paragraph AO scores to Cambridge 0264 limits for the questionType,
+ * and ALWAYS recomputes `subtotal` in TypeScript so AI addition mistakes are impossible.
+ */
+export function parseParagraphAuditResponse(
+  rawContent: string,
+  questionType: GradingQuestionType
+): QwenParagraphAuditResult {
+  const jsonSlice = extractJsonObjectString(rawContent);
+  if (!jsonSlice) {
+    throw new WebLLMEvaluationError(
+      `Qwen response did not contain valid JSON: ${rawContent}`
+    );
+  }
+
+  let parsed: any;
+  try {
+    parsed = JSON.parse(jsonSlice);
+  } catch (jsonErr) {
+    throw new WebLLMEvaluationError(
+      `Failed to parse JSON response from Qwen: ${rawContent}`,
+      jsonErr
+    );
+  }
+
+  if (!Array.isArray(parsed?.paragraphs) || parsed.paragraphs.length === 0) {
+    throw new WebLLMEvaluationError(
+      `Qwen response failed paragraph audit schema verification (missing 'paragraphs' array): ${JSON.stringify(parsed)}`
+    );
+  }
+
+  const paragraphs: ParagraphAuditItem[] = parsed.paragraphs.map((item: any, idx: number) => {
+    const paragraphNumber = clampInt(item?.paragraph_number ?? idx + 1, 1, 12);
+    const quote = typeof item?.isolated_quote === "string" ? item.isolated_quote.trim() : "";
+    const rawRole = item?.role;
+    const inferredConclusion =
+      rawRole === "conclusion" ||
+      ((questionType === "paper1_8m" || questionType === "paper2_12m_b") &&
+        (Number(item?.eval_score ?? 0) > 0 ||
+          /^(?:overall|in conclusion|to conclude|recommendation|on balance|i recommend|we recommend)\b/i.test(
+            quote
+          )));
+
+    const role: "body_point" | "option" | "conclusion" =
+      rawRole === "conclusion" || inferredConclusion
+        ? "conclusion"
+        : rawRole === "option" || questionType === "paper1_8m" || questionType === "paper2_12m_b"
+        ? "option"
+        : "body_point";
+
+    let kScore = 0;
+    let appScore = 0;
+    let anScore = 0;
+    let evalScore = 0;
+    let maxSubtotal = 2;
+
+    if (questionType === "paper1_2m") {
+      kScore = clampInt(item?.k_score, 0, 1);
+      maxSubtotal = 1;
+    } else if (questionType === "paper1_4m") {
+      kScore = clampInt(item?.k_score, 0, 1);
+      appScore = clampInt(item?.app_score, 0, 1);
+      maxSubtotal = 2;
+    } else if (questionType === "paper1_6m") {
+      kScore = clampInt(item?.k_score, 0, 1);
+      appScore = clampInt(item?.app_score, 0, 1);
+      anScore = clampInt(item?.an_score, 0, 1);
+      maxSubtotal = 3;
+    } else if (questionType === "paper1_8m") {
+      if (role === "conclusion") {
+        evalScore = clampInt(item?.eval_score, 0, 2);
+        maxSubtotal = 2;
+      } else {
+        kScore = clampInt(item?.k_score, 0, 1);
+        appScore = clampInt(item?.app_score, 0, 1);
+        anScore = clampInt(item?.an_score, 0, 1);
+        maxSubtotal = 3;
+      }
+    } else if (questionType === "paper2_8m_a") {
+      kScore = clampInt(item?.k_score, 0, 1);
+      appScore = clampInt(item?.app_score, 0, 1);
+      anScore = clampInt(item?.an_score, 0, 1);
+      evalScore = role === "conclusion" ? clampInt(item?.eval_score, 0, 2) : 0;
+      maxSubtotal = 3;
+    } else {
+      // paper2_12m_b
+      if (role === "conclusion") {
+        evalScore = clampInt(item?.eval_score, 0, 3);
+        maxSubtotal = 3;
+      } else {
+        kScore = clampInt(item?.k_score, 0, 1);
+        appScore = clampInt(item?.app_score, 0, 1);
+        anScore = clampInt(item?.an_score, 0, 1);
+        maxSubtotal = 3;
+      }
+    }
+
+    // Recompute subtotal strictly in TypeScript (never trust AI arithmetic)
+    const subtotal = kScore + appScore + anScore + evalScore;
+    const critique =
+      typeof item?.critique === "string" && item.critique.trim()
+        ? item.critique.trim()
+        : subtotal === maxSubtotal
+        ? "Criteria satisfied inside this isolated paragraph."
+        : "Missing required AO evidence inside this isolated paragraph.";
+
+    return {
+      paragraph_number: paragraphNumber,
+      role,
+      isolated_quote: quote,
+      k_score: kScore,
+      app_score: appScore,
+      an_score: anScore,
+      eval_score: evalScore,
+      subtotal,
+      max_subtotal: maxSubtotal,
+      critique,
+    };
+  });
+
+  const levelRecRaw = parsed?.level_recommendation;
+  const level_recommendation =
+    levelRecRaw === "Level 0" ||
+    levelRecRaw === "Level 1" ||
+    levelRecRaw === "Level 2" ||
+    levelRecRaw === "Level 3"
+      ? levelRecRaw
+      : undefined;
+
+  const overall_critique =
+    typeof parsed?.overall_critique === "string" && parsed.overall_critique.trim()
+      ? parsed.overall_critique.trim()
+      : paragraphs[0]?.critique || "Evaluated under Cambridge IGCSE Business (0264) Anti-Halo Paragraph Isolation.";
+
+  return {
+    question_type: questionType,
+    paragraphs,
+    level_recommendation,
+    overall_critique,
+  };
+}
+
+/**
+ * Legacy helper preserved for compatibility; supports both new `paragraphs[]` JSON
+ * and older checklist JSON if encountered.
+ */
 export function parseChecklistResponse(rawContent: string): QwenChecklistResult {
   const jsonSlice = extractJsonObjectString(rawContent);
   if (!jsonSlice) {
@@ -973,8 +1294,32 @@ export function parseChecklistResponse(rawContent: string): QwenChecklistResult 
     );
   }
 
-  const toBool = (v: unknown): boolean => v === true || v === "true";
+  if (Array.isArray(parsed?.paragraphs) && parsed.paragraphs.length > 0) {
+    const paras: any[] = parsed.paragraphs;
+    const kFlags = paras.map((p) => Number(p?.k_score ?? 0) >= 1);
+    const anFlags = paras.map((p) => Number(p?.an_score ?? 0) >= 1);
+    const firstStrong = paras.find((p) => Number(p?.subtotal ?? 0) > 0)?.critique;
+    const firstWeak = paras.find((p) => Number(p?.subtotal ?? 0) < 2)?.critique;
+    return {
+      ao1_point1: Boolean(kFlags[0]),
+      ao1_point2: Boolean(kFlags[1]),
+      ao1_point3: Boolean(kFlags[2]),
+      ao1_point4: Boolean(kFlags[3]),
+      ao3_chain1: Boolean(anFlags[0]),
+      ao3_chain2: Boolean(anFlags[1]),
+      ao3_chain3: Boolean(anFlags[2]),
+      ao3_chain4: Boolean(anFlags[3]),
+      strength:
+        typeof parsed?.overall_critique === "string" && parsed.overall_critique.trim()
+          ? parsed.overall_critique.trim()
+          : firstStrong || "Identified relevant Cambridge 0264 syllabus knowledge.",
+      improvement:
+        firstWeak ||
+        "Ensure every paragraph contains its own case application and causal analysis chain.",
+    };
+  }
 
+  const toBool = (v: unknown): boolean => v === true || v === "true";
   const hasChecklistKeys =
     typeof parsed.ao1_point1 === "boolean" ||
     typeof parsed.ao1_point2 === "boolean" ||
@@ -982,69 +1327,63 @@ export function parseChecklistResponse(rawContent: string): QwenChecklistResult 
 
   if (!hasChecklistKeys && typeof parsed.marks_awarded !== "number") {
     throw new WebLLMEvaluationError(
-      `Qwen response failed checklist schema verification: ${JSON.stringify(parsed)}`
+      `Qwen response failed schema verification: ${JSON.stringify(parsed)}`
     );
   }
 
-  const ao1_point1 = hasChecklistKeys
-    ? toBool(parsed.ao1_point1)
-    : Number(parsed.ao_scores?.AO1 ?? parsed.ao_scores?.ao1 ?? 0) >= 1;
-  const ao1_point2 = hasChecklistKeys
-    ? toBool(parsed.ao1_point2)
-    : Number(parsed.ao_scores?.AO1 ?? parsed.ao_scores?.ao1 ?? 0) >= 2;
-  const ao1_point3 = hasChecklistKeys ? toBool(parsed.ao1_point3) : false;
-  const ao1_point4 = hasChecklistKeys ? toBool(parsed.ao1_point4) : false;
-
-  const ao3_chain1 = hasChecklistKeys
-    ? toBool(parsed.ao3_chain1)
-    : Number(parsed.ao_scores?.AO3 ?? parsed.ao_scores?.ao3 ?? 0) >= 1;
-  const ao3_chain2 = hasChecklistKeys
-    ? toBool(parsed.ao3_chain2)
-    : Number(parsed.ao_scores?.AO3 ?? parsed.ao_scores?.ao3 ?? 0) >= 2;
-  const ao3_chain3 = hasChecklistKeys
-    ? toBool(parsed.ao3_chain3)
-    : Number(parsed.ao_scores?.AO3 ?? parsed.ao_scores?.ao3 ?? 0) >= 3;
-  const ao3_chain4 = hasChecklistKeys
-    ? toBool(parsed.ao3_chain4)
-    : Number(parsed.ao_scores?.AO3 ?? parsed.ao_scores?.ao3 ?? 0) >= 4;
-
-  const strength =
-    typeof parsed.strength === "string" && parsed.strength.trim()
-      ? parsed.strength.trim()
-      : typeof parsed.ao_feedback?.AO1 === "string"
-      ? parsed.ao_feedback.AO1
-      : "Identified relevant syllabus terminology.";
-
-  const improvement =
-    typeof parsed.improvement === "string" && parsed.improvement.trim()
-      ? parsed.improvement.trim()
-      : typeof parsed.ao_feedback?.AO3 === "string"
-      ? parsed.ao_feedback.AO3
-      : "Add a specific mark-scheme concept with a 'because -> therefore' analytical link.";
-
   return {
-    ao1_point1,
-    ao1_point2,
-    ao1_point3,
-    ao1_point4,
-    ao3_chain1,
-    ao3_chain2,
-    ao3_chain3,
-    ao3_chain4,
-    strength,
-    improvement,
+    ao1_point1: hasChecklistKeys
+      ? toBool(parsed.ao1_point1)
+      : Number(parsed.ao_scores?.AO1 ?? parsed.ao_scores?.ao1 ?? 0) >= 1,
+    ao1_point2: hasChecklistKeys
+      ? toBool(parsed.ao1_point2)
+      : Number(parsed.ao_scores?.AO1 ?? parsed.ao_scores?.ao1 ?? 0) >= 2,
+    ao1_point3: hasChecklistKeys ? toBool(parsed.ao1_point3) : false,
+    ao1_point4: hasChecklistKeys ? toBool(parsed.ao1_point4) : false,
+    ao3_chain1: hasChecklistKeys
+      ? toBool(parsed.ao3_chain1)
+      : Number(parsed.ao_scores?.AO3 ?? parsed.ao_scores?.ao3 ?? 0) >= 1,
+    ao3_chain2: hasChecklistKeys
+      ? toBool(parsed.ao3_chain2)
+      : Number(parsed.ao_scores?.AO3 ?? parsed.ao_scores?.ao3 ?? 0) >= 2,
+    ao3_chain3: hasChecklistKeys
+      ? toBool(parsed.ao3_chain3)
+      : Number(parsed.ao_scores?.AO3 ?? parsed.ao_scores?.ao3 ?? 0) >= 3,
+    ao3_chain4: hasChecklistKeys
+      ? toBool(parsed.ao3_chain4)
+      : Number(parsed.ao_scores?.AO3 ?? parsed.ao_scores?.ao3 ?? 0) >= 4,
+    strength:
+      typeof parsed.strength === "string" && parsed.strength.trim()
+        ? parsed.strength.trim()
+        : "Identified relevant syllabus terminology.",
+    improvement:
+      typeof parsed.improvement === "string" && parsed.improvement.trim()
+        ? parsed.improvement.trim()
+        : "Add a specific mark-scheme concept with a 'because -> therefore' analytical link.",
   };
 }
 
 /**
  * Evaluates candidate answer using local Qwen 3.5 (2B or 0.8B Lite) via @huggingface/transformers WebGPU.
- * Sends ONLY question, mark_value, concise mark_scheme bullets, and student answer (no long case stem).
- * Uses temperature 0.0, max_tokens 260, enable_thinking: false, and boolean checklist JSON output.
+ * Enforces Cambridge IGCSE Business (0264) Anti-Halo Paragraph Isolation JSON output at temperature 0.0,
+ * and computes Paper 1 totals strictly via `sum(p.subtotal)` in TypeScript.
  */
 export async function evaluateEssayWebLLM(
   input: EvaluateEssayWebLLMInput
 ): Promise<WebLLMEvaluationOutput> {
-  const { essayText, examQuestion, markScheme, maxMarks, onProgress } = input;
+  const {
+    essayText,
+    examQuestion,
+    markScheme,
+    maxMarks,
+    paper,
+    caseContextSummary,
+    targetAppKeywords,
+    onProgress,
+  } = input;
+
+  const questionType =
+    input.questionType || resolveGradingQuestionType(maxMarks, paper);
 
   try {
     let engine = input.engine || engineInstance;
@@ -1055,69 +1394,77 @@ export async function evaluateEssayWebLLM(
       throw new WebLLMEvaluationError("Local Qwen WebGPU engine instance unavailable.");
     }
 
-    const userPrompt = buildChecklistUserPrompt({
+    const userPrompt = buildParagraphAuditUserPrompt({
+      questionType,
       questionText: examQuestion,
       markValue: maxMarks,
       markSchemeText: markScheme,
       studentAnswer: essayText,
+      caseContextSummary,
+      targetAppKeywords,
     });
 
     const rawContent = await runQwenChatCompletion({
       engine,
-      systemPrompt: CALIBRATED_CAMBRIDGE_SYSTEM_PROMPT,
+      systemPrompt: CAMBRIDGE_0264_SYSTEM_PROMPT,
       userPrompt,
-      maxNewTokens: 260,
+      maxNewTokens: computeRecommendedMaxTokens(essayText, questionType),
+      temperature: 0.0,
     });
 
     if (!rawContent || !rawContent.trim()) {
       throw new WebLLMEvaluationError("Local Qwen returned an empty response.");
     }
 
-    const checklist = parseChecklistResponse(rawContent);
-    const ao1Count = Math.min(
-      2,
-      [checklist.ao1_point1, checklist.ao1_point2, checklist.ao1_point3, checklist.ao1_point4].filter(
-        Boolean
-      ).length
-    );
-    const ao3Count = [
-      checklist.ao3_chain1,
-      checklist.ao3_chain2,
-      checklist.ao3_chain3,
-      checklist.ao3_chain4,
-    ].filter(Boolean).length;
+    const paragraphAudit = parseParagraphAuditResponse(rawContent, questionType);
+    const paras = paragraphAudit.paragraphs;
 
-    const mappedAo3 =
-      maxMarks >= 12
-        ? ao3Count >= 4
-          ? 4
-          : ao3Count >= 2
-          ? 3
-          : ao3Count === 1
-          ? 2
-          : 0
-        : maxMarks === 8
-        ? Math.min(4, ao3Count)
-        : Math.min(2, ao3Count);
+    const kSum = paras.reduce((s, p) => s + p.k_score, 0);
+    const appSum = paras.reduce((s, p) => s + p.app_score, 0);
+    const anSum = paras.reduce((s, p) => s + p.an_score, 0);
+    const evalSum = paras.reduce((s, p) => s + (p.eval_score || 0), 0);
 
-    const totalEstimate = Math.min(maxMarks, ao1Count + mappedAo3);
+    // For Paper 1, strictly sum paragraph subtotals in TypeScript (never trust LLM addition)
+    const rawSubtotalSum = paras.reduce((s, p) => s + p.subtotal, 0);
+    const totalEstimate = Math.min(maxMarks, Math.max(0, rawSubtotalSum));
     const band =
       totalEstimate >= maxMarks * 0.7 ? 3 : totalEstimate >= maxMarks * 0.4 ? 2 : 1;
+
+    const checklist: QwenChecklistResult = {
+      ao1_point1: Boolean(paras[0]?.k_score),
+      ao1_point2: Boolean(paras[1]?.k_score),
+      ao1_point3: Boolean(paras[2]?.k_score),
+      ao1_point4: Boolean(paras[3]?.k_score),
+      ao3_chain1: Boolean(paras[0]?.an_score),
+      ao3_chain2: Boolean(paras[1]?.an_score),
+      ao3_chain3: Boolean(paras[2]?.an_score),
+      ao3_chain4: Boolean(paras[3]?.an_score),
+      strength:
+        paras.find((p) => p.subtotal > 0)?.critique ||
+        paragraphAudit.overall_critique,
+      improvement:
+        paras.find((p) => p.subtotal < (p.max_subtotal || 2))?.critique ||
+        paragraphAudit.overall_critique,
+    };
 
     return {
       marks_awarded: totalEstimate,
       band,
       ao_scores: {
-        AO1: ao1Count,
-        AO3: mappedAo3,
+        AO1: kSum,
+        AO2: appSum,
+        AO3: anSum,
+        AO4: evalSum,
       },
       ao_feedback: {
         AO1: checklist.strength,
-        AO2: "Evaluated deterministically against case context.",
-        AO3: ao3Count > 0 ? checklist.strength : checklist.improvement,
+        AO2: `Audited across ${paras.length} isolated paragraph(s).`,
+        AO3: anSum > 0 ? checklist.strength : checklist.improvement,
         AO4: checklist.improvement,
       },
-      examiner_notes: `${checklist.strength} ${checklist.improvement}`.trim(),
+      examiner_notes: paragraphAudit.overall_critique,
+      paragraphs: paras,
+      paragraphAudit,
       checklist,
     };
   } catch (err: unknown) {
@@ -1142,7 +1489,8 @@ export async function evaluateEssayWithWebLLM(
       engine,
       systemPrompt,
       userPrompt,
-      maxNewTokens: 260,
+      maxNewTokens: 760,
+      temperature: 0.0,
     });
     return content || null;
   } catch (e) {

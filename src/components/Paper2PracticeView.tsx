@@ -230,6 +230,21 @@ export function Paper2PracticeView({
     try {
       const engineToUse = webllmEngine || getLoadedQwenEngine();
 
+      const ins = activeScenario.case_study_insert;
+      const finSummary = ins.appendix_2_financial_data?.rows
+        ? ins.appendix_2_financial_data.rows
+            .map((r: Array<string | number>) => `${r[0]} ($${r[r.length - 1]}m)`)
+            .join(", ")
+        : "";
+      const fullCaseContext = [
+        ins.main_stem,
+        ins.appendix_1_marketing_ops,
+        finSummary ? `${ins.appendix_2_financial_data?.title || "Financials"}: ${finSummary}` : "",
+        ins.appendix_3_external_environment,
+      ]
+        .filter(Boolean)
+        .join("\n");
+
       const evalRes = await evaluatePaper2Answer({
         questionNumber: activeQuestion.number,
         questionText: activeQuestion.question_text,
@@ -238,7 +253,7 @@ export function Paper2PracticeView({
         modelAnswer: activeQuestion.model_answer,
         validAppWords: activeQuestion.qwen_marking_keys?.valid_app_words || [],
         studentAnswer: text,
-        caseMainStem: activeScenario.case_study_insert.main_stem,
+        caseMainStem: fullCaseContext,
         webllmEngine: engineToUse || undefined,
       });
 
@@ -1582,6 +1597,81 @@ export function Paper2PracticeView({
                     </div>
                   )}
                 </div>
+
+                {/* Anti-Halo Paragraph Audit Breakdown */}
+                {currentEval.paragraphAudits && currentEval.paragraphAudits.length > 0 && (
+                  <div className="p-4 rounded-xl bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h4 className="text-xs font-bold uppercase tracking-wider text-neutral-600 dark:text-neutral-300 font-mono">
+                        Cambridge 0264 Anti-Halo Paragraph Audit
+                      </h4>
+                      <span className="text-[11px] font-mono text-neutral-500">
+                        Zero carry-over between paragraphs
+                      </span>
+                    </div>
+
+                    <div className="space-y-2">
+                      {currentEval.paragraphAudits.map((p) => (
+                        <div
+                          key={p.paragraph_number}
+                          className={`p-3 rounded-lg border space-y-1 text-xs ${
+                            p.is_duplicate || p.subtotal === 0
+                              ? "bg-rose-50/60 dark:bg-rose-950/20 border-rose-200 dark:border-rose-900"
+                              : p.max_subtotal && p.subtotal >= p.max_subtotal
+                              ? "bg-emerald-50/60 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-900"
+                              : "bg-[#FAF9F6] dark:bg-neutral-950 border-neutral-200 dark:border-neutral-800"
+                          }`}
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="font-mono font-bold text-neutral-900 dark:text-neutral-100">
+                                Paragraph {p.paragraph_number}
+                              </span>
+                              <span className="px-2 py-0.5 rounded bg-neutral-200/80 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-300 font-mono text-[10px] uppercase">
+                                {p.role === "conclusion"
+                                  ? "Conclusion"
+                                  : p.role === "option"
+                                  ? "Option"
+                                  : "Body Point"}
+                              </span>
+                              {p.is_duplicate && (
+                                <span className="px-2 py-0.5 rounded bg-rose-200 dark:bg-rose-900/70 text-rose-900 dark:text-rose-200 font-mono text-[10px] font-bold">
+                                  Duplicate (0 marks)
+                                </span>
+                              )}
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-2 font-mono text-[11px]">
+                              {p.role === "conclusion" ? (
+                                <span className="text-neutral-700 dark:text-neutral-300">
+                                  Eval:{p.eval_score ?? 0}/{p.max_subtotal ?? 3}
+                                </span>
+                              ) : (
+                                <span className="text-neutral-700 dark:text-neutral-300">
+                                  K:{p.k_score} · App:{p.app_score} · An:{p.an_score}
+                                  {p.has_detailed_an ? "+" : ""}
+                                </span>
+                              )}
+                              <span className="px-2 py-0.5 rounded bg-[#0F2042] dark:bg-[#38BDF8] text-white dark:text-black font-bold">
+                                {p.subtotal}/{p.max_subtotal ?? 3}
+                              </span>
+                            </div>
+                          </div>
+
+                          {p.isolated_quote && (
+                            <blockquote className="text-[11px] italic text-neutral-600 dark:text-neutral-400 border-l-2 border-neutral-300 dark:border-neutral-700 pl-2.5 line-clamp-3">
+                              "{p.isolated_quote}"
+                            </blockquote>
+                          )}
+
+                          <p className="text-[11px] text-neutral-800 dark:text-neutral-200">
+                            {p.critique}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
 
                 {/* Examiner Commentary */}
                 <div className="p-4 rounded-xl bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 space-y-2">

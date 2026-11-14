@@ -1163,6 +1163,29 @@ const P2_BUSINESS_IMPACTS = [
   "long-term growth", "market demand", "demand", "overheads", "cost", "costs", "output", "orders",
 ];
 
+const BOTTOM_LINE_IMPACT_REGEX =
+  /\b(profit(?:s|ability|\s+margin(?:s)?)?|net\s+profit|gross\s+profit|operating\s+profit|retained\s+profit|cash\s*flow|cashflow|liquidity|liquid\s+assets|competitiveness|competitive\s+advantage|market\s+share|survival|survive|insolvency|bankruptcy)\b/i;
+
+const MITIGATION_CONTINGENCY_REGEX =
+  /\b(provided that|depends on|depends upon|depending on|as long as|on condition that|only if|in the short term|in the short run|to overcome|to minimi[sz]e|to mitigate|can mitigate|helps? mitigate|mitigat(?:e|ing)|to offset|can offset|to counter|to reduce (?:the|this) (?:risk|drawback|cost|delay|bottleneck|shortage|burden|impact|disruption)|to limit (?:the|this) (?:risk|drawback|cost|delay|bottleneck|impact|disruption)|to manage (?:the|this) (?:risk|drawback|cost|delay|bottleneck|workload|impact)|to avoid (?:disrupting|delaying|overworking|losing)|by scheduling|by staggering|by allocating|by delegating|by outsourcing|by hiring|by phasing|by training|by retaining|negotiating|retain(?:ing)? a majority|board representation|stagger(?:ing)?|phased approach|off-peak|outside (?:core|peak) hours)\b/i;
+
+export function detectMitigationOrContingency(text: string): boolean {
+  return MITIGATION_CONTINGENCY_REGEX.test(text);
+}
+
+export interface Paper2ParagraphAnalysis {
+  index: number;
+  text: string;
+  isConclusionLike: boolean;
+  validatedChains: number;
+  singleStepReasons: number;
+  hasTwoSidedContrast: boolean;
+  proHasCausal: boolean;
+  conHasCausal: boolean;
+  hasOperationalMechanism: boolean;
+  hasBottomLineImpact: boolean;
+}
+
 export interface Paper2CausalChainScan {
   validatedChains: number;
   singleStepReasons: number;
@@ -1170,6 +1193,7 @@ export interface Paper2CausalChainScan {
   rejectedCostSpeedCount: number;
   paragraphsWithAnalysis: number;
   paragraphsWithValidatedChains: number;
+  paragraphDetails: Paper2ParagraphAnalysis[];
 }
 
 function extractCausalSignalsFromText(lower: string): {
@@ -1213,6 +1237,7 @@ function extractBusinessOutcomeHits(lower: string): {
  * Paper 2 AO3 Analysis Chain Detector:
  * Detects both intra-sentence and cross-sentence consecutive two-step cause-and-effect chains
  * (Causal/Consequence language in consecutive sentences/clauses + business outcome),
+ * tracks per-paragraph operational/bottom-line depth & two-sided chains,
  * while rejecting bare cost/speed assertions (e.g. "booth fees incur high costs", "it is cheap and quick").
  */
 export function scanPaper2CausalChains(answer: string): Paper2CausalChainScan {
@@ -1224,6 +1249,7 @@ export function scanPaper2CausalChains(answer: string): Paper2CausalChainScan {
   const matchedChains: string[] = [];
   const analysisParagraphIndices = new Set<number>();
   const validatedChainParagraphIndices = new Set<number>();
+  const paragraphDetails: Paper2ParagraphAnalysis[] = [];
 
   const analyzeUnit = (
     unitText: string
@@ -1304,12 +1330,15 @@ export function scanPaper2CausalChains(answer: string): Paper2CausalChainScan {
 
   for (let pIdx = 0; pIdx < paragraphs.length; pIdx++) {
     const para = paragraphs[pIdx];
+    const pLower = para.toLowerCase();
     const sentences = para
       .split(/(?<=[.!?])\s+|[;\n]+/)
       .map((s) => s.trim())
       .filter(Boolean);
 
     const consumedIndices = new Set<number>();
+    let paraValidatedChains = 0;
+    let paraSingleStepReasons = 0;
 
     // First pass: check consecutive sentence pairs within each paragraph.
     // If two consecutive sentences BOTH contain causal/consequence language AND at least one
@@ -1323,6 +1352,13 @@ export function scanPaper2CausalChains(answer: string): Paper2CausalChainScan {
       const s1Lower = s1.toLowerCase();
       const s2Lower = s2.toLowerCase();
 
+      // Do not merge a Pro sentence with a contrasting Con sentence starting with "However, ..." / "On the other hand, ..."
+      const s2StartsNewContrastSide =
+        /^(?:however|on the other hand|conversely|nevertheless|nonetheless|in contrast|alternatively|still|yet)\b/i.test(
+          s2
+        );
+      if (s2StartsNewContrastSide) continue;
+
       const sig1 = extractCausalSignalsFromText(s1Lower);
       const sig2 = extractCausalSignalsFromText(s2Lower);
       const out1 = extractBusinessOutcomeHits(s1Lower);
@@ -1334,6 +1370,7 @@ export function scanPaper2CausalChains(answer: string): Paper2CausalChainScan {
 
       if (bothContainCausalLanguage && hasOutcomeInPair) {
         validatedChains++;
+        paraValidatedChains++;
         consumedIndices.add(i);
         consumedIndices.add(i + 1);
         analysisParagraphIndices.add(pIdx);
@@ -1357,6 +1394,7 @@ export function scanPaper2CausalChains(answer: string): Paper2CausalChainScan {
         const pairRes = analyzeUnit(`${s1} ${s2}`);
         if (pairRes.isTwoStep) {
           validatedChains++;
+          paraValidatedChains++;
           consumedIndices.add(i);
           consumedIndices.add(i + 1);
           analysisParagraphIndices.add(pIdx);
@@ -1372,17 +1410,62 @@ export function scanPaper2CausalChains(answer: string): Paper2CausalChainScan {
       const res = analyzeUnit(sentences[i]);
       if (res.isTwoStep) {
         validatedChains++;
+        paraValidatedChains++;
         analysisParagraphIndices.add(pIdx);
         validatedChainParagraphIndices.add(pIdx);
         if (res.matchedLink) matchedChains.push(res.matchedLink);
       } else if (res.isSingleStep) {
         singleStepReasons++;
+        paraSingleStepReasons++;
         analysisParagraphIndices.add(pIdx);
         if (res.matchedLink) matchedChains.push(res.matchedLink);
       } else if (res.isBareCostSpeed) {
         rejectedCostSpeedCount++;
       }
     }
+
+    const isConclusionLike =
+      pIdx === paragraphs.length - 1 &&
+      paragraphs.length >= 3 &&
+      /^(?:recommendation|conclusion|in conclusion|to conclude|overall|on balance|in summary|to sum up|i recommend|[\w\s&'.-]+?\s+should choose)\b/i.test(
+        para
+      );
+
+    const contrastMatch = para.match(
+      /\b(?:however|on the other hand|whereas|although|conversely|nevertheless|nonetheless|even though|in contrast|yet)\b/i
+    );
+    let hasTwoSidedContrast = false;
+    let proHasCausal = false;
+    let conHasCausal = false;
+    if (contrastMatch && typeof contrastMatch.index === "number") {
+      const proHalf = para.slice(0, contrastMatch.index).trim();
+      const conHalf = para.slice(contrastMatch.index).trim();
+      if (
+        proHalf.split(/\s+/).filter(Boolean).length >= 6 &&
+        conHalf.split(/\s+/).filter(Boolean).length >= 6
+      ) {
+        hasTwoSidedContrast = true;
+        proHasCausal = extractCausalSignalsFromText(proHalf.toLowerCase()).causalSignals.size >= 1;
+        conHasCausal = extractCausalSignalsFromText(conHalf.toLowerCase()).causalSignals.size >= 1;
+      }
+    }
+
+    const { opHits } = extractBusinessOutcomeHits(pLower);
+    const hasOperationalMechanism = opHits.length >= 1;
+    const hasBottomLineImpact = BOTTOM_LINE_IMPACT_REGEX.test(pLower);
+
+    paragraphDetails.push({
+      index: pIdx,
+      text: para,
+      isConclusionLike,
+      validatedChains: paraValidatedChains,
+      singleStepReasons: paraSingleStepReasons,
+      hasTwoSidedContrast,
+      proHasCausal,
+      conHasCausal,
+      hasOperationalMechanism,
+      hasBottomLineImpact,
+    });
   }
 
   return {
@@ -1392,6 +1475,7 @@ export function scanPaper2CausalChains(answer: string): Paper2CausalChainScan {
     rejectedCostSpeedCount,
     paragraphsWithAnalysis: analysisParagraphIndices.size,
     paragraphsWithValidatedChains: validatedChainParagraphIndices.size,
+    paragraphDetails,
   };
 }
 
@@ -1716,9 +1800,18 @@ export function evaluateDeterministicAo4(opts: {
     };
   }
 
+  const hasMitigationOrContingency = detectMitigationOrContingency(finalParagraph);
+
   if (marks === 8) {
     // Paper 1 8-mark: max 2
-    if (weighsBothSides && hasClearDecision && hasBecauseCaseJustification) {
+    // - 1/2: Two sides (adv + disadv) AND clear decision justified with 'because/since/as' in context
+    // - 2/2: ONLY when conclusion ALSO mitigates/manages chosen option's main drawback or states contextual contingency
+    if (
+      weighsBothSides &&
+      hasClearDecision &&
+      hasBecauseCaseJustification &&
+      hasMitigationOrContingency
+    ) {
       return {
         score: 2,
         max: 2,
@@ -1728,10 +1821,14 @@ export function evaluateDeterministicAo4(opts: {
         hasBecauseCaseJustification,
         explainsChosenOverAlternatives,
         feedback:
-          "Full evaluation marks (2/2): Weighed both sides and justified final decision with 'because/since/as' in case context.",
+          "Full evaluation marks (2/2): Weighed both sides, justified recommendation with 'because/since/as' in case context, and addressed how to mitigate/manage the main drawback or contingency.",
       };
     }
-    if (hasClearDecision || hasTwoSidedContrastInEssay) {
+    if (
+      hasClearDecision &&
+      (hasTwoSidedContrastInEssay || weighsBothSides) &&
+      hasBecauseCaseJustification
+    ) {
       return {
         score: 1,
         max: 2,
@@ -1741,7 +1838,20 @@ export function evaluateDeterministicAo4(opts: {
         hasBecauseCaseJustification,
         explainsChosenOverAlternatives,
         feedback:
-          "Half evaluation (1/2): Decision or contrast detected; weigh both sides AND justify your conclusion with 'because/since/as' linked to a case detail for 2/2.",
+          "Strong evaluation (1/2): Weighed two sides and justified decision with 'because/since/as' in case context. To unlock 2/2 (8/8), explain how the business can mitigate/manage the chosen option's main drawback or state a contextual contingency ('provided that', 'depends on', 'to overcome').",
+      };
+    }
+    if (hasClearDecision && (hasTwoSidedContrastInEssay || hasBecauseCaseJustification)) {
+      return {
+        score: 1,
+        max: 2,
+        hasClearDecision,
+        hasTwoSidedContrast: hasTwoSidedContrastInEssay,
+        weighsBothSides,
+        hasBecauseCaseJustification,
+        explainsChosenOverAlternatives,
+        feedback:
+          "Half evaluation (1/2): Decision or contrast detected; weigh both sides, justify with 'because/since/as' in case context, AND add a mitigation/contingency for 2/2.",
       };
     }
     return {
@@ -1753,12 +1863,13 @@ export function evaluateDeterministicAo4(opts: {
       hasBecauseCaseJustification,
       explainsChosenOverAlternatives,
       feedback:
-        "AO4 score: 0/2: Missing evaluative decision or two-sided contrast ('overall', 'recommend', 'however', 'although').",
+        "AO4 score: 0/2: Missing evaluative decision weighing two sides with a justified 'because/since/as' reason in context.",
     };
   }
 
   // Paper 2 12-mark: max 3 (scoped strictly to FINAL PARAGRAPH)
-  // Do NOT cap AO4 at 1/3 once AO3 >= 2; only cap at 1/3 when AO3 === 1.
+  // - 2/3: Clear recommendation weighing/rejecting alternatives with comparative contrast + case figures (once AO3 >= 2)
+  // - 3/3: ONLY when Recommendation ALSO addresses how to mitigate/manage chosen option's main drawback or states a contextual contingency
   let rawScore = 0;
   let feedback = `AO4 score: 0/3: Missing evaluative judgment or two-sided contrast in final paragraph.`;
 
@@ -1767,11 +1878,12 @@ export function evaluateDeterministicAo4(opts: {
     hasCaseDetailInDecision &&
     finalWords >= 16 &&
     weighsBothSides &&
-    (explainsChosenOverAlternatives || hasBecauseCaseJustification)
+    (explainsChosenOverAlternatives || hasBecauseCaseJustification) &&
+    hasMitigationOrContingency
   ) {
     rawScore = 3;
     feedback =
-      "Full evaluation marks (3/3): Final paragraph clearly chooses an option, weighs trade-offs in case context, and explains why rejected alternatives are weaker.";
+      "Full evaluation marks (3/3): Final paragraph clearly chooses an option, weighs trade-offs and rejected alternatives with case figures, and addresses how to mitigate/manage the chosen option's main drawback or contingency.";
   } else if (
     hasClearDecision &&
     finalWords >= 12 &&
@@ -1782,7 +1894,7 @@ export function evaluateDeterministicAo4(opts: {
   ) {
     rawScore = 2;
     feedback =
-      "Developed evaluation (2/3): Clear recommendation with comparative weighing in case context; weigh both the chosen option's trade-off and why rejected options are worse using case figures for 3/3.";
+      "Developed evaluation (2/3): Clear recommendation weighing/rejecting alternatives in case context. To unlock 3/3, also explain how to mitigate/manage the chosen option's main drawback in context or state a contextual condition ('provided that', 'depends on', 'to overcome').";
   } else if (hasClearDecision) {
     rawScore = 1;
     feedback =
@@ -2363,14 +2475,26 @@ export async function evaluateStudentEssay(
       const singleStep = paper2CausalScan.singleStepReasons;
 
       if (rubric.ao3Max >= 4) {
-        if (
-          (twoStep >= 2 && (paper2CausalScan.paragraphsWithValidatedChains >= 2 || wordCount >= 60)) ||
-          (qwenAo3Raw >= 3 && twoStep >= 2 && wordCount >= 60)
-        ) {
+        const optionParas = paper2CausalScan.paragraphDetails.filter((p) => !p.isConclusionLike);
+        const optionParasForCheck = optionParas.length >= 2 ? optionParas : paper2CausalScan.paragraphDetails;
+        const allOptionParasTwoSidedChains =
+          optionParasForCheck.length >= 2 &&
+          optionParasForCheck.every(
+            (p) => p.hasTwoSidedContrast && p.proHasCausal && p.conHasCausal && p.validatedChains >= 1
+          );
+        const optValidated = optionParasForCheck.reduce((s, p) => s + p.validatedChains, 0);
+        const optSingle = optionParasForCheck.reduce((s, p) => s + p.singleStepReasons, 0);
+        const optParaWithAnalysis = optionParasForCheck.filter(
+          (p) => p.validatedChains > 0 || p.singleStepReasons > 0
+        ).length;
+        const finalHasMitigation = detectMitigationOrContingency(extractFinalParagraph(answer));
+
+        if (allOptionParasTwoSidedChains && finalHasMitigation && wordCount >= 60) {
           ao3Score = 4;
         } else if (
-          ((singleStep >= 4 && paper2CausalScan.paragraphsWithAnalysis >= 2) ||
-            (twoStep >= 1 && (singleStep >= 1 || paper2CausalScan.paragraphsWithAnalysis >= 2 || qwenAo3Raw >= 2))) &&
+          ((optSingle >= 4 && optParaWithAnalysis >= 2) ||
+            (optValidated >= 1 && (optSingle >= 1 || optParaWithAnalysis >= 2 || qwenAo3Raw >= 2)) ||
+            (twoStep >= 1 && wordCount >= 45)) &&
           wordCount >= 42
         ) {
           ao3Score = 3;
@@ -2960,24 +3084,34 @@ export async function evaluatePaper2Answer(
       ao2Score = p2WordCount >= 45 ? ao2Max : 1;
     }
 
-    // --- AO3 (max 4) — Causal Connective + Business Mechanism Guardrail ---
+    // --- AO3 (max 4) — Causal Connective + Business Mechanism + Top-Band Calibration ---
     let ao3Score = 0;
     if (onTopic && ao3Guardrail.passed) {
       const twoStep = paper2CausalScan.validatedChains;
       const singleStep = paper2CausalScan.singleStepReasons;
-      const paraWithChains = paper2CausalScan.paragraphsWithValidatedChains;
-      const paraWithAnalysis = paper2CausalScan.paragraphsWithAnalysis;
 
       if (markValue === 12) {
-        if (
-          (twoStep >= 2 && paraWithChains >= 2 && p2WordCount >= 55) ||
-          (twoStep >= 3 && p2WordCount >= 75) ||
-          (qwenAo3Raw >= 3 && twoStep >= 2 && p2WordCount >= 65)
-        ) {
+        const optionParas = paper2CausalScan.paragraphDetails.filter((p) => !p.isConclusionLike);
+        const optionParasForCheck =
+          optionParas.length >= 2 ? optionParas : paper2CausalScan.paragraphDetails;
+        const allOptionParasTwoSidedChains =
+          optionParasForCheck.length >= 2 &&
+          optionParasForCheck.every(
+            (p) => p.hasTwoSidedContrast && p.proHasCausal && p.conHasCausal && p.validatedChains >= 1
+          );
+        const optValidated = optionParasForCheck.reduce((s, p) => s + p.validatedChains, 0);
+        const optSingle = optionParasForCheck.reduce((s, p) => s + p.singleStepReasons, 0);
+        const optParaWithAnalysis = optionParasForCheck.filter(
+          (p) => p.validatedChains > 0 || p.singleStepReasons > 0
+        ).length;
+        const finalHasMitigation = detectMitigationOrContingency(extractFinalParagraph(answer));
+
+        if (allOptionParasTwoSidedChains && finalHasMitigation && p2WordCount >= 65) {
           ao3Score = 4;
         } else if (
-          ((singleStep >= 4 && paraWithAnalysis >= 2) ||
-            (twoStep >= 1 && (singleStep >= 1 || paraWithAnalysis >= 2 || qwenAo3Raw >= 2))) &&
+          ((optSingle >= 4 && optParaWithAnalysis >= 2) ||
+            (optValidated >= 1 && (optSingle >= 1 || optParaWithAnalysis >= 2 || qwenAo3Raw >= 2)) ||
+            (twoStep >= 1 && (singleStep >= 1 || paper2CausalScan.paragraphsWithAnalysis >= 2))) &&
           p2WordCount >= 45
         ) {
           ao3Score = 3;
@@ -2992,13 +3126,36 @@ export async function evaluatePaper2Answer(
         }
       } else {
         // 8-mark Part (a): two explained contextual points
+        // - 3/4 (7/8): two distinct factors applied with causal chains (mechanism -> operational effect)
+        // - 4/4 (8/8): BOTH factors contain multi-step chains tracing action -> operational mechanism -> explicit bottom-line impact grounded in case figures
         const strong = Math.max(twoStep, causalScan.strongChains);
         const reason = Math.max(singleStep, causalScan.basicReasons);
 
-        if (
-          ((twoStep >= 2 || (twoStep >= 1 && singleStep >= 2) || (strong >= 3)) && p2WordCount >= 48) ||
-          (qwenAo3Raw >= 3 && (twoStep >= 1 || strong >= 1) && p2WordCount >= 50)
-        ) {
+        const paraCaseMatch = (text: string): boolean => {
+          const hasNumericFigure =
+            /(?:\$\s*\d[\d,.]*(?:k|m|million)?|\b\d+(?:\.\d+)?%|\b\d+(?:\.\d+)?:1\b|\b\d[\d,]*(?:\.\d+)?\s*(?:units?|bio-engineers?|engineers?|hours?|months?|years?|million|workers?|employees?|staff)\b)/i.test(
+              text
+            );
+          if (hasNumericFigure) return true;
+          if (effectiveAppWords.length === 0) return false;
+          return (
+            detectCaseContext(text, {
+              validAppWords,
+              caseContext: caseMainStem,
+              ao2Max,
+            }).foundWords.length >= 1
+          );
+        };
+
+        const fullBottomLineParagraphs = paper2CausalScan.paragraphDetails.filter(
+          (p) =>
+            p.validatedChains >= 1 &&
+            p.hasOperationalMechanism &&
+            p.hasBottomLineImpact &&
+            paraCaseMatch(p.text)
+        ).length;
+
+        if (fullBottomLineParagraphs >= 2 && twoStep >= 2 && p2WordCount >= 48) {
           ao3Score = 4;
         } else if (
           ((twoStep >= 1 || singleStep >= 3 || strong >= 2) && p2WordCount >= 30) ||

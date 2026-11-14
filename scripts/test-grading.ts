@@ -121,15 +121,9 @@ async function runTests() {
   assert.equal(detResult.aoBreakdown.ao3.max, 4, "AO3 max must be 4");
   assert.equal(detResult.aoBreakdown.ao4?.max, 3, "AO4 max must be 3");
   assert.ok(detResult.level.includes("Level 3"), `Expected Level 3, got ${detResult.level}`);
-  assert.ok(
-    detResult.totalScore >= 10 && detResult.totalScore <= 12,
-    `Expected 10-12/12, got ${detResult.totalScore}`
-  );
-  assert.ok(detResult.aoBreakdown.ao3.score >= 3, `Expected AO3 >= 3, got ${detResult.aoBreakdown.ao3.score}`);
-  assert.ok(
-    (detResult.aoBreakdown.ao4?.score ?? 0) >= 2,
-    `Expected AO4 >= 2, got ${detResult.aoBreakdown.ao4?.score}`
-  );
+  assert.equal(detResult.aoBreakdown.ao3.score, 3, `Expected strong Level 3 AO3 = 3/4, got ${detResult.aoBreakdown.ao3.score}`);
+  assert.equal(detResult.aoBreakdown.ao4?.score, 2, `Expected strong Level 3 AO4 = 2/3 without mitigation, got ${detResult.aoBreakdown.ao4?.score}`);
+  assert.equal(detResult.totalScore, 10, `Expected strong 4-para BCT essay to land at 10/12, got ${detResult.totalScore}`);
 
   // 3. Conservative Qwen 3.5 0.8B checklist path (should NOT pull 4-para essay down to Level 2)
   const mock08B = createMockWebLLMEngine("0.8b", {
@@ -160,7 +154,7 @@ async function runTests() {
     ao4: res08B.aoBreakdown.ao4?.score,
   });
   assert.ok(res08B.level.includes("Level 3"), `0.8B path expected Level 3, got ${res08B.level}`);
-  assert.ok(res08B.totalScore >= 10, `0.8B path expected >= 10/12, got ${res08B.totalScore}`);
+  assert.equal(res08B.totalScore, 10, `0.8B path expected 10/12, got ${res08B.totalScore}`);
 
   // 4. Qwen 3.5 2B checklist path
   const mock2B = createMockWebLLMEngine("2b", {
@@ -191,9 +185,56 @@ async function runTests() {
     ao4: res2B.aoBreakdown.ao4?.score,
   });
   assert.ok(res2B.level.includes("Level 3"), `2B path expected Level 3, got ${res2B.level}`);
-  assert.ok(res2B.totalScore >= 11 && res2B.totalScore <= 12, `2B path expected 11-12/12, got ${res2B.totalScore}`);
+  assert.equal(res2B.totalScore, 10, `2B path expected 10/12 without mitigation, got ${res2B.totalScore}`);
 
-  // 5. Six single-step reasons across 3 options + comparative Recommendation -> AO3 >= 3/4, Level 3 (10-11/12)
+  // 4b. Top-Band Paper 2 12-mark calibration:
+  // Adding contextual mitigation in Recommendation unlocks AO4 = 3/3 -> 11/12 when option chains are single-step
+  const BCT_11_OF_12_WITH_MITIGATION =
+    BCT_4_PARA_ESSAY_SIX_SINGLE_STEPS +
+    " To mitigate the delay to the 200 units/month assembly schedule, BCT can schedule interviews outside core assembly hours using two lead engineers, provided that calibration testing stays on schedule.";
+  const res11 = await evaluatePaper2Answer({
+    questionNumber: "1(b)",
+    questionText: BCT_1B_QUESTION,
+    markValue: 12,
+    markScheme: BCT_1B_MARK_SCHEME,
+    modelAnswer: BCT_1B_MODEL_ANSWER,
+    validAppWords: BCT_1B_VALID_APP_WORDS,
+    studentAnswer: BCT_11_OF_12_WITH_MITIGATION,
+    caseMainStem: BCT_CASE_STEM,
+  });
+  console.log("12m Part (b) with mitigation (11/12) result:", {
+    total: res11.totalScore,
+    ao3: res11.aoBreakdown.ao3.score,
+    ao4: res11.aoBreakdown.ao4?.score,
+  });
+  assert.equal(res11.aoBreakdown.ao3.score, 3, `Single-step option chains must stay at AO3 = 3/4, got ${res11.aoBreakdown.ao3.score}`);
+  assert.equal(res11.aoBreakdown.ao4?.score, 3, `Mitigation in Recommendation must unlock AO4 = 3/3, got ${res11.aoBreakdown.ao4?.score}`);
+  assert.equal(res11.totalScore, 11, `Expected 11/12 with mitigation + single-step option chains, got ${res11.totalScore}`);
+
+  // 4c. Full 12/12 requires ALL option paragraphs having developed two-sided causal chains + mitigation
+  const BCT_12_OF_12_ESSAY =
+    BCT_4_PARA_ESSAY_CROSS_SENTENCE +
+    " To mitigate the delay to the 200 units/month assembly schedule, BCT can schedule interviews outside core assembly hours using two lead engineers, provided that calibration testing stays on schedule.";
+  const res12 = await evaluatePaper2Answer({
+    questionNumber: "1(b)",
+    questionText: BCT_1B_QUESTION,
+    markValue: 12,
+    markScheme: BCT_1B_MARK_SCHEME,
+    modelAnswer: BCT_1B_MODEL_ANSWER,
+    validAppWords: BCT_1B_VALID_APP_WORDS,
+    studentAnswer: BCT_12_OF_12_ESSAY,
+    caseMainStem: BCT_CASE_STEM,
+  });
+  console.log("12m Part (b) full two-sided + mitigation (12/12) result:", {
+    total: res12.totalScore,
+    ao3: res12.aoBreakdown.ao3.score,
+    ao4: res12.aoBreakdown.ao4?.score,
+  });
+  assert.equal(res12.aoBreakdown.ao3.score, 4, `Full two-sided chains + mitigation must unlock AO3 = 4/4, got ${res12.aoBreakdown.ao3.score}`);
+  assert.equal(res12.aoBreakdown.ao4?.score, 3, `Expected AO4 = 3/3, got ${res12.aoBreakdown.ao4?.score}`);
+  assert.equal(res12.totalScore, 12, `Expected 12/12, got ${res12.totalScore}`);
+
+  // 5. Six single-step reasons across 3 options + comparative Recommendation -> AO3 = 3/4, Level 3 (10/12)
   const sixReasonsRes = await evaluatePaper2Answer({
     questionNumber: "1(b)",
     questionText: BCT_1B_QUESTION,
@@ -213,7 +254,7 @@ async function runTests() {
   assert.ok(sixReasonsRes.aoBreakdown.ao3.score >= 3, `Expected AO3 >= 3, got ${sixReasonsRes.aoBreakdown.ao3.score}`);
   assert.ok((sixReasonsRes.aoBreakdown.ao4?.score ?? 0) >= 2, `Expected AO4 >= 2, got ${sixReasonsRes.aoBreakdown.ao4?.score}`);
   assert.ok(sixReasonsRes.level.includes("Level 3"), `Expected Level 3 for 6-reasons essay, got ${sixReasonsRes.level}`);
-  assert.ok(sixReasonsRes.totalScore >= 10 && sixReasonsRes.totalScore <= 12, `Expected 10-12/12, got ${sixReasonsRes.totalScore}`);
+  assert.equal(sixReasonsRes.totalScore, 10, `Expected 10/12 for 6-reasons essay, got ${sixReasonsRes.totalScore}`);
 
   // 5b. Explicit 0 two-step chains + 6 separated single-step reasons across 3 options -> AO3 >= 3/4, Level 3
   const separatedSingleStepEssay = `Direct technical interviews involve speaking directly with pharmaceutical bioprocess directors. This ensures accurate sterilization specifications for industrial bioreactors. Also, the company employs 30 bio-engineers. Using engineers for interviews reduces output below 200 units/month.
@@ -246,7 +287,7 @@ BCT should choose Direct technical interviews with bioprocess directors before s
   });
   assert.ok(sepRes.aoBreakdown.ao3.score >= 3, `Expected AO3 >= 3 on 4+ single-step essay, got ${sepRes.aoBreakdown.ao3.score}`);
   assert.ok(sepRes.level.includes("Level 3"), `Expected Level 3, got ${sepRes.level}`);
-  assert.ok(sepRes.totalScore >= 10 && sepRes.totalScore <= 12, `Expected 10-12/12, got ${sepRes.totalScore}`);
+  assert.equal(sepRes.totalScore, 10, `Expected 10/12, got ${sepRes.totalScore}`);
 
   // 6. AO4 with AO3 === 2 is NOT capped at 1/3
   const ao4WithAo3Two = evaluateDeterministicAo4({
@@ -306,7 +347,9 @@ Overall, direct technical interviews are the best way for BCT.`;
   });
   assert.ok(noConcRes.totalScore <= 8, `No-conclusion essay must cap at <= 8/12, got ${noConcRes.totalScore}`);
 
-  // 10. 8-mark Paper 2 escalation with cross-sentence chain -> AO3 >= 3/4, Level 3 (7-8/8)
+  // 10. 8-mark Paper 2 Part (a) calibration:
+  // - Strong Level 3 (7/8): two factors with causal chains, without bottom-line impact in both paragraphs
+  // - Top-Band Level 3 (8/8): BOTH factors trace operational mechanism -> explicit bottom-line impact grounded in case figures
   const p2EightMarkEssay = `Venture capital provides equity funding without mandatory monthly interest charges. Since BCT already faces $40,000 monthly fixed overheads, avoiding debt repayments preserves working capital and protects profit margins on its 200 bioreactor units.
 
 Furthermore, venture capitalists bring commercial connections with global biopharmaceutical manufacturers. Because BCT plans a $1,700,000 expansion into industrial bioreactors, these contacts help secure high-value supply contracts and increase future sales revenue.`;
@@ -324,47 +367,97 @@ Furthermore, venture capitalists bring commercial connections with global biopha
     studentAnswer: p2EightMarkEssay,
     caseMainStem: BCT_CASE_STEM,
   });
-  console.log("8m Paper 2 result:", {
+  console.log("8m Paper 2 Part (a) strong result (7/8):", {
     total: p2EightRes.totalScore,
     level: p2EightRes.level,
     ao3: `${p2EightRes.aoBreakdown.ao3.score}/${p2EightRes.aoBreakdown.ao3.max}`,
   });
-  assert.ok(p2EightRes.aoBreakdown.ao3.score >= 3, `8m Paper 2 expected AO3 >= 3, got ${p2EightRes.aoBreakdown.ao3.score}`);
-  assert.ok(p2EightRes.totalScore >= 7, `8m Paper 2 expected 7-8/8, got ${p2EightRes.totalScore}`);
+  assert.equal(p2EightRes.aoBreakdown.ao3.score, 3, `8m Paper 2 without bottom-line on both factors expected AO3 = 3/4, got ${p2EightRes.aoBreakdown.ao3.score}`);
+  assert.equal(p2EightRes.totalScore, 7, `8m Paper 2 expected 7/8, got ${p2EightRes.totalScore}`);
 
-  // 11. 8-mark Paper 1 (ao3Max = 2) with 3 single-step reasons or 1 cross-sentence chain -> AO3 = 2/2
+  const p2EightMarkFullEssay = `Venture capital provides equity funding without mandatory monthly interest charges. Since BCT already faces $40,000 monthly fixed overheads, avoiding debt repayments preserves working capital and protects profit margins on its 200 bioreactor units.
+
+Furthermore, venture capitalists bring commercial connections with global biopharmaceutical manufacturers. Because BCT plans a $1,700,000 expansion into industrial bioreactors, these contacts help secure high-value supply contracts, strengthening BCT's competitiveness, expanding market share, and boosting long-term profit above its $40,000 monthly overheads.`;
+  const p2EightFullRes = await evaluatePaper2Answer({
+    questionNumber: "1(a)",
+    questionText:
+      "Explain two advantages to BCT of securing venture capital to finance its $1,700,000 industrial bioreactor expansion.",
+    markValue: 8,
+    markScheme: {
+      knowledge_max_2: ["1 mark per valid advantage (max 2).", "Equity funding / no interest", "Business expertise / contacts"],
+    },
+    modelAnswer:
+      "Advantage 1: Venture capital involves equity funding without mandatory monthly interest repayments. Application: Avoids inflating BCT's monthly fixed overheads above $40,000. Advantage 2: Venture capitalists bring commercial connections with global pharma manufacturers. Application: Assists BCT in securing high-value equipment supply contracts for industrial single-use bioreactors.",
+    validAppWords: ["$1,700,000 expansion", "industrial bioreactors", "venture capital", "$40,000 fixed costs", "200 bioreactor units"],
+    studentAnswer: p2EightMarkFullEssay,
+    caseMainStem: BCT_CASE_STEM,
+  });
+  console.log("8m Paper 2 Part (a) top-band result (8/8):", {
+    total: p2EightFullRes.totalScore,
+    level: p2EightFullRes.level,
+    ao3: `${p2EightFullRes.aoBreakdown.ao3.score}/${p2EightFullRes.aoBreakdown.ao3.max}`,
+  });
+  assert.equal(p2EightFullRes.aoBreakdown.ao3.score, 4, `8m Paper 2 with bottom-line impact in both factors expected AO3 = 4/4, got ${p2EightFullRes.aoBreakdown.ao3.score}`);
+  assert.equal(p2EightFullRes.totalScore, 8, `8m Paper 2 top-band expected 8/8, got ${p2EightFullRes.totalScore}`);
+
+  // 11. 8-mark Paper 1 Part (d) calibration:
+  // - Strong Complete Answer (7/8): two sides + justified 'because' decision in context, without mitigation/contingency -> AO4 = 1/2
+  // - Top-Band Full Marks (8/8): ALSO mitigates/manages chosen option's main drawback or states contextual contingency -> AO4 = 2/2
+  const p1EightRubric = {
+    totalMarks: 8,
+    ao1Max: 2,
+    ao2Max: 2,
+    ao3Max: 2,
+    ao4Max: 2,
+    descriptors: {
+      ao1: ["Knowledge of sources of finance"],
+      ao2: ["Application to BCT"],
+      ao3: ["Analysis"],
+      ao4: ["Evaluation"],
+    },
+    indicativeContent: ["venture capital no interest", "equity dilution of control", "bank loan interest increases fixed costs"],
+    sampleStrongPoint: "Venture capital avoids interest repayments.",
+  };
   const p1EightRes = await evaluateStudentEssay({
-    questionTitle: "Paper 1 Q4(e) (8 marks)",
+    questionTitle: "Paper 1 Q4(d) (8 marks)",
     questionPrompt: "Do you think BCT should use venture capital rather than a bank loan? Justify your answer.",
     caseContext: BCT_CASE_STEM,
     marks: 8,
-    rubric: {
-      totalMarks: 8,
-      ao1Max: 2,
-      ao2Max: 2,
-      ao3Max: 2,
-      ao4Max: 2,
-      descriptors: {
-        ao1: ["Knowledge of sources of finance"],
-        ao2: ["Application to BCT"],
-        ao3: ["Analysis"],
-        ao4: ["Evaluation"],
-      },
-      indicativeContent: ["venture capital no interest", "equity dilution of control", "bank loan interest increases fixed costs"],
-      sampleStrongPoint: "Venture capital avoids interest repayments.",
-    },
+    rubric: p1EightRubric,
     studentAnswer:
       p2EightMarkEssay +
       "\n\nOverall, I recommend venture capital because avoiding interest on a $1,700,000 loan protects cash flow even though control is diluted.",
     validAppWords: ["$1,700,000", "$40,000", "200 bioreactor units"],
     modelAnswer: "Venture capital avoids monthly interest above $40,000 fixed overheads, although ownership control is shared.",
   });
-  console.log("8m Paper 1 result:", {
+  console.log("8m Paper 1 strong result (7/8):", {
     total: p1EightRes.totalScore,
     ao3: `${p1EightRes.aoBreakdown.ao3.score}/${p1EightRes.aoBreakdown.ao3.max}`,
     ao4: `${p1EightRes.aoBreakdown.ao4.score}/${p1EightRes.aoBreakdown.ao4.max}`,
   });
   assert.equal(p1EightRes.aoBreakdown.ao3.score, 2, "8m Paper 1 expected full 2/2 AO3");
+  assert.equal(p1EightRes.aoBreakdown.ao4.score, 1, "8m Paper 1 without mitigation/contingency expected 1/2 AO4");
+  assert.equal(p1EightRes.totalScore, 7, `8m Paper 1 without mitigation expected 7/8, got ${p1EightRes.totalScore}`);
+
+  const p1EightFullRes = await evaluateStudentEssay({
+    questionTitle: "Paper 1 Q4(d) (8 marks)",
+    questionPrompt: "Do you think BCT should use venture capital rather than a bank loan? Justify your answer.",
+    caseContext: BCT_CASE_STEM,
+    marks: 8,
+    rubric: p1EightRubric,
+    studentAnswer:
+      p2EightMarkEssay +
+      "\n\nOverall, I recommend venture capital because avoiding interest on a $1,700,000 loan protects cash flow even though control is diluted. To overcome ownership dilution, Brian can retain a majority equity stake above 51%, provided that the venture capitalist accepts milestone-based governance.",
+    validAppWords: ["$1,700,000", "$40,000", "200 bioreactor units"],
+    modelAnswer: "Venture capital avoids monthly interest above $40,000 fixed overheads, although ownership control is shared.",
+  });
+  console.log("8m Paper 1 top-band result (8/8):", {
+    total: p1EightFullRes.totalScore,
+    ao3: `${p1EightFullRes.aoBreakdown.ao3.score}/${p1EightFullRes.aoBreakdown.ao3.max}`,
+    ao4: `${p1EightFullRes.aoBreakdown.ao4.score}/${p1EightFullRes.aoBreakdown.ao4.max}`,
+  });
+  assert.equal(p1EightFullRes.aoBreakdown.ao4.score, 2, "8m Paper 1 with mitigation/contingency expected 2/2 AO4");
+  assert.equal(p1EightFullRes.totalScore, 8, `8m Paper 1 with mitigation expected 8/8, got ${p1EightFullRes.totalScore}`);
 
   // 12. Vague filler, deduplication, and WebLLM <think> stripping
   assert.equal(isPureVagueFillerAnswer("It saves money and customers will be happy."), true);

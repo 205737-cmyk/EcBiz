@@ -714,6 +714,10 @@ export function PracticeStudio({
         const ao2Max = targetMarks >= 4 ? 2 : 0;
         const ao3Max = targetMarks >= 12 ? 4 : targetMarks === 8 && vq.paper === 2 ? 4 : targetMarks >= 6 ? 2 : 0;
         const ao4Max = targetMarks >= 12 ? 4 : targetMarks === 8 && vq.paper === 1 ? 2 : 0;
+        deterministicRules = {
+          ...(validAppWords?.length ? { if_app_words_missing: "Cap AO2 Application score at 0" } : {}),
+          ...(ao4Max > 0 ? { if_no_eval_word: "Cap AO4 Evaluation score at 0" } : {}),
+        };
         rubric = {
           totalMarks: targetMarks,
           ao1Max,
@@ -1765,21 +1769,31 @@ export function PracticeStudio({
                 {evaluationResult.ruleEnforcement.evalWordRequired ? (
                   <div
                     className={`p-3 rounded-lg border ${
-                      evaluationResult.ruleEnforcement.evalWordPassed
+                      evaluationResult.ruleEnforcement.evalWordPassed && evaluationResult.aoBreakdown.ao4.score > 0
                         ? "bg-emerald-50 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-800 text-emerald-950 dark:text-emerald-200"
+                        : evaluationResult.ruleEnforcement.evalWordPassed
+                        ? "bg-amber-50 dark:bg-amber-950/40 border-amber-300 dark:border-amber-800 text-amber-950 dark:text-amber-200"
                         : "bg-rose-50 dark:bg-rose-950/40 border-rose-300 dark:border-rose-800 text-rose-950 dark:text-rose-200"
                     }`}
                   >
                     <div className="font-bold flex items-center justify-between">
                       <span>AO4 Evaluation Judgment Scan:</span>
                       <span>
-                        {evaluationResult.ruleEnforcement.evalWordPassed ? "✓ Rule Passed" : "✕ Capped to 0"}
+                        {evaluationResult.ruleEnforcement.evalWordPassed && evaluationResult.aoBreakdown.ao4.score > 0
+                          ? `✓ Rule Passed (${evaluationResult.aoBreakdown.ao4.score}/${evaluationResult.aoBreakdown.ao4.max})`
+                          : evaluationResult.ruleEnforcement.evalWordPassed
+                          ? "Needs Justification (0/" + evaluationResult.aoBreakdown.ao4.max + ")"
+                          : "✕ Capped to 0"}
                       </span>
                     </div>
                     <div className="mt-1 text-[11px]">
-                      {evaluationResult.ruleEnforcement.evalWordPassed ? (
+                      {evaluationResult.ruleEnforcement.evalWordPassed && evaluationResult.aoBreakdown.ao4.score > 0 ? (
                         <span>
-                          Found judgment phrasing: <strong className="font-mono">[{evaluationResult.ruleEnforcement.evalWordsFound?.join(", ")}]</strong>. Awarded AO4 evaluation marks ({evaluationResult.aoBreakdown.ao4.score}/{evaluationResult.aoBreakdown.ao4.max}).
+                          Found judgment phrasing: <strong className="font-mono">[{evaluationResult.ruleEnforcement.evalWordsFound?.join(", ")}]</strong>. Awarded {evaluationResult.aoBreakdown.ao4.score}/{evaluationResult.aoBreakdown.ao4.max} AO4 evaluation marks.
+                        </span>
+                      ) : evaluationResult.ruleEnforcement.evalWordPassed ? (
+                        <span>
+                          Found phrasing <strong className="font-mono">[{evaluationResult.ruleEnforcement.evalWordsFound?.join(", ")}]</strong>, but more developed trade-off justification is needed to earn AO4 marks (0/{evaluationResult.aoBreakdown.ao4.max}).
                         </span>
                       ) : (
                         <span>
@@ -1814,23 +1828,56 @@ export function PracticeStudio({
 
             <div
               className={`p-3 rounded-xl border ${
-                evaluationResult.ruleEnforcement?.ao2CappedToZero
+                evaluationResult.ruleEnforcement?.ao2CappedToZero ||
+                (evaluationResult.aoBreakdown.ao2.max > 0 && evaluationResult.aoBreakdown.ao2.score === 0)
                   ? "bg-rose-50 dark:bg-rose-950/30 border-rose-200 dark:border-rose-900"
+                  : evaluationResult.aoBreakdown.ao2.max === 0
+                  ? "bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-800"
                   : "bg-blue-50 dark:bg-blue-950/40 border-blue-200 dark:border-blue-900"
               }`}
             >
               <div className="flex items-center justify-between">
-                <span className="text-[10px] text-blue-500 block">AO2 Application</span>
-                {evaluationResult.ruleEnforcement?.ao2CappedToZero && (
-                  <span className="text-[9px] font-bold text-rose-600 dark:text-rose-400 uppercase">
-                    Capped
-                  </span>
-                )}
+                <span
+                  className={`text-[10px] block ${
+                    evaluationResult.ruleEnforcement?.ao2CappedToZero ||
+                    (evaluationResult.aoBreakdown.ao2.max > 0 && evaluationResult.aoBreakdown.ao2.score === 0)
+                      ? "text-rose-600 dark:text-rose-400"
+                      : evaluationResult.aoBreakdown.ao2.max === 0
+                      ? "text-slate-500"
+                      : "text-blue-500"
+                  }`}
+                >
+                  AO2 Application
+                </span>
+                {evaluationResult.aoBreakdown.ao2.max > 0 &&
+                  (evaluationResult.ruleEnforcement?.ao2CappedToZero || evaluationResult.aoBreakdown.ao2.score === 0) && (
+                    <span className="text-[9px] font-bold text-rose-600 dark:text-rose-400 uppercase">
+                      {evaluationResult.ruleEnforcement?.ao2CappedToZero ? "Capped" : "0 Awarded"}
+                    </span>
+                  )}
               </div>
-              <strong className="text-lg text-blue-800 dark:text-blue-200">
+              <strong
+                className={`text-lg ${
+                  evaluationResult.ruleEnforcement?.ao2CappedToZero ||
+                  (evaluationResult.aoBreakdown.ao2.max > 0 && evaluationResult.aoBreakdown.ao2.score === 0)
+                    ? "text-rose-800 dark:text-rose-200"
+                    : evaluationResult.aoBreakdown.ao2.max === 0
+                    ? "text-slate-700 dark:text-slate-300"
+                    : "text-blue-800 dark:text-blue-200"
+                }`}
+              >
                 {evaluationResult.aoBreakdown.ao2.score} / {evaluationResult.aoBreakdown.ao2.max}
               </strong>
-              <p className="text-[11px] font-sans text-blue-600 dark:text-blue-400 mt-1">
+              <p
+                className={`text-[11px] font-sans mt-1 ${
+                  evaluationResult.ruleEnforcement?.ao2CappedToZero ||
+                  (evaluationResult.aoBreakdown.ao2.max > 0 && evaluationResult.aoBreakdown.ao2.score === 0)
+                    ? "text-rose-700 dark:text-rose-300"
+                    : evaluationResult.aoBreakdown.ao2.max === 0
+                    ? "text-slate-500 dark:text-slate-400"
+                    : "text-blue-600 dark:text-blue-400"
+                }`}
+              >
                 {evaluationResult.aoBreakdown.ao2.feedback}
               </p>
             </div>
@@ -1847,23 +1894,59 @@ export function PracticeStudio({
 
             <div
               className={`p-3 rounded-xl border ${
-                evaluationResult.ruleEnforcement?.ao4CappedToZero
+                evaluationResult.aoBreakdown.ao4.max === 0
+                  ? "bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-800"
+                  : evaluationResult.aoBreakdown.ao4.score === 0 || evaluationResult.ruleEnforcement?.ao4CappedToZero
                   ? "bg-rose-50 dark:bg-rose-950/30 border-rose-200 dark:border-rose-900"
+                  : evaluationResult.aoBreakdown.ao4.score < evaluationResult.aoBreakdown.ao4.max
+                  ? "bg-amber-50 dark:bg-amber-950/30 border-amber-200 dark:border-amber-900"
                   : "bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-900"
               }`}
             >
               <div className="flex items-center justify-between">
-                <span className="text-[10px] text-emerald-500 block">AO4 Evaluation</span>
-                {evaluationResult.ruleEnforcement?.ao4CappedToZero && (
+                <span
+                  className={`text-[10px] block ${
+                    evaluationResult.aoBreakdown.ao4.max === 0
+                      ? "text-slate-500"
+                      : evaluationResult.aoBreakdown.ao4.score === 0 || evaluationResult.ruleEnforcement?.ao4CappedToZero
+                      ? "text-rose-600 dark:text-rose-400"
+                      : evaluationResult.aoBreakdown.ao4.score < evaluationResult.aoBreakdown.ao4.max
+                      ? "text-amber-600 dark:text-amber-400"
+                      : "text-emerald-600 dark:text-emerald-400"
+                  }`}
+                >
+                  AO4 Evaluation
+                </span>
+                {evaluationResult.aoBreakdown.ao4.max > 0 && (evaluationResult.ruleEnforcement?.ao4CappedToZero || evaluationResult.aoBreakdown.ao4.score === 0) && (
                   <span className="text-[9px] font-bold text-rose-600 dark:text-rose-400 uppercase">
-                    Capped
+                    {evaluationResult.ruleEnforcement?.ao4CappedToZero ? "Capped" : "0 Awarded"}
                   </span>
                 )}
               </div>
-              <strong className="text-lg text-emerald-800 dark:text-emerald-200">
+              <strong
+                className={`text-lg ${
+                  evaluationResult.aoBreakdown.ao4.max === 0
+                    ? "text-slate-700 dark:text-slate-300"
+                    : evaluationResult.aoBreakdown.ao4.score === 0 || evaluationResult.ruleEnforcement?.ao4CappedToZero
+                    ? "text-rose-800 dark:text-rose-200"
+                    : evaluationResult.aoBreakdown.ao4.score < evaluationResult.aoBreakdown.ao4.max
+                    ? "text-amber-800 dark:text-amber-200"
+                    : "text-emerald-800 dark:text-emerald-200"
+                }`}
+              >
                 {evaluationResult.aoBreakdown.ao4.score} / {evaluationResult.aoBreakdown.ao4.max}
               </strong>
-              <p className="text-[11px] font-sans text-emerald-600 dark:text-emerald-400 mt-1">
+              <p
+                className={`text-[11px] font-sans mt-1 ${
+                  evaluationResult.aoBreakdown.ao4.max === 0
+                    ? "text-slate-500 dark:text-slate-400"
+                    : evaluationResult.aoBreakdown.ao4.score === 0 || evaluationResult.ruleEnforcement?.ao4CappedToZero
+                    ? "text-rose-700 dark:text-rose-300"
+                    : evaluationResult.aoBreakdown.ao4.score < evaluationResult.aoBreakdown.ao4.max
+                    ? "text-amber-700 dark:text-amber-300"
+                    : "text-emerald-700 dark:text-emerald-300"
+                }`}
+              >
                 {evaluationResult.aoBreakdown.ao4.feedback}
               </p>
             </div>

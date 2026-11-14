@@ -48,12 +48,22 @@ export const CIE_ESSAY_JSON_SCHEMA = {
   properties: {
     marks_awarded: { type: "integer" },
     band: { type: "integer" },
+    ao_scores: {
+      type: "object",
+      properties: {
+        AO1: { type: "integer" },
+        AO2: { type: "integer" },
+        AO3: { type: "integer" },
+        AO4: { type: "integer" },
+      },
+    },
     ao_feedback: {
       type: "object",
       properties: {
         AO1: { type: "string" },
         AO2: { type: "string" },
         AO3: { type: "string" },
+        AO4: { type: "string" },
       },
       required: ["AO1", "AO2"],
     },
@@ -74,10 +84,17 @@ export interface EvaluateEssayWebLLMInput {
 export interface WebLLMEvaluationOutput {
   marks_awarded: number;
   band: number;
+  ao_scores?: {
+    AO1?: number;
+    AO2?: number;
+    AO3?: number;
+    AO4?: number;
+  };
   ao_feedback: {
     AO1: string;
     AO2: string;
     AO3?: string;
+    AO4?: string;
   };
   examiner_notes: string;
 }
@@ -211,27 +228,28 @@ export async function evaluateEssayWebLLM(
 
     // 3. System & User Prompt Structure
     const systemPrompt =
-      "You are Qwen 3.5 0.8B functioning as a CIE Business Examiner for interpretation. Read the candidate's text and confirm whether they understood the core business concepts (AO1 Knowledge) and developed causal reasoning (AO3 Analysis). The website code automatically evaluates case keywords (AO2) and evaluation rules (AO4). Output valid JSON matching the schema.";
+      "You are Qwen 3.5 0.8B functioning as a strict Cambridge IGCSE Business Studies (0264 / 0450) Senior Examiner. Grade the candidate's response accurately out of the question's total Max Marks across all required Assessment Objectives (AO1 Knowledge, AO2 Case Application, AO3 Causal Analysis, and AO4 Evaluation if in the mark scheme). Only award AO4 Evaluation marks if the candidate explicitly weighs trade-offs and provides a justified conclusion or recommendation. Be honest and consistent between marks_awarded, ao_scores, and written feedback. Output strictly valid JSON matching the schema.";
 
-    const userPrompt = `### EXAM QUESTION
+    const userPrompt = `### EXAM QUESTION (Total Max Marks: ${maxMarks})
 ${examQuestion}
 
-### CIE MARK SCHEME & RUBRIC (Max Marks: ${maxMarks})
+### CIE MARK SCHEME & RUBRIC
 ${markScheme}
 
 ### STATISTICAL METRICS
 - Word Count: ${wordCount}
 - Paragraph Count: ${paragraphCount}
 
-### 1-SHOT EXAMPLE
-Input Essay Snippet: "Factors of production are land, labor, capital, and enterprise which the business combines to produce goods."
-Output: {"marks_awarded": 2, "band": 3, "ao_feedback": {"AO1": "Accurate identification of all 4 factors of production.", "AO2": "Definition question; no case context required."}, "examiner_notes": "Candidate demonstrates clear understanding of foundational business concepts."}
-
-### CANDIDATE TEXT TO INTERPRET
+### CANDIDATE ANSWER TO GRADE
 ${essayText}
 
 ### TASK
-Read the candidate text and confirm if they understood the core business concepts and analytical reasoning against the mark scheme.`;
+Assess the candidate answer strictly against the mark scheme out of ${maxMarks} total marks. Return valid JSON with:
+- "marks_awarded": integer 0..${maxMarks}
+- "band": integer 1..3
+- "ao_scores": {"AO1": <int>, "AO2": <int>, "AO3": <int>, "AO4": <int>}
+- "ao_feedback": {"AO1": <string>, "AO2": <string>, "AO3": <string>, "AO4": <string>}
+- "examiner_notes": <string matching the exact marks_awarded>`;
 
     // 4. Execution with deterministic temperature and token limit
     const completion = await engine.chat.completions.create({
@@ -240,7 +258,7 @@ Read the candidate text and confirm if they understood the core business concept
         { role: "user", content: userPrompt },
       ],
       temperature: 0.1,
-      max_tokens: 350,
+      max_tokens: 420,
       response_format: {
         type: "json_object",
         schema: JSON.stringify(CIE_ESSAY_JSON_SCHEMA),
@@ -288,13 +306,25 @@ Read the candidate text and confirm if they understood the core business concept
       );
     }
 
+    const parseOptionalScore = (val: unknown): number | undefined =>
+      typeof val === "number" && Number.isFinite(val) ? Math.max(0, Math.round(val)) : undefined;
+
     return {
       marks_awarded: Math.min(maxMarks, Math.max(0, Math.round(parsed.marks_awarded))),
       band: parsed.band,
+      ao_scores: parsed.ao_scores && typeof parsed.ao_scores === "object"
+        ? {
+            AO1: parseOptionalScore(parsed.ao_scores.AO1),
+            AO2: parseOptionalScore(parsed.ao_scores.AO2),
+            AO3: parseOptionalScore(parsed.ao_scores.AO3),
+            AO4: parseOptionalScore(parsed.ao_scores.AO4),
+          }
+        : undefined,
       ao_feedback: {
         AO1: parsed.ao_feedback.AO1,
         AO2: parsed.ao_feedback.AO2,
         AO3: parsed.ao_feedback.AO3,
+        AO4: parsed.ao_feedback.AO4,
       },
       examiner_notes: parsed.examiner_notes,
     };

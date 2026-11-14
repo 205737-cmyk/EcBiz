@@ -100,11 +100,13 @@ export function scanEvaluationKeywords(answer: string): { passed: boolean; found
     "in conclusion",
     "to conclude",
     "recommend",
+    "recommendation",
     "however",
     "on the other hand",
     "weighing up",
     "weighing",
     "the deciding factor",
+    "deciding factor",
     "greater than",
     "outweigh",
     "outweighs",
@@ -116,9 +118,15 @@ export function scanEvaluationKeywords(answer: string): { passed: boolean; found
     "depends on",
     "depends upon",
     "despite",
+    "although",
+    "whereas",
+    "nevertheless",
+    "nonetheless",
     "justify",
     "advantages are greater",
     "disadvantages are greater",
+    "benefits outweigh",
+    "costs outweigh",
     "more important than",
     "opportunity cost",
     "superior",
@@ -126,15 +134,21 @@ export function scanEvaluationKeywords(answer: string): { passed: boolean; found
     "vital factor",
     "most significant",
     "best option",
+    "better option",
     "preferable",
     "ultimately",
     "beneficial overall",
     "more suitable",
     "financial risk",
     "worthwhile",
+    "worth it",
     "decisive",
     "judgement",
     "judgment",
+    "to sum up",
+    "in summary",
+    "trade-off",
+    "tradeoff",
   ];
 
   const foundWords: string[] = [];
@@ -148,6 +162,27 @@ export function scanEvaluationKeywords(answer: string): { passed: boolean; found
     passed: foundWords.length > 0,
     foundWords,
   };
+}
+
+const CAUSAL_CONNECTIVES = [
+  "this leads to", "as a result", "consequently", "because of this", "therefore",
+  "which means that", "meaning that", "enabling the business to", "enabling them to",
+  "enables the business to", "this causes", "results in", "in turn", "which reduces",
+  "which increases", "leading to", "so that", "impact on profit", "affects cash flow",
+  "loss of customers", "lower costs", "higher revenue", "reduces financial risk",
+  "delays operations", "lowers unit costs", "thereby", "due to this", "because",
+  "due to", "in order to", "allowing", "which impacts", "which lowers", "higher profit",
+  "increased productivity", "improves cash flow", "leads to", "loss of reputation",
+  "loss of brand image", "competitive advantage", "economies of scale", "reducing", "increasing",
+];
+
+function countCausalConnectives(text: string): number {
+  const lower = text.toLowerCase();
+  let count = 0;
+  for (const conn of CAUSAL_CONNECTIVES) {
+    if (lower.includes(conn)) count++;
+  }
+  return count;
 }
 
 /**
@@ -359,9 +394,12 @@ export async function evaluateStudentEssay(
   const requiresApp = Boolean(validAppWords && validAppWords.length > 0 && rubric.ao2Max > 0);
   const ao2CappedToZero = requiresApp && !appScan.passed;
 
-  const requiresEval = Boolean(deterministicRules?.if_no_eval_word && rubric.ao4Max > 0);
+  const requiresEval = Boolean(rubric.ao4Max > 0);
   const evalScan = requiresEval ? scanEvaluationKeywords(answer) : { passed: true, foundWords: [] };
-  const ao4CappedToZero = requiresEval && !evalScan.passed;
+  const strictEvalRule = Boolean(deterministicRules?.if_no_eval_word && rubric.ao4Max > 0);
+  const ao4CappedToZero = (strictEvalRule || requiresEval) && !evalScan.passed;
+  const wordCount = answer ? answer.split(/\s+/).length : 0;
+  const causalCount = countCausalConnectives(answer);
 
   const ruleNotes: string[] = [];
   if (requiresApp) {
@@ -428,40 +466,100 @@ export async function evaluateStudentEssay(
         engine: webllmEngine,
       });
 
-      // Qwen 3.5 0.8B Interpretation: extracts raw conceptual understanding
-      const ratio = marks > 0 ? Math.min(1, Math.max(0, llmResult.marks_awarded / marks)) : 0;
-      
-      // 1. Knowledge (AO1): check mark scheme alignment + LLM feedback
-      const knowledgeEval = checkKnowledgePointMatches(answer, input.indicativeKnowledgePoints, input.modelAnswer);
-      let rawAo1 = knowledgeEval.isFullMatch
-        ? rubric.ao1Max
-        : knowledgeEval.matchedCount > 0
-        ? Math.max(1, Math.round(rubric.ao1Max * 0.5))
-        : Math.min(rubric.ao1Max, Math.round(ratio * rubric.ao1Max));
+      if (wordCount < 4) {
+        return {
+          totalScore: 0,
+          maxMarks: marks,
+          percentage: 0,
+          aoBreakdown: {
+            ao1: { score: 0, max: rubric.ao1Max, feedback: "Response is too brief to demonstrate syllabus knowledge." },
+            ao2: { score: 0, max: rubric.ao2Max, feedback: "No application to the specific business context." },
+            ao3: { score: 0, max: rubric.ao3Max, feedback: "No analytical chain developed." },
+            ao4: { score: 0, max: rubric.ao4Max, feedback: "No evaluation or justified recommendation." },
+          },
+          strengths: [],
+          improvements: ["Provide a complete answer using relevant Cambridge business terminology."],
+          examinerNotes: `[Qwen 3.5 0.8B Local AI Examiner + Rule Engine] Awarded 0/${marks} marks. Response below minimum examinable length (under 4 words).`,
+          modelAnswerSnippet: input.modelAnswer || rubric.sampleStrongPoint,
+          isAiEvaluated: true,
+          evaluatedAt: new Date().toISOString(),
+          ruleEnforcement,
+        };
+      }
 
-      // 2. Application (AO2): rule check
+      const ratio = marks > 0 ? Math.min(1, Math.max(0, llmResult.marks_awarded / marks)) : 0;
+      const llmAo1 = llmResult.ao_scores?.AO1;
+      const llmAo3 = llmResult.ao_scores?.AO3;
+      const llmAo4 = llmResult.ao_scores?.AO4;
+
+      // 1. Knowledge (AO1)
+      const knowledgeEval = checkKnowledgePointMatches(answer, input.indicativeKnowledgePoints, input.modelAnswer);
+      let rawAo1 = 0;
+      if (rubric.ao1Max > 0) {
+        if (knowledgeEval.isFullMatch || (llmAo1 !== undefined && llmAo1 >= rubric.ao1Max && wordCount >= 8)) {
+          rawAo1 = rubric.ao1Max;
+        } else if (knowledgeEval.matchedCount > 0 || (llmAo1 !== undefined && llmAo1 >= 1)) {
+          rawAo1 = Math.max(1, Math.min(rubric.ao1Max, Math.round(rubric.ao1Max * 0.5)));
+        } else {
+          rawAo1 = Math.min(rubric.ao1Max, Math.round(ratio * rubric.ao1Max));
+        }
+      }
+
+      // 2. Application (AO2)
       let rawAo2 = 0;
       if (rubric.ao2Max > 0) {
         if (ao2CappedToZero) {
           rawAo2 = 0;
         } else if (appScan.passed) {
-          // If valid application keywords were found, award full AO2 marks
-          rawAo2 = rubric.ao2Max;
+          rawAo2 =
+            appScan.foundWords.length >= 2 || wordCount >= 12
+              ? rubric.ao2Max
+              : Math.min(rubric.ao2Max, Math.max(1, rubric.ao2Max - 1));
         } else {
           rawAo2 = Math.min(rubric.ao2Max, Math.round(ratio * rubric.ao2Max));
         }
       }
 
-      let rawAo3 = Math.min(rubric.ao3Max, Math.round(ratio * rubric.ao3Max));
-      let rawAo4 = rubric.ao4Max > 0 ? Math.min(rubric.ao4Max, Math.max(0, llmResult.marks_awarded - (rawAo1 + rawAo2 + rawAo3))) : 0;
+      // 3. Analysis (AO3)
+      let rawAo3 = 0;
+      if (rubric.ao3Max > 0) {
+        if (
+          causalCount >= 2 ||
+          (causalCount >= 1 && (wordCount >= 16 || knowledgeEval.isFullMatch)) ||
+          (llmAo3 !== undefined && llmAo3 >= rubric.ao3Max && wordCount >= 15)
+        ) {
+          rawAo3 = rubric.ao3Max;
+        } else if (causalCount >= 1 || (llmAo3 !== undefined && llmAo3 >= 1) || (ratio >= 0.5 && wordCount >= 14)) {
+          rawAo3 = Math.max(1, Math.min(rubric.ao3Max, Math.round(rubric.ao3Max * 0.5)));
+        } else {
+          rawAo3 = 0;
+        }
+      }
 
-      // 3. Website Code Enforces the Rules and Calculates the Total
+      // 4. Evaluation (AO4): assess independently from evaluation signals & Qwen AO4 score (never starve by remainder subtraction)
+      let rawAo4 = 0;
+      if (rubric.ao4Max > 0 && !ao4CappedToZero) {
+        const evalTermsFound = evalScan.foundWords || [];
+        if (
+          (evalTermsFound.length >= 2 && (wordCount >= 20 || causalCount >= 1)) ||
+          (evalTermsFound.length >= 1 && causalCount >= 1 && wordCount >= 22) ||
+          (llmAo4 !== undefined && llmAo4 >= rubric.ao4Max && evalTermsFound.length >= 1 && wordCount >= 18)
+        ) {
+          rawAo4 = rubric.ao4Max;
+        } else if (evalTermsFound.length >= 1 && wordCount >= 10) {
+          rawAo4 = Math.max(1, Math.min(rubric.ao4Max, Math.round(rubric.ao4Max * 0.5)));
+        } else if (llmAo4 !== undefined && llmAo4 > 0 && evalTermsFound.length >= 1) {
+          rawAo4 = Math.min(rubric.ao4Max, llmAo4);
+        }
+      }
+
+      // 5. Enforce deterministic rules and compute exact total from AO sum
       const finalAo1 = rawAo1;
       const finalAo2 = ao2CappedToZero ? 0 : rawAo2;
       const finalAo3 = rawAo3;
       const finalAo4 = ao4CappedToZero ? 0 : rawAo4;
       const totalScore = Math.min(marks, finalAo1 + finalAo2 + finalAo3 + finalAo4);
-      const percentage = Math.round((totalScore / marks) * 100);
+      const percentage = marks > 0 ? Math.round((totalScore / marks) * 100) : 0;
 
       const strengths: string[] = [];
       const improvements: string[] = [];
@@ -469,28 +567,60 @@ export async function evaluateStudentEssay(
       if (finalAo1 > 0) strengths.push(llmResult.ao_feedback.AO1 || "Demonstrated syllabus business knowledge.");
       if (finalAo2 > 0) strengths.push(llmResult.ao_feedback.AO2 || "Applied relevant case study details.");
       if (finalAo3 > 0) strengths.push(llmResult.ao_feedback.AO3 || "Developed cause-and-effect analysis.");
-      if (finalAo4 > 0) strengths.push("Formulated balanced evaluative judgment.");
+      if (finalAo4 >= rubric.ao4Max && rubric.ao4Max > 0) {
+        strengths.push("Formulated a balanced, justified evaluative judgment.");
+      } else if (finalAo4 > 0) {
+        strengths.push("Attempted an evaluative conclusion with judgment phrasing.");
+      }
 
       if (ao2CappedToZero) {
         improvements.push(
           `Application score was capped at 0 by system rule: incorporate case terms such as: ${validAppWords!.slice(0, 4).join(", ")}.`
         );
       }
-      if (ao4CappedToZero) {
+      if (rubric.ao4Max > 0 && finalAo4 === 0) {
         improvements.push(
-          "Evaluation score was capped at 0 by system rule: use decisive judgment phrasing (e.g., 'overall', 'on balance', 'the advantages are greater because...')."
+          ao4CappedToZero
+            ? "Evaluation score was capped at 0: include decisive judgment phrasing (e.g. 'overall', 'on balance', 'the advantages are greater because...')."
+            : "Develop a fuller evaluative conclusion weighing both sides and justifying your recommendation in context."
         );
+      } else if (rubric.ao4Max > 0 && finalAo4 < rubric.ao4Max) {
+        improvements.push(
+          "Strengthen your evaluation for full AO4 marks by explicitly weighing trade-offs with 'because...' in the case context."
+        );
+      }
+      if (rubric.ao3Max > 0 && finalAo3 < rubric.ao3Max) {
+        improvements.push("Extend causal analytical chains using 'this leads to... as a result...'.");
       }
       if (improvements.length === 0) {
         improvements.push("Continue sharpening multi-step economic chains under timed exam conditions.");
       }
 
-      let examinerNotes = `[Qwen 3.5 0.8B Local AI Examiner + Rule Engine] ${llmResult.examiner_notes}`;
-      if (ao2CappedToZero) {
-        examinerNotes += " (AO2 Application was capped to 0 marks because required case study keywords were missing).";
+      let ao4FeedbackText = "Not assessed for this mark tier.";
+      if (rubric.ao4Max > 0) {
+        if (ao4CappedToZero) {
+          ao4FeedbackText = `AO4 score: 0/${rubric.ao4Max} (Capped by Website Rule: Missing evaluative judgment term).`;
+        } else if (finalAo4 === 0) {
+          ao4FeedbackText = `AO4 score: 0/${rubric.ao4Max}. Evaluative judgment needs a developed, justified conclusion weighing trade-offs.`;
+        } else if (finalAo4 < rubric.ao4Max) {
+          ao4FeedbackText = `Partial evaluation (${finalAo4}/${rubric.ao4Max}): Judgment phrasing detected [${evalScan.foundWords.slice(0, 3).join(", ")}]; deepen justification of trade-offs for full marks.`;
+        } else {
+          ao4FeedbackText = `Full evaluation marks (${finalAo4}/${rubric.ao4Max}): Balanced judgment and justified conclusion [${evalScan.foundWords.slice(0, 3).join(", ")}].`;
+        }
       }
-      if (ao4CappedToZero) {
-        examinerNotes += " (AO4 Evaluation was capped to 0 marks because no evaluative judgment word was present).";
+
+      let examinerNotes = `[Qwen 3.5 0.8B Local AI Examiner + Rule Engine] Awarded ${totalScore}/${marks} marks (${percentage}%).`;
+      if (finalAo4 === 0 && rubric.ao4Max > 0) {
+        examinerNotes += ao4CappedToZero
+          ? " AO4 Evaluation was capped at 0 because no evaluative judgment term was detected."
+          : " AO4 Evaluation scored 0 because the conclusion lacked developed justification.";
+      } else if (llmResult.examiner_notes && finalAo4 > 0) {
+        examinerNotes += ` ${llmResult.examiner_notes}`;
+      } else if (llmResult.examiner_notes && rubric.ao4Max === 0) {
+        examinerNotes += ` ${llmResult.examiner_notes}`;
+      }
+      if (ao2CappedToZero) {
+        examinerNotes += " AO2 Application was capped at 0 because required case study keywords were missing.";
       }
 
       return {
@@ -507,7 +637,7 @@ export async function evaluateStudentEssay(
             score: finalAo2,
             max: rubric.ao2Max,
             feedback: ao2CappedToZero
-              ? "AO2 score: 0/2 (Capped by Website Rule: No required application keywords found in response)."
+              ? `AO2 score: 0/${rubric.ao2Max} (Capped by Website Rule: No required application keywords found in response).`
               : llmResult.ao_feedback.AO2 || `Context keywords matched: ${appScan.foundWords.join(", ")}`,
           },
           ao3: {
@@ -518,9 +648,7 @@ export async function evaluateStudentEssay(
           ao4: {
             score: finalAo4,
             max: rubric.ao4Max,
-            feedback: ao4CappedToZero
-              ? "AO4 score: 0/2 (Capped by Website Rule: Missing evaluative judgment term)."
-              : `Evaluative reasoning assessed.`,
+            feedback: ao4FeedbackText,
           },
         },
         strengths,
@@ -664,22 +792,25 @@ function evaluateWithInstantExaminer(
 
   // 4. AO4 Evaluation (Website Code Rule Enforcement)
   let ao4Score = 0;
-  let ao4Feedback = "";
+  let ao4Feedback = "Not assessed for this mark tier.";
   if (rubric.ao4Max > 0) {
-    if (ruleEnforcement.ao4CappedToZero) {
+    if (ruleEnforcement.ao4CappedToZero || !ruleEnforcement.evalWordPassed) {
       ao4Score = 0;
-      ao4Feedback = "Evaluation score capped to 0: Missing evaluative judgment term (e.g. 'overall', 'on balance', 'the advantages are greater because...').";
+      ao4Feedback = `Evaluation score capped to 0/${rubric.ao4Max}: Missing evaluative judgment term (e.g. 'overall', 'on balance', 'the advantages are greater because...').`;
     } else {
       const evalTermsFound = ruleEnforcement.evalWordsFound || [];
-      if (evalTermsFound.length >= 2 || (evalTermsFound.length >= 1 && (wordCount >= 22 || causalCount >= 1))) {
+      if (
+        (evalTermsFound.length >= 2 && (wordCount >= 20 || causalCount >= 1)) ||
+        (evalTermsFound.length >= 1 && causalCount >= 1 && wordCount >= 22)
+      ) {
         ao4Score = rubric.ao4Max;
-        ao4Feedback = "High-level evaluative judgment: balanced consideration of trade-offs followed by a fully justified conclusion.";
-      } else if (evalTermsFound.length >= 1 || wordCount >= 18) {
+        ao4Feedback = `Full evaluation marks (${ao4Score}/${rubric.ao4Max}): balanced consideration of trade-offs followed by a justified conclusion.`;
+      } else if (evalTermsFound.length >= 1 && wordCount >= 10) {
         ao4Score = Math.max(1, Math.min(rubric.ao4Max, Math.round(rubric.ao4Max * 0.5)));
-        ao4Feedback = "Basic judgment attempted with evaluative terms; needs stronger justification of trade-offs.";
+        ao4Feedback = `Partial evaluation (${ao4Score}/${rubric.ao4Max}): judgment phrasing used, but needs deeper justification weighing trade-offs.`;
       } else {
         ao4Score = 0;
-        ao4Feedback = "Judgment lacks sufficient substance to earn evaluation marks.";
+        ao4Feedback = `AO4 score: 0/${rubric.ao4Max}. Judgment lacks sufficient developed substance to earn evaluation marks.`;
       }
     }
   }
@@ -822,19 +953,45 @@ export async function evaluatePaper2Answer(
     };
   }
 
+  const p2WordCount = answer ? answer.split(/\s+/).length : 0;
+  const p2CausalCount = countCausalConnectives(answer);
+  const ao2Max = markValue === 12 ? 3 : 2;
+  const ao3Max = 4;
+  const ao4Max = markValue === 12 ? 3 : 0;
+
+  if (p2WordCount < 10) {
+    return {
+      totalScore: 0,
+      maxMarks: markValue,
+      level: markValue === 12 ? "Level 0 (0 marks)" : "Band 0 (0 marks)",
+      levelDescription: "Response too brief to earn credit under Cambridge mark scheme criteria.",
+      percentage: 0,
+      aoBreakdown: {
+        ao1: { score: 0, max: 2, feedback: "Under 10 words; insufficient knowledge demonstrated." },
+        ao2: { score: 0, max: ao2Max, feedback: "No case context applied." },
+        ao3: { score: 0, max: ao3Max, feedback: "No analysis developed." },
+        ...(markValue === 12 ? { ao4: { score: 0, max: ao4Max, feedback: "No evaluative judgment or conclusion." } } : {}),
+      },
+      strengths: [],
+      improvements: ["Write a developed response referencing specific details from the case study."],
+      examinerNotes: "Response is below minimum examinable standard for Paper 2.",
+      isAiEvaluated: false,
+      appWordsFound: [],
+      evaluatedAt: new Date().toISOString(),
+    };
+  }
+
   // 1. Try Qwen 3.5 0.8B Local AI Evaluation if engine available
   if (webllmEngine) {
     try {
       const systemPrompt = `You are Qwen 3.5 0.8B functioning as a strict Cambridge Senior Examiner grading 0264 Business Studies Paper 2.
-Your role is to check the student's answer against the official mark scheme and case facts, assign marks, and specify the Level:
-For 12-mark questions:
+Your role is to check the student's answer against the official mark scheme and case facts, assign consistent per-AO scores, and specify the Level:
+For 12-mark questions (AO1 max 2, AO2 max 3, AO3 max 4, AO4 max 3):
 - Level 3 (9-12 marks): Detailed analysis of choices/methods in context with a justified, balanced recommendation.
 - Level 2 (5-8 marks): Good analysis of benefits/drawbacks in context.
 - Level 1 (1-4 marks): Outline knowledge or generic points lacking business context.
-For 8-mark questions:
-- Knowledge: max 2 marks.
-- Contextual application & analysis: max 6 marks.
-Output strictly JSON matching the required schema.`;
+For 8-mark questions (AO1 max 2, AO2 max 2, AO3 max 4, no AO4).
+Only award AO4 marks if the student clearly evaluates trade-offs and justifies a recommendation. Keep marks_awarded, ao_scores, and ao_breakdown feedback strictly consistent. Output strictly JSON.`;
 
       const userPrompt = `### QUESTION ${questionNumber} (${markValue} marks)
 ${questionText}
@@ -852,17 +1009,18 @@ ${validAppWords.join(", ")}
 ${answer}
 
 ### TASK
-Evaluate the candidate's answer. Assess knowledge (AO1), application to case (AO2), analysis (AO3), and evaluation (AO4).
-Return JSON with this structure:
+Evaluate the candidate's answer. Assess knowledge (AO1), application to case (AO2), analysis (AO3)${markValue === 12 ? ", and evaluation (AO4)" : ""}.
+Return JSON matching this structure:
 {
-  "marks_awarded": <number between 0 and ${markValue}>,
-  "level": <string e.g. "Level 3 (9–12 marks)", "Level 2 (5–8 marks)", "Level 1 (1–4 marks)" or "Band 3 (7–8 marks)">,
+  "marks_awarded": <number 0..${markValue}>,
+  "ao_scores": { "ao1": <0..2>, "ao2": <0..${ao2Max}>, "ao3": <0..4>${markValue === 12 ? `, "ao4": <0..3>` : ""} },
+  "level": <string>,
   "level_feedback": <string explaining level>,
   "ao_breakdown": {
     "ao1_feedback": <string>,
     "ao2_feedback": <string>,
-    "ao3_feedback": <string>,
-    "ao4_feedback": <string>
+    "ao3_feedback": <string>${markValue === 12 ? `,
+    "ao4_feedback": <string>` : ""}
   },
   "strengths": [<string>, <string>],
   "improvements": [<string>, <string>],
@@ -875,7 +1033,7 @@ Return JSON with this structure:
           { role: "user", content: userPrompt },
         ],
         temperature: 0.1,
-        max_tokens: 450,
+        max_tokens: 480,
       });
 
       const raw = completion.choices[0]?.message?.content;
@@ -884,25 +1042,137 @@ Return JSON with this structure:
         if (jsonMatch) {
           const parsed = JSON.parse(jsonMatch[0]);
           const awarded = Math.min(markValue, Math.max(0, Math.round(Number(parsed.marks_awarded) || 0)));
-          const defaultLevel = markValue === 12
-            ? awarded >= 9 ? "Level 3 (9–12 marks)" : awarded >= 5 ? "Level 2 (5–8 marks)" : "Level 1 (1–4 marks)"
-            : awarded >= 7 ? "Band 3 (7–8 marks)" : awarded >= 4 ? "Band 2 (4–6 marks)" : "Band 1 (1–3 marks)";
+          const ratio = markValue > 0 ? awarded / markValue : 0;
+
+          const parsedAo1 = typeof parsed.ao_scores?.ao1 === "number" ? parsed.ao_scores.ao1 : undefined;
+          const parsedAo3 = typeof parsed.ao_scores?.ao3 === "number" ? parsed.ao_scores.ao3 : undefined;
+          const parsedAo4 = typeof parsed.ao_scores?.ao4 === "number" ? parsed.ao_scores.ao4 : undefined;
+
+          const knowledgeEval = checkKnowledgePointMatches(answer, undefined, modelAnswer);
+          const ao1Score = Math.min(
+            2,
+            Math.max(
+              0,
+              knowledgeEval.isFullMatch || p2WordCount >= 22
+                ? 2
+                : parsedAo1 !== undefined
+                ? Math.round(parsedAo1)
+                : Math.round(ratio * 2)
+            )
+          );
+
+          const ao2Score = appScan.passed
+            ? markValue === 12
+              ? appScan.foundWords.length >= 2 || p2WordCount >= 35
+                ? 3
+                : 2
+              : appScan.foundWords.length >= 2 || p2WordCount >= 25
+              ? 2
+              : 1
+            : 0;
+
+          const ao3Score = Math.min(
+            ao3Max,
+            Math.max(
+              0,
+              p2CausalCount >= 2 && p2WordCount >= 45
+                ? 4
+                : p2CausalCount >= 2
+                ? 3
+                : parsedAo3 !== undefined
+                ? Math.min(ao3Max, Math.max(p2CausalCount >= 1 ? 2 : 0, Math.round(parsedAo3)))
+                : p2CausalCount >= 1
+                ? 2
+                : Math.min(2, Math.round(ratio * 2))
+            )
+          );
+
+          let ao4Score = 0;
+          let ao4Feedback = "";
+          if (markValue === 12) {
+            if (!evalScan.passed) {
+              ao4Score = 0;
+              ao4Feedback =
+                "AO4 score: 0/3 (No evaluative judgment or recommendation phrasing detected, e.g. 'overall', 'on balance', 'however').";
+            } else if (
+              (evalScan.foundWords.length >= 2 && (p2WordCount >= 55 || p2CausalCount >= 1)) ||
+              (parsedAo4 !== undefined && parsedAo4 >= 3 && evalScan.foundWords.length >= 1 && p2WordCount >= 45)
+            ) {
+              ao4Score = 3;
+              ao4Feedback =
+                parsed.ao_breakdown?.ao4_feedback ||
+                `Full evaluation marks (3/3): Balanced trade-off judgment detected [${evalScan.foundWords.slice(0, 3).join(", ")}].`;
+            } else if (evalScan.foundWords.length >= 1 && (p2WordCount >= 35 || p2CausalCount >= 1)) {
+              ao4Score = 2;
+              ao4Feedback = `Partial evaluation (2/3): Judgment detected [${evalScan.foundWords.slice(0, 3).join(", ")}]; weigh both sides in context for 3/3.`;
+            } else {
+              ao4Score = 1;
+              ao4Feedback = `Basic evaluation (1/3): Evaluative phrasing detected [${evalScan.foundWords.slice(0, 2).join(", ")}]; develop a justified recommendation.`;
+            }
+          }
+
+          // Reconcile totalScore strictly as exact sum of AO scores
+          const totalScore = Math.min(markValue, ao1Score + ao2Score + ao3Score + ao4Score);
+          const computedLevel =
+            markValue === 12
+              ? totalScore >= 9
+                ? "Level 3 (9–12 marks)"
+                : totalScore >= 5
+                ? "Level 2 (5–8 marks)"
+                : "Level 1 (1–4 marks)"
+              : totalScore >= 7
+              ? "Band 3 (7–8 marks)"
+              : totalScore >= 4
+              ? "Band 2 (4–6 marks)"
+              : "Band 1 (1–3 marks)";
+
+          const finalLevel = parsed.level && totalScore === awarded ? parsed.level : computedLevel;
+          const improvements: string[] = Array.isArray(parsed.improvements) ? [...parsed.improvements] : [];
+          if (!appScan.passed && !improvements.some((i) => i.toLowerCase().includes("case"))) {
+            improvements.unshift(`Include specific case facts such as: ${validAppWords.slice(0, 4).join(", ")}.`);
+          }
+          if (markValue === 12 && ao4Score === 0) {
+            improvements.unshift("Add a clear justified recommendation using evaluative phrases ('overall', 'on balance', 'however').");
+          }
 
           return {
-            totalScore: awarded,
+            totalScore,
             maxMarks: markValue,
-            level: parsed.level || defaultLevel,
-            levelDescription: parsed.level_feedback || `Awarded ${awarded}/${markValue} marks under ${parsed.level || defaultLevel}.`,
-            percentage: Math.round((awarded / markValue) * 100),
+            level: finalLevel,
+            levelDescription: `Awarded ${totalScore}/${markValue} marks under ${finalLevel}.`,
+            percentage: Math.round((totalScore / markValue) * 100),
             aoBreakdown: {
-              ao1: { score: Math.min(2, Math.round(awarded * 0.25)), max: 2, feedback: parsed.ao_breakdown?.ao1_feedback || "Business concepts evaluated." },
-              ao2: { score: appScan.passed ? (markValue === 12 ? 3 : 2) : 0, max: markValue === 12 ? 3 : 2, feedback: appScan.passed ? `Applied case facts (${appScan.foundWords.slice(0, 3).join(", ")}).` : "Lacks case study context." },
-              ao3: { score: Math.min(4, Math.round(awarded * 0.4)), max: 4, feedback: parsed.ao_breakdown?.ao3_feedback || "Analysis chains evaluated." },
-              ...(markValue === 12 ? { ao4: { score: Math.max(0, awarded - 7), max: 3, feedback: parsed.ao_breakdown?.ao4_feedback || "Evaluation and recommendation assessed." } } : {}),
+              ao1: {
+                score: ao1Score,
+                max: 2,
+                feedback: parsed.ao_breakdown?.ao1_feedback || "Business concepts evaluated.",
+              },
+              ao2: {
+                score: ao2Score,
+                max: ao2Max,
+                feedback: appScan.passed
+                  ? `Applied case facts (${appScan.foundWords.slice(0, 3).join(", ")}).`
+                  : "0 marks: No required case study context keywords detected.",
+              },
+              ao3: {
+                score: ao3Score,
+                max: ao3Max,
+                feedback: parsed.ao_breakdown?.ao3_feedback || "Analytical cause-and-effect chains evaluated.",
+              },
+              ...(markValue === 12 ? { ao4: { score: ao4Score, max: 3, feedback: ao4Feedback } } : {}),
             },
-            strengths: parsed.strengths || ["Engaged with key business issues."],
-            improvements: parsed.improvements || ["Incorporate more data points from Appendices 1–3."],
-            examinerNotes: `[Qwen 3.5 0.8B Local AI Examiner] ${parsed.examiner_notes || "Graded against Cambridge Paper 2 rubric."}`,
+            strengths:
+              ao4Score === 0 && Array.isArray(parsed.strengths)
+                ? parsed.strengths.filter((s: string) => !/full evaluation|exemplary evaluation/i.test(s))
+                : parsed.strengths || ["Engaged with key business issues."],
+            improvements: improvements.length > 0 ? improvements : ["Incorporate more data points from Appendices 1–3."],
+            examinerNotes: `[Qwen 3.5 0.8B Local AI Examiner] Awarded ${totalScore}/${markValue} marks (${finalLevel}).${
+              markValue === 12 && ao4Score === 0
+                ? " AO4 Evaluation scored 0/3 because no justified evaluative judgment was found."
+                : parsed.examiner_notes
+                ? ` ${parsed.examiner_notes}`
+                : ""
+            }`,
             isAiEvaluated: true,
             appWordsFound: appScan.foundWords,
             evaluatedAt: new Date().toISOString(),
@@ -915,57 +1185,45 @@ Return JSON with this structure:
   }
 
   // 2. Deterministic Cambridge Senior Examiner Fallback
-  const wordCount = answer ? answer.split(/\s+/).length : 0;
   let score = 0;
   let level = markValue === 12 ? "Level 1 (1–4 marks)" : "Band 1 (1–3 marks)";
   let levelDesc = "";
 
-  if (wordCount < 10) {
-    return {
-      totalScore: 0,
-      maxMarks: markValue,
-      level: markValue === 12 ? "Level 1 (0 marks)" : "Band 1 (0 marks)",
-      levelDescription: "Response too brief to earn credit under Cambridge mark scheme criteria.",
-      percentage: 0,
-      aoBreakdown: {
-        ao1: { score: 0, max: 2, feedback: "Under 10 words; insufficient knowledge demonstrated." },
-        ao2: { score: 0, max: markValue === 12 ? 3 : 2, feedback: "No case context applied." },
-        ao3: { score: 0, max: 4, feedback: "No analysis developed." },
-        ...(markValue === 12 ? { ao4: { score: 0, max: 3, feedback: "No judgment or conclusion." } } : {}),
-      },
-      strengths: [],
-      improvements: ["Write a developed response referencing specific details from the case study."],
-      examinerNotes: "Response is below minimum examinable standard for Paper 2.",
-      isAiEvaluated: false,
-      appWordsFound: [],
-      evaluatedAt: new Date().toISOString(),
-    };
-  }
-
   // AO1 Knowledge (up to 2 marks)
-  const ao1Score = wordCount >= 20 ? 2 : 1;
+  const ao1Score = p2WordCount >= 20 ? 2 : 1;
   score += ao1Score;
 
   // AO2 Application (up to 2 or 3 marks)
   let ao2Score = 0;
   if (appScan.passed) {
-    ao2Score = markValue === 12 ? (appScan.foundWords.length >= 2 ? 3 : 2) : 2;
+    ao2Score = markValue === 12 ? (appScan.foundWords.length >= 2 || p2WordCount >= 35 ? 3 : 2) : 2;
   }
   score += ao2Score;
 
   // AO3 Analysis (up to 4 marks)
-  const causalConnectives = ["leads to", "as a result", "consequently", "because", "therefore", "meaning that", "reducing", "increasing", "enables"];
-  const causalMatches = causalConnectives.filter((c) => answer.toLowerCase().includes(c)).length;
-  const ao3Score = causalMatches >= 2 ? (wordCount >= 45 ? 4 : 3) : causalMatches >= 1 ? 2 : 1;
+  const ao3Score =
+    p2CausalCount >= 2
+      ? p2WordCount >= 45
+        ? 4
+        : 3
+      : p2CausalCount >= 1
+      ? 2
+      : 1;
   score += ao3Score;
 
-  // AO4 Evaluation for 12m questions (up to 3 marks)
+  // AO4 Evaluation for 12m questions (up to 3 marks; 0 if no evaluative judgment phrasing found)
   let ao4Score = 0;
   if (markValue === 12) {
-    if (evalScan.passed && wordCount >= 60) {
-      ao4Score = evalScan.foundWords.length >= 2 ? 3 : 2;
-    } else if (evalScan.passed || wordCount >= 40) {
-      ao4Score = 1;
+    if (evalScan.passed) {
+      if (evalScan.foundWords.length >= 2 && (p2WordCount >= 55 || p2CausalCount >= 1)) {
+        ao4Score = 3;
+      } else if (p2WordCount >= 35 || p2CausalCount >= 1) {
+        ao4Score = 2;
+      } else {
+        ao4Score = 1;
+      }
+    } else {
+      ao4Score = 0;
     }
     score += ao4Score;
   }
@@ -1014,6 +1272,15 @@ Return JSON with this structure:
     improvements.push("Deepen your chain of reasoning by using connectives like 'this leads to' and 'as a result'.");
   }
 
+  let p2Ao4Feedback = "No evaluative judgment or recommendation detected (include phrases like 'overall', 'on balance', or 'however').";
+  if (ao4Score === 3) {
+    p2Ao4Feedback = `Full evaluation marks (3/3): Balanced judgment detected [${evalScan.foundWords.slice(0, 3).join(", ")}].`;
+  } else if (ao4Score === 2) {
+    p2Ao4Feedback = `Partial evaluation (2/3): Judgment detected [${evalScan.foundWords.slice(0, 3).join(", ")}]; justify trade-offs further for 3/3.`;
+  } else if (ao4Score === 1) {
+    p2Ao4Feedback = `Basic evaluation (1/3): Evaluative phrasing detected [${evalScan.foundWords.slice(0, 2).join(", ")}]; strengthen conclusion justification.`;
+  }
+
   return {
     totalScore: score,
     maxMarks: markValue,
@@ -1022,9 +1289,9 @@ Return JSON with this structure:
     percentage: Math.round((score / markValue) * 100),
     aoBreakdown: {
       ao1: { score: ao1Score, max: 2, feedback: "Identification of core business principles." },
-      ao2: { score: ao2Score, max: markValue === 12 ? 3 : 2, feedback: appScan.passed ? `Applied case keywords: ${appScan.foundWords.join(", ")}` : "No specific case details detected." },
-      ao3: { score: ao3Score, max: 4, feedback: `Cause-and-effect reasoning assessed (${causalMatches} causal connectives found).` },
-      ...(markValue === 12 ? { ao4: { score: ao4Score, max: 3, feedback: evalScan.passed ? `Evaluative judgment detected (${evalScan.foundWords.join(", ")}).` : "Lacks justified recommendation." } } : {}),
+      ao2: { score: ao2Score, max: ao2Max, feedback: appScan.passed ? `Applied case keywords: ${appScan.foundWords.join(", ")}` : "No specific case details detected." },
+      ao3: { score: ao3Score, max: ao3Max, feedback: `Cause-and-effect reasoning assessed (${p2CausalCount} causal connectives found).` },
+      ...(markValue === 12 ? { ao4: { score: ao4Score, max: 3, feedback: p2Ao4Feedback } } : {}),
     },
     strengths,
     improvements,

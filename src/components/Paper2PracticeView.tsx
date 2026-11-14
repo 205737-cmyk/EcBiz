@@ -1491,10 +1491,22 @@ export function Paper2PracticeView({
                     </p>
                   </div>
 
-                  <div className="p-3 rounded-xl bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800">
+                  <div
+                    className={`p-3 rounded-xl border ${
+                      currentEval.aoBreakdown.ao2.score === 0 && currentEval.aoBreakdown.ao2.max > 0
+                        ? "bg-rose-50/70 dark:bg-rose-950/20 border-rose-200 dark:border-rose-900"
+                        : "bg-white dark:bg-neutral-900 border-neutral-200 dark:border-neutral-800"
+                    }`}
+                  >
                     <div className="flex items-center justify-between text-xs font-bold text-neutral-800 dark:text-neutral-200 mb-1">
                       <span>AO2: Application</span>
-                      <span className="font-mono text-[#0F2042] dark:text-[#38BDF8]">
+                      <span
+                        className={`font-mono ${
+                          currentEval.aoBreakdown.ao2.score === 0 && currentEval.aoBreakdown.ao2.max > 0
+                            ? "text-rose-600 dark:text-rose-400"
+                            : "text-[#0F2042] dark:text-[#38BDF8]"
+                        }`}
+                      >
                         {currentEval.aoBreakdown.ao2.score} / {currentEval.aoBreakdown.ao2.max}
                       </span>
                     </div>
@@ -1516,10 +1528,26 @@ export function Paper2PracticeView({
                   </div>
 
                   {currentEval.aoBreakdown.ao4 && (
-                    <div className="p-3 rounded-xl bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800">
+                    <div
+                      className={`p-3 rounded-xl border ${
+                        currentEval.aoBreakdown.ao4.score === 0
+                          ? "bg-rose-50/70 dark:bg-rose-950/20 border-rose-200 dark:border-rose-900"
+                          : currentEval.aoBreakdown.ao4.score < currentEval.aoBreakdown.ao4.max
+                          ? "bg-amber-50/60 dark:bg-amber-950/20 border-amber-200 dark:border-amber-900"
+                          : "bg-emerald-50/60 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-900"
+                      }`}
+                    >
                       <div className="flex items-center justify-between text-xs font-bold text-neutral-800 dark:text-neutral-200 mb-1">
                         <span>AO4: Evaluation</span>
-                        <span className="font-mono text-[#0F2042] dark:text-[#38BDF8]">
+                        <span
+                          className={`font-mono ${
+                            currentEval.aoBreakdown.ao4.score === 0
+                              ? "text-rose-600 dark:text-rose-400"
+                              : currentEval.aoBreakdown.ao4.score < currentEval.aoBreakdown.ao4.max
+                              ? "text-amber-700 dark:text-amber-400"
+                              : "text-emerald-700 dark:text-emerald-400"
+                          }`}
+                        >
                           {currentEval.aoBreakdown.ao4.score} / {currentEval.aoBreakdown.ao4.max}
                         </span>
                       </div>

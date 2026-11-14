@@ -34,9 +34,9 @@ interface ParsedConcept {
   segments: Segment[];
 }
 
-const MAX_GAPS = 6;
-const MAX_GAPS_PER_CONCEPT = 2;
-const DECOY_COUNT = 2;
+const MAX_GAPS = 12;
+const MAX_GAPS_PER_CONCEPT = 3;
+const MIN_DECOY_COUNT = 5;
 
 const DECOY_POOL = [
   "opportunity cost",
@@ -59,6 +59,30 @@ const DECOY_POOL = [
   "customer loyalty",
   "net profit",
   "market research",
+  "sole trader",
+  "unlimited liability",
+  "limited liability",
+  "economies of scale",
+  "span of control",
+  "chain of command",
+  "autocratic",
+  "democratic",
+  "job rotation",
+  "job enrichment",
+  "piece rates",
+  "price skimming",
+  "penetration pricing",
+  "focus group",
+  "batch production",
+  "flow production",
+  "lean production",
+  "working capital",
+  "acid test",
+  "appreciation",
+  "depreciation",
+  "import tariff",
+  "import quota",
+  "pressure group",
 ];
 
 function hashString(value: string): number {
@@ -107,14 +131,45 @@ function normalise(value: string | undefined): string {
 }
 
 export function WordDropExercise({ lesson }: { lesson: InteractiveLesson }) {
-  const { concepts, gaps, words } = useMemo(() => {
-    const builtGaps: Gap[] = [];
+  const { concepts, gaps, words, decoyCount } = useMemo(() => {
+    const splitConcepts = lesson.concepts.map((concept) => ({
+      concept,
+      parts: splitText(concept.text),
+    }));
+
+    // Round-robin pass across all concept bullets so every bullet (1, 2, 3, 4, 5...) gets gaps evenly.
+    const selectedTermIndices = splitConcepts.map(() => new Set<number>());
     const seenAnswers = new Set<string>();
-    const parsed: ParsedConcept[] = [];
     let budget = MAX_GAPS;
 
-    for (const concept of lesson.concepts) {
-      const parts = splitText(concept.text);
+    for (let round = 0; round < MAX_GAPS_PER_CONCEPT && budget > 0; round += 1) {
+      let pickedAnyThisRound = false;
+
+      splitConcepts.forEach(({ parts }, conceptIdx) => {
+        if (budget <= 0) return;
+
+        let termIndex = 0;
+        for (const part of parts) {
+          if (part.kind !== "term") continue;
+          const norm = normalise(part.value);
+          if (!selectedTermIndices[conceptIdx].has(termIndex) && !seenAnswers.has(norm)) {
+            selectedTermIndices[conceptIdx].add(termIndex);
+            seenAnswers.add(norm);
+            budget -= 1;
+            pickedAnyThisRound = true;
+            break;
+          }
+          termIndex += 1;
+        }
+      });
+
+      if (!pickedAnyThisRound) break;
+    }
+
+    const builtGaps: Gap[] = [];
+    const parsed: ParsedConcept[] = [];
+
+    splitConcepts.forEach(({ concept, parts }, conceptIdx) => {
       let termIndex = 0;
       const segments: Segment[] = [];
 
@@ -124,16 +179,9 @@ export function WordDropExercise({ lesson }: { lesson: InteractiveLesson }) {
           continue;
         }
 
-        const canBeGap =
-          budget > 0 &&
-          termIndex < MAX_GAPS_PER_CONCEPT &&
-          !seenAnswers.has(normalise(part.value));
-
-        if (canBeGap) {
+        if (selectedTermIndices[conceptIdx].has(termIndex)) {
           const gap: Gap = { id: `${concept.id}-gap-${termIndex}`, answer: part.value };
           builtGaps.push(gap);
-          seenAnswers.add(normalise(part.value));
-          budget -= 1;
           segments.push({ kind: "blank", value: part.value, gapId: gap.id });
         } else {
           segments.push({ kind: "term", value: part.value });
@@ -143,16 +191,21 @@ export function WordDropExercise({ lesson }: { lesson: InteractiveLesson }) {
       }
 
       parsed.push({ id: concept.id, lead: concept.lead, segments });
-    }
+    });
 
     const answers = builtGaps.map((gap) => gap.answer);
-    const decoys = DECOY_POOL.filter(
+    const decoyTarget = Math.max(MIN_DECOY_COUNT, Math.ceil(builtGaps.length * 0.5));
+    const availableDecoys = DECOY_POOL.filter(
       (word) => !answers.some((answer) => normalise(answer) === normalise(word)),
-    ).slice(0, DECOY_COUNT);
+    );
+    const decoys = seededShuffle(
+      availableDecoys,
+      hashString(`${lesson.id}-decoys`),
+    ).slice(0, decoyTarget);
 
     const bank = seededShuffle([...answers, ...decoys], hashString(lesson.id));
 
-    return { concepts: parsed, gaps: builtGaps, words: bank };
+    return { concepts: parsed, gaps: builtGaps, words: bank, decoyCount: decoys.length };
   }, [lesson]);
 
   const [assignments, setAssignments] = useState<Record<string, string>>({});
@@ -215,7 +268,7 @@ export function WordDropExercise({ lesson }: { lesson: InteractiveLesson }) {
             </h3>
             <p className="mt-0.5 flex flex-wrap items-center gap-1 text-[11px] text-[var(--surface-muted,#4b5c54)]">
               <MousePointerClick className="h-3 w-3 shrink-0" />
-              Drag a word, or tap a word then tap a gap. Two extra words are decoys.
+              Drag a word, or tap a word then tap a gap. {decoyCount} extra words are decoys.
             </p>
           </div>
         </div>

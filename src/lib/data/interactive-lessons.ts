@@ -374,7 +374,7 @@ export const LESSON_SECTIONS: LessonSection[] = [
           {
             id: "2.2-c4",
             lead: "Management and delegation",
-            text: "Managers plan, organise, coordinate, command and control. [[Delegation]] passes authority to subordinates while responsibility remains with the manager; it develops staff but can cause inconsistency.",
+            text: "Managers plan, organise, coordinate, command and control. [[Delegation]] passes authority to subordinates while [[responsibility]] remains with the manager; it develops staff but can cause [[inconsistency]].",
           },
           {
             id: "2.2-c5",
@@ -420,7 +420,7 @@ export const LESSON_SECTIONS: LessonSection[] = [
           {
             id: "2.3-c1",
             lead: "Why communication matters",
-            text: "Effective communication ensures instructions are understood, decisions are implemented and [[customer service]] is consistent. Poor communication causes errors, conflict and wasted resources.",
+            text: "Effective communication ensures instructions are understood, decisions are implemented and [[customer service]] is consistent. Poor communication causes [[errors]], conflict and [[wasted resources]].",
           },
           {
             id: "2.3-c2",
@@ -480,7 +480,7 @@ export const LESSON_SECTIONS: LessonSection[] = [
           {
             id: "2.4-c2",
             lead: "Maslow's hierarchy",
-            text: "[[Maslow's hierarchy]] runs from physiological needs through safety, social, esteem and self-actualisation. Businesses can meet needs at each level, but the order is not rigid.",
+            text: "[[Maslow's hierarchy]] runs from [[physiological needs]] through safety, social, [[esteem]] and [[self-actualisation]]. Businesses can meet needs at each level, but the order is not rigid.",
           },
           {
             id: "2.4-c3",
@@ -544,12 +544,12 @@ export const LESSON_SECTIONS: LessonSection[] = [
           {
             id: "3.1-c2",
             lead: "Changing markets",
-            text: "Spending patterns shift with [[income]], age, technology, fashion and the economic climate. More competitors may force businesses to differentiate or lower prices.",
+            text: "Spending patterns shift with [[income]], age, [[technology]], fashion and the [[economic climate]]. More competitors may force businesses to differentiate or lower prices.",
           },
           {
             id: "3.1-c3",
             lead: "Market share",
-            text: "[[Market share]] = sales revenue of the business ÷ total market sales revenue × 100. It shows competitive strength but not necessarily profitability.",
+            text: "[[Market share]] = [[sales revenue]] of the business ÷ total market sales revenue × 100. It shows [[competitive strength]] but not necessarily profitability.",
           },
           {
             id: "3.1-c4",
@@ -600,17 +600,17 @@ export const LESSON_SECTIONS: LessonSection[] = [
           {
             id: "3.2-c3",
             lead: "Sampling",
-            text: "A sample is a group drawn from the target population. A larger, more [[representative sample]] improves reliability; a biased sample can make results misleading.",
+            text: "A [[sample]] is a group drawn from the [[target population]]. A larger, more [[representative sample]] improves reliability; a biased sample can make results misleading.",
           },
           {
             id: "3.2-c4",
             lead: "Secondary research",
-            text: "Secondary research uses existing data such as competitor websites, government statistics, market reports and trade magazines. It is often quicker and cheaper but may be outdated or not specific.",
+            text: "Secondary research uses existing data such as [[competitor websites]], [[government statistics]], [[market reports]] and trade magazines. It is often quicker and cheaper but may be [[outdated]] or not specific.",
           },
           {
             id: "3.2-c5",
             lead: "Accuracy",
-            text: "Accuracy depends on [[sample size]], sample bias, question wording, timing and the age of the data. Leading questions can distort responses.",
+            text: "Accuracy depends on [[sample size]], [[sample bias]], question wording, timing and the age of the data. [[Leading questions]] can distort responses.",
           },
         ],
         examTip:
@@ -660,7 +660,7 @@ export const LESSON_SECTIONS: LessonSection[] = [
           {
             id: "3.3-c4",
             lead: "Place",
-            text: "Distribution can be direct, through [[retailers]], wholesalers or agents. Each choice affects reach, cost and control over the customer experience.",
+            text: "Distribution can be direct, through [[retailers]], [[wholesalers]] or [[agents]]. Each choice affects reach, cost and control over the customer experience.",
           },
           {
             id: "3.3-c5",
@@ -759,7 +759,7 @@ export const LESSON_SECTIONS: LessonSection[] = [
           {
             id: "4.1-c1",
             lead: "Productivity",
-            text: "[[Labour productivity]] = total output ÷ number of workers (or worker-hours). Higher productivity lowers unit costs and improves competitiveness.",
+            text: "[[Labour productivity]] = [[total output]] ÷ number of workers (or worker-hours). Higher productivity lowers [[unit costs]] and improves competitiveness.",
           },
           {
             id: "4.1-c2",
@@ -815,7 +815,7 @@ export const LESSON_SECTIONS: LessonSection[] = [
           {
             id: "4.2-c2",
             lead: "Technology in services",
-            text: "Contactless payments, self-check-in and online booking improve speed and convenience, but depend on reliable systems and can reduce personal service.",
+            text: "[[Contactless payments]], self-check-in and [[online booking]] improve speed and convenience, but depend on reliable systems and can reduce [[personal service]].",
           },
           {
             id: "4.2-c3",
@@ -875,17 +875,17 @@ export const LESSON_SECTIONS: LessonSection[] = [
           {
             id: "4.3-c3",
             lead: "Break-even",
-            text: "[[Break-even output]] = fixed costs ÷ (selling price − variable cost per unit). At break-even, total revenue equals total cost and profit is zero.",
+            text: "[[Break-even output]] = [[fixed costs]] ÷ (selling price − variable cost per unit). At break-even, [[total revenue]] equals total cost and profit is zero.",
           },
           {
             id: "4.3-c4",
             lead: "Margin of safety",
-            text: "[[Margin of safety]] = actual output − break-even output. It shows how far sales can fall before a loss is made.",
+            text: "[[Margin of safety]] = [[actual output]] − break-even output. It shows how far sales can fall before a [[loss]] is made.",
           },
           {
             id: "4.3-c5",
             lead: "Limitations",
-            text: "Break-even analysis assumes constant prices and costs, one product and known demand. It is a planning aid, not a guarantee of [[profit]].",
+            text: "Break-even analysis assumes [[constant prices]] and costs, one product and [[known demand]]. It is a planning aid, not a guarantee of [[profit]].",
           },
         ],
         examTip:
@@ -985,7 +985,7 @@ export const LESSON_SECTIONS: LessonSection[] = [
           {
             id: "5.1-c2",
             lead: "Short versus long term",
-            text: "Short-term needs include stock and monthly bills; long-term needs include machinery, buildings and major expansion. The [[time period]] must match the source.",
+            text: "Short-term needs include [[stock]] and monthly bills; long-term needs include [[machinery]], buildings and major expansion. The [[time period]] must match the source.",
           },
           {
             id: "5.1-c3",
@@ -1000,7 +1000,7 @@ export const LESSON_SECTIONS: LessonSection[] = [
           {
             id: "5.1-c5",
             lead: "Choosing a source",
-            text: "Consider business size, legal form, amount, duration, existing loans, cost and purpose. A small sole trader may struggle to issue shares or obtain a large unsecured loan.",
+            text: "Consider [[business size]], [[legal form]], amount, duration, existing loans, cost and purpose. A small sole trader may struggle to issue shares or obtain a large [[unsecured loan]].",
           },
         ],
         examTip:
@@ -1050,12 +1050,12 @@ export const LESSON_SECTIONS: LessonSection[] = [
           {
             id: "5.2-c4",
             lead: "Remedies",
-            text: "Short-term fixes include an [[overdraft]], delaying supplier payments, asking customers to pay sooner, and delaying non-current asset purchases. These can harm relationships or growth.",
+            text: "Short-term fixes include an [[overdraft]], [[delaying supplier payments]], asking customers to pay sooner, and delaying [[non-current asset]] purchases. These can harm relationships or growth.",
           },
           {
             id: "5.2-c5",
             lead: "Working capital",
-            text: "[[Working capital]] = current assets − current liabilities. It funds day-to-day operations; too little risks insolvency, too much may be inefficient.",
+            text: "[[Working capital]] = [[current assets]] − [[current liabilities]]. It funds day-to-day operations; too little risks insolvency, too much may be inefficient.",
           },
         ],
         examTip:
@@ -1096,17 +1096,17 @@ export const LESSON_SECTIONS: LessonSection[] = [
           {
             id: "5.3-c3",
             lead: "Gross profit",
-            text: "[[Gross profit]] = revenue − cost of sales. It shows the margin earned before operating expenses.",
+            text: "[[Gross profit]] = [[revenue]] − [[cost of sales]]. It shows the margin earned before operating expenses.",
           },
           {
             id: "5.3-c4",
             lead: "Profit",
-            text: "[[Profit]] = gross profit − expenses. It is the bottom line available for owners, tax and retained earnings.",
+            text: "[[Profit]] = [[gross profit]] − [[expenses]]. It is the bottom line available for owners, tax and retained earnings.",
           },
           {
             id: "5.3-c5",
             lead: "Using the statement",
-            text: "Comparing years or product lines can reveal rising costs, pricing problems or weak [[expenses]] control. Profit alone does not show cash or assets.",
+            text: "Comparing years or product lines can reveal rising costs, [[pricing problems]] or weak [[expenses]] control. Profit alone does not show [[cash]] or assets.",
           },
         ],
         examTip:
@@ -1157,7 +1157,7 @@ export const LESSON_SECTIONS: LessonSection[] = [
           {
             id: "5.4-c5",
             lead: "Users and limitations",
-            text: "Owners, managers, employees, lenders, suppliers and government use accounts. Comparisons are limited by different accounting policies, [[historic cost]] and non-financial factors.",
+            text: "Owners, managers, employees, lenders, suppliers and government use accounts. Comparisons are limited by different [[accounting policies]], [[historic cost]] and [[non-financial factors]].",
           },
         ],
         examTip:
@@ -1217,7 +1217,7 @@ export const LESSON_SECTIONS: LessonSection[] = [
           {
             id: "6.1-c5",
             lead: "Responding to a downturn",
-            text: "Firms may cut costs, delay expansion, change product mix, negotiate supplier terms or target different segments during a [[downturn]].",
+            text: "Firms may cut costs, delay expansion, [[change product mix]], [[negotiate supplier terms]] or target different segments during a [[downturn]].",
           },
         ],
         examTip:
@@ -1317,12 +1317,12 @@ export const LESSON_SECTIONS: LessonSection[] = [
           {
             id: "6.3-c3",
             lead: "How to respond",
-            text: "Options include [[renewable energy]], reducing waste, reusing and recycling, designing eco-friendly products and packaging, and auditing suppliers.",
+            text: "Options include [[renewable energy]], reducing waste, [[reusing and recycling]], designing [[eco-friendly products]] and packaging, and auditing suppliers.",
           },
           {
             id: "6.3-c4",
             lead: "Legal controls",
-            text: "Environmental law can control what is produced, how and where it is produced, and may impose fines or [[compliance costs]]. Benefits include cleaner outcomes and a level playing field.",
+            text: "Environmental law can control what is produced, how and where it is produced, and may impose [[fines]] or [[compliance costs]]. Benefits include cleaner outcomes and a level playing field.",
           },
         ],
         examTip:
@@ -1353,7 +1353,7 @@ export const LESSON_SECTIONS: LessonSection[] = [
           {
             id: "6.4-c1",
             lead: "Ethical issues",
-            text: "Ethical concerns include [[child labour]], fair wages, fair prices to suppliers, animal welfare and using suppliers that damage the environment.",
+            text: "Ethical concerns include [[child labour]], [[fair wages]], fair prices to suppliers, [[animal welfare]] and using suppliers that damage the environment.",
           },
           {
             id: "6.4-c2",
@@ -1363,7 +1363,7 @@ export const LESSON_SECTIONS: LessonSection[] = [
           {
             id: "6.4-c3",
             lead: "Advantages and disadvantages",
-            text: "Ethical behaviour can improve [[reputation]], attract customers and employees, and reduce legal risk, but may increase costs and put the firm at a short-term price disadvantage.",
+            text: "Ethical behaviour can improve [[reputation]], attract customers and employees, and reduce [[legal risk]], but may increase costs and put the firm at a short-term [[price disadvantage]].",
           },
           {
             id: "6.4-c4",
@@ -1373,7 +1373,7 @@ export const LESSON_SECTIONS: LessonSection[] = [
           {
             id: "6.4-c5",
             lead: "Business response",
-            text: "Firms may engage with pressure groups, publish transparent reports, change suppliers or challenge claims. Ignoring legitimate concerns can escalate reputational damage.",
+            text: "Firms may engage with pressure groups, publish [[transparent reports]], [[change suppliers]] or challenge claims. Ignoring legitimate concerns can escalate [[reputational damage]].",
           },
         ],
         examTip:

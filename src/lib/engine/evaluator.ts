@@ -5,7 +5,14 @@ import {
   QuestionRubric,
   RuleEnforcementResult,
 } from "../types";
-import { evaluateEssayWebLLM, WebLLMEvaluationError } from "./webllm";
+import {
+  evaluateEssayWebLLM,
+  formatRulePreScanForPrompt,
+  getActiveQwenConfig,
+  runQwenChatCompletion,
+  RulePreScanContext,
+  WebLLMEvaluationError,
+} from "./webllm";
 import { Paper1DeterministicRules } from "../data/paper1-database";
 
 export interface EvaluatorInput {
@@ -267,6 +274,14 @@ const STRONG_CAUSAL_CHAINS = [
   "which raises",
   "which improves",
   "which attracts",
+  "which avoids",
+  "which prevents",
+  "which protects",
+  "which maintains",
+  "which preserves",
+  "which ensures",
+  "which allows",
+  "which enables",
   "leading to",
   "so that",
   "thereby",
@@ -766,9 +781,14 @@ export async function evaluateStudentEssay(
     // Relevance signal: did candidate actually address the question's mark scheme or domain?
     const hasMarkSchemeHit = knowledgeEval.matchedCount >= 1 || knowledgeEval.domainOverlapCount >= 2;
     const hasWeakRelevance = syllabusTermCount >= 1 || knowledgeEval.domainOverlapCount >= 1;
+    const promptLower = input.questionPrompt.toLowerCase();
+    const nonPromptAppWords = appScan.foundWords.filter(
+      (w) => /\d/.test(w) || !promptLower.includes(w.toLowerCase())
+    );
 
     // --- AO1 (Knowledge, max usually 2) ---
     let ao1Ceiling = 0;
+    let ao1Floor = 0;
     if (rubric.ao1Max > 0) {
       if (calcCheck.isCalculation) {
         if (calcCheck.expectedOutputs > 0) {
@@ -778,32 +798,34 @@ export async function evaluateStudentEssay(
               : calcCheck.matchedOutputs >= 1 || calcCheck.hasWorking
               ? Math.max(1, Math.min(rubric.ao1Max, Math.round(rubric.ao1Max * 0.5)))
               : 0;
+          ao1Floor = ao1Ceiling;
         } else {
           ao1Ceiling = calcCheck.hasWorking ? Math.max(1, Math.round(rubric.ao1Max * 0.5)) : 0;
+          ao1Floor = ao1Ceiling;
         }
       } else if (marks <= 2) {
-        // 2-mark Define/State: 2/2 ONLY if full definition/both elements matched; 1/2 for partial concept
-        if (knowledgeEval.isFullMatch && wordCount >= 8) {
-          ao1Ceiling = rubric.ao1Max;
-        } else if (
-          knowledgeEval.matchedCount >= 1 &&
-          knowledgeEval.domainOverlapCount >= 2 &&
-          wordCount >= 10
+        // 2-mark Define/State: 2/2 ONLY if full definition/both concepts matched; 1/2 for partial concept
+        if (
+          (knowledgeEval.isFullMatch && wordCount >= 7) ||
+          (knowledgeEval.matchedCount >= 1 && knowledgeEval.domainOverlapCount >= 2 && wordCount >= 8) ||
+          (knowledgeEval.domainOverlapCount >= 2 && syllabusTermCount >= 2 && wordCount >= 10)
         ) {
           ao1Ceiling = rubric.ao1Max;
+          ao1Floor = knowledgeEval.isFullMatch ? rubric.ao1Max : 1;
         } else if (
           hasMarkSchemeHit ||
-          (knowledgeEval.domainOverlapCount >= 1 && wordCount >= 7) ||
-          (syllabusTermCount >= 1 && wordCount >= 7) ||
-          (llmScores?.AO1 !== undefined && llmScores.AO1 >= 1 && wordCount >= 7)
+          (knowledgeEval.domainOverlapCount >= 1 && wordCount >= 5) ||
+          (syllabusTermCount >= 1 && wordCount >= 5) ||
+          (llmScores?.AO1 !== undefined && llmScores.AO1 >= 1 && wordCount >= 5)
         ) {
           ao1Ceiling = Math.min(rubric.ao1Max, Math.max(1, Math.round(rubric.ao1Max * 0.5)));
+          ao1Floor = 1;
         } else {
           ao1Ceiling = 0;
         }
       } else {
-        // 4m / 6m / 8m+: 1 mark per distinct syllabus point (need 2+ points OR broad domain alignment + sufficient length)
-        const minWordsFullAo1 = marks >= 8 ? 38 : marks >= 6 ? 30 : 20;
+        // 4m / 6m / 8m+: 1 mark per distinct syllabus point (need 2+ points OR broad domain alignment)
+        const minWordsFullAo1 = marks >= 8 ? 32 : marks >= 6 ? 26 : 16;
         if (
           knowledgeEval.matchedCount >= 2 ||
           (knowledgeEval.isFullMatch && wordCount >= minWordsFullAo1) ||
@@ -813,12 +835,19 @@ export async function evaluateStudentEssay(
             wordCount >= minWordsFullAo1)
         ) {
           ao1Ceiling = rubric.ao1Max;
+          ao1Floor =
+            knowledgeEval.matchedCount >= 2 ||
+            (knowledgeEval.matchedCount >= 1 && knowledgeEval.domainOverlapCount >= 5 && wordCount >= minWordsFullAo1)
+              ? rubric.ao1Max
+              : 1;
         } else if (
-          (hasMarkSchemeHit && wordCount >= 10) ||
-          (syllabusTermCount >= 2 && wordCount >= 14) ||
-          (llmScores?.AO1 !== undefined && llmScores.AO1 >= 1 && hasWeakRelevance && wordCount >= 10)
+          (hasMarkSchemeHit && wordCount >= 8) ||
+          (syllabusTermCount >= 2 && wordCount >= 10) ||
+          (knowledgeEval.domainOverlapCount >= 1 && syllabusTermCount >= 1 && wordCount >= 10) ||
+          (llmScores?.AO1 !== undefined && llmScores.AO1 >= 1 && hasWeakRelevance && wordCount >= 8)
         ) {
           ao1Ceiling = Math.min(rubric.ao1Max, Math.max(1, Math.round(rubric.ao1Max * 0.5)));
+          ao1Floor = hasMarkSchemeHit || syllabusTermCount >= 2 ? 1 : 0;
         } else {
           ao1Ceiling = 0;
         }
@@ -830,15 +859,22 @@ export async function evaluateStudentEssay(
 
     // --- AO2 (Application, max usually 2) ---
     let ao2Ceiling = 0;
+    let ao2Floor = 0;
     if (rubric.ao2Max > 0 && onTopic) {
       if (ao2CappedToZero || (requiresApp && !appScan.passed)) {
         ao2Ceiling = 0;
       } else if (requiresApp) {
-        const minWordsFullAo2 = marks >= 8 ? 40 : marks >= 6 ? 32 : 22;
-        if (appScan.foundWords.length >= 2 && wordCount >= minWordsFullAo2) {
+        const minWordsFullAo2 = marks >= 8 ? 38 : marks >= 6 ? 30 : 20;
+        // Full 2/2 AO2 requires >= 2 distinct non-prompt case facts (or 3+ total matches including >= 2 non-prompt)
+        if (
+          nonPromptAppWords.length >= 2 &&
+          wordCount >= minWordsFullAo2
+        ) {
           ao2Ceiling = rubric.ao2Max;
+          ao2Floor = nonPromptAppWords.length >= 2 ? rubric.ao2Max : 1;
         } else if (appScan.foundWords.length >= 1 && wordCount >= 10) {
           ao2Ceiling = Math.min(rubric.ao2Max, Math.max(1, rubric.ao2Max - 1));
+          ao2Floor = 1;
         }
       } else if (llmScores?.AO2 !== undefined) {
         ao2Ceiling = wordCount >= 25 ? Math.min(rubric.ao2Max, llmScores.AO2) : Math.min(1, llmScores.AO2);
@@ -885,11 +921,17 @@ export async function evaluateStudentEssay(
       }
     }
 
-    // Combine with Qwen's judgment cleanly: never exceed strict Cambridge ceiling,
-    // and respect Qwen's lower score unless strong deterministic evidence justifies the ceiling
-    const reconcile = (ceiling: number, llmVal: number | undefined, strongEvidence: boolean): number => {
+    // Combine Qwen's judgment with Cambridge floors & ceilings:
+    // never exceed strict ceiling, and never drop below proven deterministic floor
+    const reconcile = (
+      ceiling: number,
+      floor: number,
+      llmVal: number | undefined,
+      strongEvidence: boolean
+    ): number => {
+      const safeFloor = Math.min(ceiling, floor);
       if (llmVal === undefined) return ceiling;
-      const boundedLlm = Math.min(ceiling, Math.max(0, llmVal));
+      const boundedLlm = Math.min(ceiling, Math.max(safeFloor, llmVal));
       if (boundedLlm < ceiling && !strongEvidence) {
         return boundedLlm;
       }
@@ -898,21 +940,27 @@ export async function evaluateStudentEssay(
 
     const finalAo1 = reconcile(
       ao1Ceiling,
+      ao1Floor,
       llmScores?.AO1,
-      knowledgeEval.matchedCount >= 2 || (calcCheck.isCalculation && calcCheck.matchedOutputs >= calcCheck.expectedOutputs && calcCheck.expectedOutputs > 0)
+      knowledgeEval.matchedCount >= 2 ||
+        (knowledgeEval.matchedCount >= 1 && knowledgeEval.domainOverlapCount >= 5 && wordCount >= 32) ||
+        (calcCheck.isCalculation && calcCheck.matchedOutputs >= calcCheck.expectedOutputs && calcCheck.expectedOutputs > 0)
     );
     const finalAo2 = reconcile(
       ao2Ceiling,
+      ao2Floor,
       llmScores?.AO2,
-      appScan.foundWords.length >= 3 && wordCount >= 35
+      nonPromptAppWords.length >= 2 && wordCount >= 35
     );
     const finalAo3 = reconcile(
       ao3Ceiling,
+      0,
       llmScores?.AO3,
       causalScan.strongChains >= 2 && wordCount >= 45
     );
     const finalAo4 = reconcile(
       ao4Ceiling,
+      0,
       llmScores?.AO4,
       evalScan.judgmentCount >= 1 && evalScan.qualifierCount >= 1 && causalScan.strongChains >= 1 && wordCount >= 60
     );
@@ -944,12 +992,26 @@ export async function evaluateStudentEssay(
         input.caseContext ? `\nContext / Case Scenario:\n${input.caseContext}` : ""
       }`;
 
+      const rulePreScan: RulePreScanContext = {
+        appWordsRequired: effectiveAppWords || [],
+        appWordsFound: appScan.foundWords,
+        ao2CappedToZero,
+        causalChainsMatched: causalScan.matchedChains,
+        strongCausalCount: causalScan.strongChains,
+        basicReasonCount: causalScan.basicReasons,
+        evalWordsFound: evalScan.foundWords,
+        evalJudgmentCount: evalScan.judgmentCount,
+        evalQualifierCount: evalScan.qualifierCount,
+        ao4CappedToZero,
+      };
+
       const llmResult = await evaluateEssayWebLLM({
         essayText: answer,
         examQuestion,
         markScheme: markSchemeLines,
         maxMarks: marks,
         engine: webllmEngine,
+        rulePreScan,
       });
 
       const { finalAo1, finalAo2, finalAo3, finalAo4 } = computeStrictCeilings(llmResult.ao_scores);
@@ -1029,7 +1091,11 @@ export async function evaluateStudentEssay(
         }
       }
 
-      let examinerNotes = `[Qwen 3.5 0.8B Strict 0264 Examiner] Awarded ${totalScore}/${marks} marks (${percentage}%).`;
+      const activeModelShortLabel =
+        webllmEngine?.tier
+          ? getActiveQwenConfig(webllmEngine.tier).shortLabel
+          : getActiveQwenConfig().shortLabel;
+      let examinerNotes = `[${activeModelShortLabel} Strict 0264 Examiner] Awarded ${totalScore}/${marks} marks (${percentage}%).`;
       if (finalAo1 === 0) {
         examinerNotes += " Key syllabus knowledge points from the mark scheme were missing.";
       }
@@ -1256,7 +1322,7 @@ export interface Paper2EvaluationResult {
 }
 
 /**
- * Strict Cambridge 0264 Paper 2 Case Study Examiner (Local Qwen 3.5 0.8B + Mark Scheme Enforcement)
+ * Strict Cambridge 0264 Paper 2 Case Study Examiner (Local Qwen 3.5 2B / 0.8B Lite + Mark Scheme Enforcement)
  */
 export async function evaluatePaper2Answer(
   input: Paper2EvaluatorInput
@@ -1344,6 +1410,7 @@ export async function evaluatePaper2Answer(
   }) => {
     // --- AO1 (max 2) ---
     let ao1Ceiling = 0;
+    let ao1Floor = 0;
     if (calcCheck.isCalculation && calcCheck.expectedOutputs > 0) {
       ao1Ceiling =
         calcCheck.matchedOutputs >= calcCheck.expectedOutputs
@@ -1351,30 +1418,46 @@ export async function evaluatePaper2Answer(
           : calcCheck.matchedOutputs >= 1 || calcCheck.hasWorking
           ? 1
           : 0;
+      ao1Floor = ao1Ceiling;
     } else if (
-      p2WordCount >= 40 &&
+      p2WordCount >= 35 &&
       (knowledgeEval.isFullMatch || (knowledgeEval.domainOverlapCount >= 4 && syllabusTermCount >= 2))
     ) {
       ao1Ceiling = 2;
+      ao1Floor = knowledgeEval.isFullMatch ? 2 : 1;
     } else if (
-      p2WordCount >= 15 &&
+      p2WordCount >= 12 &&
       (knowledgeEval.matchedCount >= 1 || knowledgeEval.domainOverlapCount >= 2 || syllabusTermCount >= 2)
     ) {
       ao1Ceiling = 1;
+      ao1Floor = 1;
     }
 
     const onTopic = ao1Ceiling > 0 || (llm?.ao1 !== undefined && llm.ao1 >= 1 && syllabusTermCount >= 1);
 
     // --- AO2 (max 3 for 12m, 2 for 8m) ---
     let ao2Ceiling = 0;
+    let ao2Floor = 0;
     if (onTopic && effectiveAppWords.length > 0 && appScan.passed) {
       if (markValue === 12) {
-        if (appScan.foundWords.length >= 3 && p2WordCount >= 70) ao2Ceiling = 3;
-        else if (appScan.foundWords.length >= 2 && p2WordCount >= 45) ao2Ceiling = 2;
-        else ao2Ceiling = 1;
+        if (appScan.foundWords.length >= 3 && p2WordCount >= 70) {
+          ao2Ceiling = 3;
+          ao2Floor = 2;
+        } else if (appScan.foundWords.length >= 2 && p2WordCount >= 45) {
+          ao2Ceiling = 2;
+          ao2Floor = 1;
+        } else {
+          ao2Ceiling = 1;
+          ao2Floor = 1;
+        }
       } else {
-        if (appScan.foundWords.length >= 2 && p2WordCount >= 40) ao2Ceiling = 2;
-        else ao2Ceiling = 1;
+        if (appScan.foundWords.length >= 2 && p2WordCount >= 40) {
+          ao2Ceiling = 2;
+          ao2Floor = 1;
+        } else {
+          ao2Ceiling = 1;
+          ao2Floor = 1;
+        }
       }
     } else if (onTopic && effectiveAppWords.length === 0 && llm?.ao2 !== undefined) {
       ao2Ceiling = p2WordCount >= 45 ? Math.min(ao2Max, llm.ao2) : Math.min(1, llm.ao2);
@@ -1413,20 +1496,27 @@ export async function evaluatePaper2Answer(
       }
     }
 
-    const reconcile = (ceiling: number, llmVal: number | undefined, strongEvidence: boolean): number => {
+    const reconcile = (
+      ceiling: number,
+      floor: number,
+      llmVal: number | undefined,
+      strongEvidence: boolean
+    ): number => {
+      const safeFloor = Math.min(ceiling, floor);
       if (llmVal === undefined || !Number.isFinite(llmVal)) return ceiling;
-      const clamped = Math.min(ceiling, Math.max(0, Math.round(llmVal)));
+      const clamped = Math.min(ceiling, Math.max(safeFloor, Math.round(llmVal)));
       if (clamped < ceiling && !strongEvidence) return clamped;
       return ceiling;
     };
 
-    let ao1Score = reconcile(ao1Ceiling, llm?.ao1, knowledgeEval.isFullMatch && p2WordCount >= 45);
-    let ao2Score = reconcile(ao2Ceiling, llm?.ao2, appScan.foundWords.length >= 3 && p2WordCount >= 65);
-    let ao3Score = reconcile(ao3Ceiling, llm?.ao3, causalScan.strongChains >= 3 && p2WordCount >= 75);
+    let ao1Score = reconcile(ao1Ceiling, ao1Floor, llm?.ao1, knowledgeEval.isFullMatch && p2WordCount >= 40);
+    let ao2Score = reconcile(ao2Ceiling, ao2Floor, llm?.ao2, appScan.foundWords.length >= 3 && p2WordCount >= 65);
+    let ao3Score = reconcile(ao3Ceiling, 0, llm?.ao3, causalScan.strongChains >= 3 && p2WordCount >= 75);
     let ao4Score =
       markValue === 12
         ? reconcile(
             ao4Ceiling,
+            0,
             llm?.ao4,
             evalScan.judgmentCount >= 1 && evalScan.qualifierCount >= 1 && causalScan.strongChains >= 1 && p2WordCount >= 90
           )
@@ -1445,17 +1535,35 @@ export async function evaluatePaper2Answer(
     return { ao1Score, ao2Score, ao3Score, ao4Score, totalScore };
   };
 
-  // 1. Try Qwen 3.5 0.8B Local AI Evaluation if engine available
+  // 1. Try Qwen 3.5 (2B / 0.8B Lite) Local AI Evaluation if engine available
   if (webllmEngine) {
     try {
-      const systemPrompt = `You are Qwen 3.5 0.8B functioning as a STRICT Cambridge IGCSE Business Studies (0264 / 0450) Senior Examiner grading Paper 2.
-Never be generous or award full marks easily. Apply strict 0264 Level descriptors:
+      const p2ActiveCfg = getActiveQwenConfig(webllmEngine.tier);
+      const p2PreScan: RulePreScanContext = {
+        appWordsRequired: effectiveAppWords,
+        appWordsFound: appScan.foundWords,
+        ao2CappedToZero: effectiveAppWords.length > 0 && !appScan.passed,
+        causalChainsMatched: causalScan.matchedChains,
+        strongCausalCount: causalScan.strongChains,
+        basicReasonCount: causalScan.basicReasons,
+        evalWordsFound: evalScan.foundWords,
+        evalJudgmentCount: evalScan.judgmentCount,
+        evalQualifierCount: evalScan.qualifierCount,
+        ao4CappedToZero: markValue === 12 && !evalScan.passed,
+      };
+      const p2PreScanBlock = formatRulePreScanForPrompt(p2PreScan);
+
+      const systemPrompt = `You are ${p2ActiveCfg.shortLabel} functioning as a calibrated Cambridge IGCSE Business Studies (0264 / 0450) Senior Examiner grading Paper 2.
+Award credit fairly for every valid knowledge/application point shown (do NOT give 0 if valid business points are written), and apply strict 0264 Level descriptors:
 For 12-mark questions (AO1 max 2, AO2 max 3, AO3 max 4, AO4 max 3):
 - Level 3 (9-12 marks): Detailed discussion of ALL options in context (3+ specific case facts), multi-step causal chains, and a balanced justified recommendation.
 - Level 2 (5-8 marks): Applied analysis in context, weak/missing recommendation.
-- Level 1 (1-4 marks): Generic/outline points or NO case context applied.
+- Level 1 (1-4 marks): Generic/outline points or basic knowledge with limited context.
 For 8-mark questions (AO1 max 2, AO2 max 2, AO3 max 4, no AO4).
-Output strictly JSON matching the requested schema.`;
+
+${p2PreScanBlock}
+
+Output strictly JSON matching the requested schema — no markdown wrappers or non-JSON text.`;
 
       const userPrompt = `### QUESTION ${questionNumber} (${markValue} marks)
 ${questionText}
@@ -1473,7 +1581,7 @@ ${effectiveAppWords.join(", ")}
 ${answer}
 
 ### TASK
-Grade strictly against the 0264 mark scheme. Brief, one-sided, or unapplied answers MUST lose marks.
+Grade fairly and strictly against the 0264 mark scheme and Website Rule Engine pre-scan (reward valid knowledge/application with 1-4 marks even if analysis/evaluation are missing).
 Return JSON:
 {
   "marks_awarded": <number 0..${markValue}>,
@@ -1491,16 +1599,13 @@ Return JSON:
   "examiner_notes": <string>
 }`;
 
-      const completion = await webllmEngine.chat.completions.create({
-        messages: [
-          { role: "system", content: systemPrompt },
-          { role: "user", content: userPrompt },
-        ],
-        temperature: 0.1,
-        max_tokens: 480,
+      const raw = await runQwenChatCompletion({
+        engine: webllmEngine,
+        systemPrompt,
+        userPrompt,
+        maxNewTokens: 480,
       });
 
-      const raw = completion.choices[0]?.message?.content;
       if (raw && raw.trim()) {
         const jsonMatch = raw.match(/\{[\s\S]*\}/);
         if (jsonMatch) {
@@ -1613,7 +1718,7 @@ Return JSON:
             },
             strengths,
             improvements: improvements.length > 0 ? improvements : ["Maintain precise focus on Appendices 1–3."],
-            examinerNotes: `[Qwen 3.5 0.8B Strict 0264 Examiner] Awarded ${totalScore}/${markValue} marks (${finalLevel}).${
+            examinerNotes: `[${getActiveQwenConfig(webllmEngine.tier).shortLabel} Strict 0264 Examiner] Awarded ${totalScore}/${markValue} marks (${finalLevel}).${
               markValue === 12 && ao4Score === 0
                 ? " AO4 Evaluation scored 0/3 because no justified evaluative judgment was found."
                 : ao2Score === 0

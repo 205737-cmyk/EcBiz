@@ -39,6 +39,10 @@ import {
   isQwenCachedLocally,
   setQwenCachedLocally,
   checkWebGPUSupport,
+  getLoadedQwenEngine,
+  getQwenStatusSnapshot,
+  QWEN_MODELS,
+  subscribeQwenStatus,
   WebLLMStatus,
 } from "../lib/engine/webllm";
 import {
@@ -117,31 +121,47 @@ export function Paper2PracticeView({
   const [searchQuery, setSearchQuery] = useState<string>("");
 
   // Qwen AI Engine State
-  const [webllmEngine, setWebllmEngine] = useState<any>(null);
+  const [webllmEngine, setWebllmEngine] = useState<any>(() => getLoadedQwenEngine());
   const [isWebGPUSupported, setIsWebGPUSupported] = useState<boolean>(true);
   const [isModelDownloaded, setIsModelDownloaded] = useState<boolean>(() => {
     return isQwenCachedLocally();
   });
   const [showDownloadPromptModal, setShowDownloadPromptModal] = useState<boolean>(false);
-  const [webllmStatus, setWebllmStatus] = useState<WebLLMStatus>({
-    isSupported: true,
-    isLoading: false,
-    isReady: false,
-    progressText: "",
-    progressPercent: 0,
-    error: null,
-  });
+  const [webllmStatus, setWebllmStatus] = useState<WebLLMStatus>(() => getQwenStatusSnapshot());
   const [isEvaluating, setIsEvaluating] = useState<boolean>(false);
 
   // Timer
   const [timerSeconds, setTimerSeconds] = useState<number>(0);
   const [timerActive, setTimerActive] = useState<boolean>(false);
 
-  // Check WebGPU capability on mount
+  // Check WebGPU capability and subscribe to global Qwen tier changes on mount
   useEffect(() => {
+    const unsubscribe = subscribeQwenStatus((status) => {
+      setWebllmStatus(status);
+      const loaded = getLoadedQwenEngine();
+      if (status.isReady && loaded) {
+        setWebllmEngine(loaded);
+        setIsModelDownloaded(true);
+      } else if (!status.isLoading) {
+        setWebllmEngine(loaded);
+      }
+    });
+
     checkWebGPUSupport().then((supported) => {
       setIsWebGPUSupported(supported);
+      if (supported && isQwenCachedLocally() && !getLoadedQwenEngine()) {
+        initializeWebLLM((status) => setWebllmStatus(status))
+          .then((engine) => {
+            if (engine) {
+              setWebllmEngine(engine);
+              setIsModelDownloaded(true);
+            }
+          })
+          .catch((err) => console.warn("Paper 2 local Qwen auto-init skipped:", err));
+      }
     });
+
+    return unsubscribe;
   }, []);
 
   // Timer interval
@@ -162,14 +182,15 @@ export function Paper2PracticeView({
     return `${m}:${s < 10 ? "0" : ""}${s}`;
   };
 
-  // Handler to start loading Qwen 3.5 0.8B
+  // Handler to start loading Qwen 3.5 (2B or automatic 0.8B Lite fallback)
   const handleDownloadQwenModel = async () => {
     try {
       setShowDownloadPromptModal(false);
+      const targetCfg = QWEN_MODELS[webllmStatus.activeTier];
       setWebllmStatus((prev) => ({
         ...prev,
         isLoading: true,
-        progressText: "Initiating Qwen 3.5 0.8B download...",
+        progressText: `Initiating ${targetCfg.shortLabel} download...`,
         progressPercent: 5,
       }));
 
@@ -177,31 +198,24 @@ export function Paper2PracticeView({
         setWebllmStatus(status);
         if (status.isReady) {
           setIsModelDownloaded(true);
-          setQwenCachedLocally(true);
+          setQwenCachedLocally(true, status.activeTier);
         }
       });
 
       setWebllmEngine(engine);
       setIsModelDownloaded(true);
-      setQwenCachedLocally(true);
-      setWebllmStatus({
-        isSupported: true,
-        isLoading: false,
-        isReady: true,
-        progressText: "Qwen 3.5 0.8B Cached and Ready",
-        progressPercent: 100,
-        error: null,
-      });
+      setQwenCachedLocally(true, engine.tier);
     } catch (err: any) {
       console.error("Failed to load Qwen model:", err);
-      setWebllmStatus({
+      setWebllmStatus((prev) => ({
+        ...prev,
         isSupported: false,
         isLoading: false,
         isReady: false,
         progressText: "Could not initialize WebGPU pipeline.",
         progressPercent: 0,
         error: err?.message || "WebGPU initialization failed.",
-      });
+      }));
     }
   };
 
@@ -220,6 +234,8 @@ export function Paper2PracticeView({
     setTimerActive(false);
 
     try {
+      const engineToUse = webllmEngine || getLoadedQwenEngine();
+
       const evalRes = await evaluatePaper2Answer({
         questionNumber: activeQuestion.number,
         questionText: activeQuestion.question_text,
@@ -229,7 +245,7 @@ export function Paper2PracticeView({
         validAppWords: activeQuestion.qwen_marking_keys?.valid_app_words || [],
         studentAnswer: text,
         caseMainStem: activeScenario.case_study_insert.main_stem,
-        webllmEngine: webllmEngine,
+        webllmEngine: engineToUse,
       });
 
       setEvaluations((prev) => ({ ...prev, [currentQuestionIdx]: evalRes }));
@@ -549,7 +565,7 @@ export function Paper2PracticeView({
             <button
               type="button"
               onClick={() => {
-                if (!webllmEngine) {
+                if (!webllmEngine && !getLoadedQwenEngine()) {
                   handleDownloadQwenModel();
                 }
               }}
@@ -560,17 +576,20 @@ export function Paper2PracticeView({
                   ? "bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-400 border-amber-300 dark:border-amber-800"
                   : "bg-white dark:bg-neutral-900 text-neutral-700 dark:text-neutral-300 border-neutral-300 dark:border-neutral-700 hover:bg-neutral-50"
               }`}
-              title="Local in-browser Qwen 3.5 0.8B AI model status"
+              title={
+                webllmStatus.fallbackReason ||
+                `Local in-browser ${QWEN_MODELS[webllmStatus.activeTier].label} WebGPU status`
+              }
             >
               <Cpu className="w-3.5 h-3.5" />
               <span>
                 {webllmEngine
-                  ? "Qwen 3.5 0.8B Active"
+                  ? webllmStatus.activeLabel
                   : isModelDownloaded
-                  ? "Qwen 3.5 0.8B Cached"
+                  ? `${QWEN_MODELS[webllmStatus.activeTier].shortLabel} Cached`
                   : webllmStatus.isLoading
-                  ? `Downloading (${webllmStatus.progressPercent}%)`
-                  : "Download Qwen 3.5 0.8B"}
+                  ? `Downloading ${QWEN_MODELS[webllmStatus.activeTier].shortLabel} (${webllmStatus.progressPercent}%)`
+                  : `Download ${QWEN_MODELS[webllmStatus.activeTier].shortLabel}`}
               </span>
               {(webllmEngine || isModelDownloaded) && <Check className="w-3.5 h-3.5 text-emerald-500" />}
             </button>
@@ -648,7 +667,7 @@ export function Paper2PracticeView({
           <div className="flex items-center justify-between text-xs font-medium text-amber-800 dark:text-amber-300 mb-2">
             <span className="flex items-center gap-2">
               <Download className="w-3.5 h-3.5 animate-bounce" />
-              {webllmStatus.progressText || "Downloading Qwen 3.5 0.8B AI model weights into persistent browser cache..."}
+              {webllmStatus.progressText || `Downloading ${QWEN_MODELS[webllmStatus.activeTier].shortLabel} text-decoder weights into browser cache...`}
             </span>
             <span className="font-mono font-bold">{webllmStatus.progressPercent}%</span>
           </div>
@@ -943,7 +962,7 @@ export function Paper2PracticeView({
                   {isEvaluating ? (
                     <>
                       <Sparkles className="w-4 h-4 animate-spin" />
-                      <span>Assessing with Qwen 3.5 0.8B...</span>
+                      <span>Assessing with {QWEN_MODELS[webllmStatus.activeTier].shortLabel}...</span>
                     </>
                   ) : (
                     <>
@@ -1417,7 +1436,9 @@ export function Paper2PracticeView({
                         </span>
                       ) : (
                         <span className="text-xs text-neutral-500 font-medium">
-                          {currentEval.isAiEvaluated ? "Evaluated with Qwen 3.5 0.8B Local AI" : "Evaluated with Cambridge Senior Examiner"}
+                          {currentEval.isAiEvaluated
+                            ? `Evaluated with ${QWEN_MODELS[webllmStatus.activeTier].shortLabel} Local AI`
+                            : "Evaluated with Cambridge Senior Examiner"}
                         </span>
                       )}
 
@@ -1660,7 +1681,7 @@ export function Paper2PracticeView({
       )}
 
       {/* ======================================================== */}
-      {/* QWEN 3.5 0.8B DOWNLOAD PROMPT MODAL                     */}
+      {/* QWEN 3.5 LOCAL AI DOWNLOAD PROMPT MODAL                  */}
       {/* ======================================================== */}
       {showDownloadPromptModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in">
@@ -1671,21 +1692,21 @@ export function Paper2PracticeView({
               </div>
               <div>
                 <h3 className="font-academic-serif text-lg font-bold text-neutral-900 dark:text-white">
-                  Download Local AI Model: Qwen 3.5 0.8B
+                  Download Local AI Model: {QWEN_MODELS[webllmStatus.activeTier].shortLabel}
                 </h3>
                 <p className="text-xs text-neutral-500">
-                  Runs 100% locally in-browser via WebGPU • Zero server cost
+                  Text-only WebGPU (q4f16, skips vision weights) • Zero server cost
                 </p>
               </div>
             </div>
 
             <div className="p-3.5 rounded-xl bg-[#FAF9F6] dark:bg-neutral-800/50 border border-neutral-200 dark:border-neutral-700 text-xs text-neutral-700 dark:text-neutral-300 space-y-2">
               <p>
-                Paper 2 Senior Examiner uses local in-browser <strong>Qwen 3.5 0.8B</strong> to mark your answers directly against Cambridge mark schemes and determine your Level (Level 1, Level 2, or Level 3).
+                Paper 2 Senior Examiner uses local in-browser <strong>{QWEN_MODELS[webllmStatus.activeTier].label}</strong> (automatically selected for {webllmStatus.deviceInfo.reason}) to mark your answers against Cambridge 0264 mark schemes.
               </p>
               <div className="flex items-center gap-2 text-emerald-700 dark:text-emerald-400 font-medium">
                 <Check className="w-4 h-4 shrink-0" />
-                <span>Once downloaded (~320 MB), weights stay cached permanently so you never have to re-download.</span>
+                <span>Once downloaded ({QWEN_MODELS[webllmStatus.activeTier].approxDownloadSize}), weights stay cached permanently in browser storage.</span>
               </div>
             </div>
 
@@ -1696,7 +1717,7 @@ export function Paper2PracticeView({
                 className="w-full sm:flex-1 py-2.5 px-4 rounded-xl text-xs sm:text-sm font-bold bg-[#0F2042] dark:bg-[#38BDF8] text-white dark:text-black hover:bg-[#1E3A8A] transition-colors cursor-pointer flex items-center justify-center gap-2 shadow-xs"
               >
                 <Download className="w-4 h-4" />
-                <span>Download Qwen 3.5 0.8B (~320MB)</span>
+                <span>Download {QWEN_MODELS[webllmStatus.activeTier].shortLabel} ({QWEN_MODELS[webllmStatus.activeTier].approxDownloadSize})</span>
               </button>
               <button
                 type="button"

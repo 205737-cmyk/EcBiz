@@ -34,7 +34,16 @@ import {
   VerifiedCaseStudy,
 } from "../lib/data/verified-case-studies";
 import { evaluateStudentEssay, scanApplicationKeywords, scanEvaluationKeywords } from "../lib/engine/evaluator";
-import { checkWebGPUSupport, initializeWebLLM, WebLLMStatus, isQwenCachedLocally } from "../lib/engine/webllm";
+import {
+  checkWebGPUSupport,
+  getLoadedQwenEngine,
+  getQwenStatusSnapshot,
+  initializeWebLLM,
+  isQwenCachedLocally,
+  QWEN_MODELS,
+  subscribeQwenStatus,
+  WebLLMStatus,
+} from "../lib/engine/webllm";
 import { formatTime } from "../lib/utils";
 import {
   saveAnswerDraft,
@@ -496,25 +505,25 @@ export function PracticeStudio({
   const [timerSeconds, setTimerSeconds] = useState<number>(0);
   const [timerRunning, setTimerRunning] = useState<boolean>(false);
 
-  // Engine: Instant CIE Examiner vs Local Qwen 3.5 0.8B (WebLLM)
-  const [aiEngineType, setAiEngineType] = useState<"instant" | "webllm">(() => {
-    return isQwenCachedLocally() ? "webllm" : "webllm";
-  });
-  const [webllmStatus, setWebllmStatus] = useState<WebLLMStatus>({
-    isSupported: false,
-    isLoading: false,
-    isReady: false,
-    progressText: "",
-    progressPercent: 0,
-    error: null,
-  });
-  const [webllmEngine, setWebllmEngine] = useState<any>(null);
+  // Engine: Instant CIE Examiner vs Local Qwen 3.5 (2B Desktop / 0.8B Lite Fallback)
+  const [aiEngineType, setAiEngineType] = useState<"instant" | "webllm">("webllm");
+  const [webllmStatus, setWebllmStatus] = useState<WebLLMStatus>(() => getQwenStatusSnapshot());
+  const [webllmEngine, setWebllmEngine] = useState<any>(() => getLoadedQwenEngine());
 
-  // Initialize WebGPU detection and auto-load Qwen 3.5 0.8B if supported/cached
+  // Subscribe to global Qwen status/tier changes and auto-load if supported & cached
   useEffect(() => {
+    const unsubscribe = subscribeQwenStatus((status) => {
+      setWebllmStatus(status);
+      const loaded = getLoadedQwenEngine();
+      if (status.isReady && loaded) {
+        setWebllmEngine(loaded);
+      } else if (!status.isReady && !status.isLoading) {
+        setWebllmEngine(loaded);
+      }
+    });
+
     checkWebGPUSupport().then((supported) => {
-      setWebllmStatus((prev) => ({ ...prev, isSupported: supported }));
-      if (supported && isQwenCachedLocally()) {
+      if (supported && isQwenCachedLocally() && !getLoadedQwenEngine()) {
         initializeWebLLM((status) => setWebllmStatus(status))
           .then((engine) => {
             if (engine) {
@@ -522,9 +531,11 @@ export function PracticeStudio({
               setAiEngineType("webllm");
             }
           })
-          .catch((err) => console.warn("Qwen 3.5 0.8B initial check skipped:", err));
+          .catch((err) => console.warn("Local Qwen initial check skipped:", err));
       }
     });
+
+    return unsubscribe;
   }, []);
 
   // Timer interval
@@ -538,13 +549,14 @@ export function PracticeStudio({
     return () => clearInterval(interval);
   }, [timerRunning]);
 
-  // Load WebLLM (Qwen 3.5 0.8B)
+  // Load Local Qwen (2B or 0.8B Lite based on device tier / header preference)
   const handleLoadWebLLM = async () => {
     try {
+      const cfg = QWEN_MODELS[webllmStatus.activeTier];
       setWebllmStatus((prev) => ({
         ...prev,
         isLoading: true,
-        progressText: "Loading Qwen 3.5 0.8B weights...",
+        progressText: `Loading ${cfg.shortLabel} weights...`,
       }));
       const engine = await initializeWebLLM((status) => {
         setWebllmStatus(status);
@@ -554,7 +566,7 @@ export function PracticeStudio({
         setAiEngineType("webllm");
       }
     } catch (e) {
-      console.error("WebLLM load error:", e);
+      console.error("Local Qwen load error:", e);
     }
   };
 
@@ -752,7 +764,7 @@ export function PracticeStudio({
         };
       }
 
-      let engineToUse = webllmEngine;
+      let engineToUse = webllmEngine || getLoadedQwenEngine();
       if (aiEngineType === "webllm" && !engineToUse && webllmStatus.isSupported) {
         try {
           engineToUse = await initializeWebLLM((status) => setWebllmStatus(status));
@@ -760,7 +772,7 @@ export function PracticeStudio({
             setWebllmEngine(engineToUse);
           }
         } catch (e) {
-          console.warn("Could not initialize Qwen 3.5 0.8B, using fallback examiner:", e);
+          console.warn("Could not initialize Local Qwen, using fallback examiner:", e);
         }
       }
 
@@ -900,7 +912,8 @@ export function PracticeStudio({
           <div role="group" aria-label="Marking engine" className="study-engine">
             <button
               onClick={() => {
-                if (!webllmEngine && webllmStatus.isSupported) {
+                const loaded = webllmEngine || getLoadedQwenEngine();
+                if (!loaded && webllmStatus.isSupported) {
                   handleLoadWebLLM();
                 } else {
                   setAiEngineType("webllm");
@@ -908,13 +921,18 @@ export function PracticeStudio({
               }}
               aria-pressed={aiEngineType === "webllm"}
               className="study-engine-option"
+              title={webllmStatus.fallbackReason || webllmStatus.activeLabel}
             >
-              <span>Local Qwen 3.5 0.8B</span>
+              <span>
+                {webllmStatus.isReady
+                  ? webllmStatus.activeLabel
+                  : `Local ${QWEN_MODELS[webllmStatus.activeTier].shortLabel}`}
+              </span>
               {webllmStatus.isLoading && (
                 <span className="text-[10px] text-amber-500 font-mono animate-pulse">({webllmStatus.progressPercent}%)</span>
               )}
               {webllmStatus.isReady && (
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" title="Qwen 3.5 0.8B Active" />
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" title={webllmStatus.activeLabel} />
               )}
             </button>
             <button
@@ -1735,7 +1753,9 @@ export function PracticeStudio({
               </button>
 
               <span className="px-3 py-1.5 rounded-xl bg-[#FAF9F6] dark:bg-black border border-[#E7E5E4] dark:border-neutral-700 text-xs font-mono font-bold text-[#0F2042] dark:text-white">
-                {evaluationResult.isAiEvaluated ? "Qwen 3.5 0.8B WebGPU + Rules" : "Website Rules + CIE Examiner"}
+                {evaluationResult.isAiEvaluated
+                  ? `${QWEN_MODELS[webllmEngine?.tier === "0.8b" || webllmStatus.activeTier === "0.8b" ? "0.8b" : "2b"].shortLabel} WebGPU + Rules`
+                  : "Website Rules + CIE Examiner"}
               </span>
             </div>
           </div>

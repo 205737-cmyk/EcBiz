@@ -1,8 +1,156 @@
 /**
- * WebLLM Browser AI Assessment Engine
- * Runs Qwen 3.5 0.8B locally in-browser via WebGPU at $0 server cost.
- * Evaluates candidate essays as a strict CIE Senior Examiner.
+ * Local In-Browser Transformers.js (WebGPU) AI Assessment Engine
+ * Uses AutoModelForCausalLM (text-only Qwen3_5ForCausalLM, skipping vision_encoder ~350MB)
+ * Runs Qwen 3.5 2B (q4f16) on capable desktop/Mac devices and Qwen 3.5 0.8B (q4f16)
+ * automatically on iOS Safari / low-memory (<6GB) devices or upon WebGPU OOM fallback.
  */
+
+export type QwenModelTier = "2b" | "0.8b";
+export type QwenTierPreference = "auto" | "2b" | "0.8b";
+
+export interface QwenModelConfig {
+  tier: QwenModelTier;
+  id: string;
+  label: string;
+  shortLabel: string;
+  activeLabel: string;
+  footerLabel: string;
+  approxDownloadSize: string;
+}
+
+export const QWEN_MODELS: Record<QwenModelTier, QwenModelConfig> = {
+  "2b": {
+    tier: "2b",
+    id: "onnx-community/Qwen3.5-2B-ONNX",
+    label: "Qwen 3.5 2B (High Accuracy)",
+    shortLabel: "Qwen 3.5 2B",
+    activeLabel: "Qwen 3.5 2B Active",
+    footerLabel: "Qwen 3.5 2B AI",
+    approxDownloadSize: "~1.2 GB",
+  },
+  "0.8b": {
+    tier: "0.8b",
+    id: "onnx-community/Qwen3.5-0.8B-ONNX",
+    label: "Qwen 3.5 0.8B (Fast / Lite)",
+    shortLabel: "Qwen 3.5 0.8B Lite",
+    activeLabel: "Qwen 3.5 0.8B Lite Active",
+    footerLabel: "Qwen 3.5 0.8B Lite AI",
+    approxDownloadSize: "~520 MB",
+  },
+};
+
+// Default exported constant kept for backward compatibility (points to 2B primary model)
+export const SELECTED_MODEL = QWEN_MODELS["2b"].id;
+export const QWEN_MODEL_LABEL = "Qwen 3.5 2B (Local WebGPU)";
+
+export interface DeviceTierInfo {
+  deviceMemoryGB: number;
+  isIOSMobile: boolean;
+  isMacDesktopSafari: boolean;
+  isLowMemory: boolean;
+  recommendedTier: QwenModelTier;
+  reason: string;
+}
+
+export function getDeviceTierInfo(): DeviceTierInfo {
+  if (typeof navigator === "undefined") {
+    return {
+      deviceMemoryGB: 8,
+      isIOSMobile: false,
+      isMacDesktopSafari: false,
+      isLowMemory: false,
+      recommendedTier: "2b",
+      reason: "Desktop WebGPU environment",
+    };
+  }
+
+  const ua = navigator.userAgent || "";
+  const isIOSMobile =
+    /iPhone|iPad|iPod/i.test(ua) ||
+    (navigator.platform === "MacIntel" && (navigator.maxTouchPoints || 0) > 1);
+  const isMacDesktopSafari =
+    !isIOSMobile &&
+    /Macintosh/i.test(ua) &&
+    /Safari/i.test(ua) &&
+    !/Chrome|Chromium|Edg/i.test(ua);
+
+  const rawMem = (navigator as any).deviceMemory;
+  const deviceMemoryGB =
+    typeof rawMem === "number" && rawMem > 0 ? rawMem : isMacDesktopSafari ? 8 : 4;
+  const isLowMemory = deviceMemoryGB < 6;
+
+  if (isIOSMobile) {
+    return {
+      deviceMemoryGB,
+      isIOSMobile: true,
+      isMacDesktopSafari: false,
+      isLowMemory: true,
+      recommendedTier: "0.8b",
+      reason: "iOS / iPadOS Safari memory cap (< 2 GB tab limit)",
+    };
+  }
+
+  if (isLowMemory) {
+    return {
+      deviceMemoryGB,
+      isIOSMobile: false,
+      isMacDesktopSafari,
+      isLowMemory: true,
+      recommendedTier: "0.8b",
+      reason: `Device RAM (${deviceMemoryGB} GB < 6 GB threshold)`,
+    };
+  }
+
+  return {
+    deviceMemoryGB,
+    isIOSMobile: false,
+    isMacDesktopSafari,
+    isLowMemory: false,
+    recommendedTier: "2b",
+    reason: isMacDesktopSafari
+      ? "macOS Safari Desktop WebGPU"
+      : `Desktop WebGPU (${deviceMemoryGB} GB RAM)`,
+  };
+}
+
+const PREF_STORAGE_KEY = "ecbiz_qwen_preferred_tier";
+const CACHE_STORAGE_KEY = "qwen_model_downloaded";
+const CACHE_TIER_KEY = "ecbiz_qwen_cached_tier";
+
+export function getPreferredQwenTier(): QwenTierPreference {
+  if (typeof window === "undefined") return "auto";
+  const saved = localStorage.getItem(PREF_STORAGE_KEY);
+  if (saved === "2b" || saved === "0.8b" || saved === "auto") return saved;
+  return "auto";
+}
+
+export function resolveTargetQwenTier(overrideTier?: QwenModelTier): QwenModelTier {
+  if (overrideTier) return overrideTier;
+  const pref = getPreferredQwenTier();
+  if (pref === "2b" || pref === "0.8b") return pref;
+  return getDeviceTierInfo().recommendedTier;
+}
+
+export function isQwenCachedLocally(): boolean {
+  if (typeof window === "undefined") return false;
+  return localStorage.getItem(CACHE_STORAGE_KEY) === "true";
+}
+
+export function setQwenCachedLocally(isCached: boolean, tier?: QwenModelTier): void {
+  if (typeof window === "undefined") return;
+  localStorage.setItem(CACHE_STORAGE_KEY, isCached ? "true" : "false");
+  if (isCached && tier) {
+    localStorage.setItem(CACHE_TIER_KEY, tier);
+  }
+}
+
+export function getCachedQwenTier(): QwenModelTier {
+  if (typeof window !== "undefined") {
+    const saved = localStorage.getItem(CACHE_TIER_KEY);
+    if (saved === "2b" || saved === "0.8b") return saved;
+  }
+  return resolveTargetQwenTier();
+}
 
 export interface WebLLMStatus {
   isSupported: boolean;
@@ -11,21 +159,128 @@ export interface WebLLMStatus {
   progressText: string;
   progressPercent: number;
   error: string | null;
+  activeTier: QwenModelTier;
+  preferredTier: QwenTierPreference;
+  recommendedTier: QwenModelTier;
+  activeModelId: string;
+  activeLabel: string;
+  fallbackReason: string | null;
+  deviceInfo: DeviceTierInfo;
 }
 
 export type WebLLMProgressCallback = (status: WebLLMStatus) => void;
 
-export const SELECTED_MODEL = "Qwen2.5-0.5B-Instruct-q4f16_1-MLC";
-export const QWEN_MODEL_LABEL = "Qwen 3.5 0.8B (Local WebGPU)";
-
-export function isQwenCachedLocally(): boolean {
-  if (typeof window === "undefined") return false;
-  return localStorage.getItem("qwen_model_downloaded") === "true";
+export interface RulePreScanContext {
+  appWordsRequired: string[];
+  appWordsFound: string[];
+  ao2CappedToZero: boolean;
+  causalChainsMatched: string[];
+  strongCausalCount: number;
+  basicReasonCount: number;
+  evalWordsFound: string[];
+  evalJudgmentCount: number;
+  evalQualifierCount: number;
+  ao4CappedToZero: boolean;
 }
 
-export function setQwenCachedLocally(isCached: boolean): void {
-  if (typeof window === "undefined") return;
-  localStorage.setItem("qwen_model_downloaded", isCached ? "true" : "false");
+export interface QwenEngineWrapper {
+  tier: QwenModelTier;
+  modelId: string;
+  label: string;
+  activeLabel: string;
+  model: any;
+  tokenizer: any;
+  dispose: () => Promise<void>;
+  chat: {
+    completions: {
+      create: (opts: {
+        messages: Array<{ role: "system" | "user" | "assistant"; content: string }>;
+        temperature?: number;
+        max_tokens?: number;
+      }) => Promise<{ choices: Array<{ message: { content: string } }> }>;
+    };
+  };
+}
+
+function buildInitialStatus(): WebLLMStatus {
+  const deviceInfo = getDeviceTierInfo();
+  const preferredTier = getPreferredQwenTier();
+  const effectiveTier =
+    preferredTier === "auto" ? deviceInfo.recommendedTier : preferredTier;
+  const cfg = QWEN_MODELS[effectiveTier];
+
+  return {
+    isSupported:
+      typeof navigator !== "undefined" ? !!(navigator as any).gpu : true,
+    isLoading: false,
+    isReady: false,
+    progressText: "",
+    progressPercent: 0,
+    error: null,
+    activeTier: effectiveTier,
+    preferredTier,
+    recommendedTier: deviceInfo.recommendedTier,
+    activeModelId: cfg.id,
+    activeLabel: cfg.activeLabel,
+    fallbackReason: null,
+    deviceInfo,
+  };
+}
+
+let engineInstance: QwenEngineWrapper | null = null;
+let currentStatus: WebLLMStatus = buildInitialStatus();
+let activeInitPromise: Promise<QwenEngineWrapper> | null = null;
+const statusListeners = new Set<WebLLMProgressCallback>();
+
+function emitStatus(partial: Partial<WebLLMStatus>): WebLLMStatus {
+  currentStatus = {
+    ...currentStatus,
+    ...partial,
+  };
+  statusListeners.forEach((cb) => {
+    try {
+      cb(currentStatus);
+    } catch {
+      // ignore listener errors
+    }
+  });
+  if (typeof window !== "undefined") {
+    try {
+      window.dispatchEvent(
+        new CustomEvent("ecbiz_qwen_status", { detail: currentStatus })
+      );
+    } catch {
+      // ignore CustomEvent errors in restricted environments
+    }
+  }
+  return currentStatus;
+}
+
+export function getQwenStatusSnapshot(): WebLLMStatus {
+  return currentStatus;
+}
+
+export function getLoadedQwenEngine(): QwenEngineWrapper | null {
+  return engineInstance;
+}
+
+export function subscribeQwenStatus(cb: WebLLMProgressCallback): () => void {
+  statusListeners.add(cb);
+  cb(currentStatus);
+  return () => {
+    statusListeners.delete(cb);
+  };
+}
+
+export function getActiveQwenConfig(tier?: QwenModelTier): QwenModelConfig {
+  return QWEN_MODELS[tier || currentStatus.activeTier || resolveTargetQwenTier()];
+}
+
+export async function checkWebGPUSupport(): Promise<boolean> {
+  if (typeof window === "undefined" || typeof navigator === "undefined") {
+    return false;
+  }
+  return !!(navigator as any).gpu;
 }
 
 /**
@@ -40,9 +295,6 @@ export class WebLLMEvaluationError extends Error {
   }
 }
 
-/**
- * Strict JSON Schema enforced by WebLLM's grammar-constrained generation
- */
 export const CIE_ESSAY_JSON_SCHEMA = {
   type: "object",
   properties: {
@@ -78,6 +330,7 @@ export interface EvaluateEssayWebLLMInput {
   markScheme: string;
   maxMarks: number;
   engine?: any;
+  rulePreScan?: RulePreScanContext;
   onProgress?: WebLLMProgressCallback;
 }
 
@@ -99,90 +352,417 @@ export interface WebLLMEvaluationOutput {
   examiner_notes: string;
 }
 
-let engineInstance: any = null;
+/**
+ * Formats deterministic Website Rule Engine pre-scan findings into a compact block
+ * injected directly into Qwen's system prompt so AO1-AO4 scores align strictly
+ * with Cambridge 0450 / 0264 evidence.
+ */
+export function formatRulePreScanForPrompt(preScan?: RulePreScanContext): string {
+  if (!preScan) return "";
+  const req = preScan.appWordsRequired.length > 0
+    ? preScan.appWordsRequired.slice(0, 8).join(", ")
+    : "None required (pure knowledge question)";
+  const foundApp = preScan.appWordsFound.length > 0
+    ? preScan.appWordsFound.join(", ")
+    : "NONE DETECTED";
+  const causalList = preScan.causalChainsMatched.length > 0
+    ? preScan.causalChainsMatched.slice(0, 6).join(", ")
+    : "NONE";
+  const evalList = preScan.evalWordsFound.length > 0
+    ? preScan.evalWordsFound.slice(0, 6).join(", ")
+    : "NONE";
 
-export async function checkWebGPUSupport(): Promise<boolean> {
-  if (typeof window === "undefined" || typeof navigator === "undefined") {
-    return false;
-  }
-  return !!(navigator as any).gpu;
+  return [
+    "DETERMINISTIC WEBSITE RULE ENGINE PRE-SCAN (MUST RESPECT THESE VERIFIED FACTS):",
+    `- Case Application Target Keywords: ${req}`,
+    `- Detected Case Facts in Candidate Answer: ${foundApp} (AO2 Capped at 0?: ${preScan.ao2CappedToZero ? "YES — assign AO2=0" : "NO"})`,
+    `- Causal Analysis Connectives Detected: strongChains=${preScan.strongCausalCount}, basicReasons=${preScan.basicReasonCount}, matched=[${causalList}]`,
+    `- Evaluation Triggers Detected: judgmentCount=${preScan.evalJudgmentCount}, qualifierCount=${preScan.evalQualifierCount}, matched=[${evalList}] (AO4 Capped at 0?: ${preScan.ao4CappedToZero ? "YES — assign AO4=0" : "NO"})`,
+  ].join("\n");
 }
 
-export async function initializeWebLLM(
-  onProgress?: WebLLMProgressCallback
-): Promise<any> {
-  if (typeof window === "undefined") {
-    throw new WebLLMEvaluationError("WebLLM can only run in a browser environment.");
+function isWebGPUOrMemoryError(err: unknown): boolean {
+  const msg =
+    (err instanceof Error ? `${err.name} ${err.message}` : String(err || "")).toLowerCase();
+  return (
+    msg.includes("oom") ||
+    msg.includes("out of memory") ||
+    msg.includes("outofmemory") ||
+    msg.includes("memory") ||
+    msg.includes("buffer") ||
+    msg.includes("allocation") ||
+    msg.includes("webgpu") ||
+    msg.includes("gpu") ||
+    msg.includes("device lost") ||
+    msg.includes("abort") ||
+    msg.includes("wasm")
+  );
+}
+
+export async function disposeWebLLMEngine(): Promise<void> {
+  if (engineInstance) {
+    try {
+      await engineInstance.dispose();
+    } catch (e) {
+      console.warn("Failed to dispose previous Qwen WebGPU model cleanly:", e);
+    }
+    engineInstance = null;
+  }
+}
+
+/**
+ * Runs fast JSON text generation via @huggingface/transformers AutoModelForCausalLM
+ * with enable_thinking: false (suppresses <think> blocks for immediate JSON).
+ */
+export async function runQwenChatCompletion(opts: {
+  engine: QwenEngineWrapper | any;
+  systemPrompt: string;
+  userPrompt: string;
+  maxNewTokens?: number;
+}): Promise<string> {
+  const { engine, systemPrompt, userPrompt, maxNewTokens = 380 } = opts;
+
+  if (!engine) {
+    throw new WebLLMEvaluationError("Qwen model engine is not loaded.");
   }
 
-  if (engineInstance) {
-    if (onProgress) {
-      onProgress({
-        isSupported: true,
-        isLoading: false,
-        isReady: true,
-        progressText: "Model cached and ready.",
-        progressPercent: 100,
-        error: null,
+  // Support both native AutoModelForCausalLM wrapper and legacy/mock engines
+  if (!engine.model || !engine.tokenizer) {
+    if (engine.chat?.completions?.create) {
+      const legacy = await engine.chat.completions.create({
+        messages: [
+          { role: "system", content: systemPrompt },
+          { role: "user", content: userPrompt },
+        ],
+        temperature: 0.1,
+        max_tokens: maxNewTokens,
       });
+      return legacy?.choices?.[0]?.message?.content || "";
     }
+    throw new WebLLMEvaluationError("Invalid Qwen engine instance.");
+  }
+
+  const { model, tokenizer } = engine;
+  const messages = [
+    { role: "system" as const, content: systemPrompt },
+    { role: "user" as const, content: userPrompt },
+  ];
+
+  // Disable Qwen 3.5 thinking mode so the model outputs JSON directly without <think> blocks
+  const promptText = tokenizer.apply_chat_template(messages, {
+    tokenize: false,
+    add_generation_prompt: true,
+    enable_thinking: false,
+  } as any);
+
+  const inputs = tokenizer(promptText, { return_tensor: true });
+  const promptTokenCount = Number(inputs?.input_ids?.dims?.[1] ?? 0);
+
+  let outputs: any = null;
+  let generatedOnly: any = null;
+
+  try {
+    outputs = await model.generate({
+      ...inputs,
+      max_new_tokens: maxNewTokens,
+      do_sample: false,
+      return_dict_in_generate: false,
+    } as any);
+
+    const outTensor = Array.isArray(outputs) ? outputs[0] : outputs;
+    if (
+      outTensor &&
+      typeof outTensor.slice === "function" &&
+      Array.isArray(outTensor.dims) &&
+      outTensor.dims.length >= 2 &&
+      promptTokenCount > 0 &&
+      outTensor.dims[1] > promptTokenCount
+    ) {
+      generatedOnly = outTensor.slice(null, [promptTokenCount, null]);
+    } else {
+      generatedOnly = outTensor;
+    }
+
+    const decodedList = tokenizer.batch_decode(generatedOnly, {
+      skip_special_tokens: true,
+    });
+    const rawText = (Array.isArray(decodedList) ? decodedList[0] : String(decodedList || "")) || "";
+    // Defensive cleanup if any <think> tag still slips through
+    return rawText.replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
+  } finally {
+    try {
+      inputs?.input_ids?.dispose?.();
+      inputs?.attention_mask?.dispose?.();
+      if (generatedOnly && generatedOnly !== outputs) {
+        generatedOnly?.dispose?.();
+      }
+      outputs?.dispose?.();
+    } catch {
+      // ignore tensor cleanup errors
+    }
+  }
+}
+
+async function loadSpecificTier(
+  tier: QwenModelTier,
+  fallbackReason: string | null,
+  onProgress?: WebLLMProgressCallback
+): Promise<QwenEngineWrapper> {
+  const cfg = QWEN_MODELS[tier];
+  const fileProgressMap = new Map<string, number>();
+
+  const updateProgress = (pct: number, text: string) => {
+    const status = emitStatus({
+      isSupported: true,
+      isLoading: pct < 100,
+      isReady: pct >= 100,
+      progressPercent: Math.max(0, Math.min(100, Math.round(pct))),
+      progressText: text,
+      error: null,
+      activeTier: tier,
+      activeModelId: cfg.id,
+      activeLabel: cfg.activeLabel,
+      fallbackReason,
+    });
+    if (onProgress) onProgress(status);
+  };
+
+  updateProgress(5, `Initializing ${cfg.shortLabel} (Text-Only WebGPU, q4f16)...`);
+
+  const transformers = await import("@huggingface/transformers");
+  const { AutoModelForCausalLM, AutoTokenizer, env } = transformers;
+
+  env.allowLocalModels = false;
+  env.useBrowserCache = true;
+
+  const progressCallback = (info: any) => {
+    if (!info) return;
+    if (info.status === "progress" && typeof info.progress === "number") {
+      const fileKey = info.file || "weights";
+      fileProgressMap.set(fileKey, info.progress);
+      let avg = info.progress;
+      if (fileProgressMap.size > 0) {
+        let sum = 0;
+        fileProgressMap.forEach((v) => {
+          sum += v;
+        });
+        avg = sum / fileProgressMap.size;
+      }
+      const scaled = Math.min(95, Math.max(8, Math.round(8 + avg * 0.87)));
+      updateProgress(
+        scaled,
+        `Downloading ${cfg.shortLabel} (${info.file ? String(info.file).split("/").pop() : "q4f16 decoder"}): ${Math.round(avg)}%`
+      );
+    } else if (info.status === "initiate") {
+      updateProgress(10, `Fetching ${cfg.shortLabel} text decoder weights (${cfg.approxDownloadSize})...`);
+    } else if (info.status === "ready") {
+      updateProgress(96, `Compiling WebGPU shaders for ${cfg.shortLabel}...`);
+    }
+  };
+
+  let model: any = null;
+  let tokenizer: any = null;
+
+  try {
+    tokenizer = await AutoTokenizer.from_pretrained(cfg.id, {
+      progress_callback: progressCallback,
+    });
+
+    // AutoModelForCausalLM loads Qwen3_5ForCausalLM (text decoder only),
+    // skipping vision_encoder weights (~350MB saved).
+    model = await AutoModelForCausalLM.from_pretrained(cfg.id, {
+      dtype: "q4f16",
+      device: "webgpu",
+      progress_callback: progressCallback,
+    });
+  } catch (err) {
+    try {
+      await model?.dispose?.();
+    } catch {
+      // ignore cleanup error on failed load
+    }
+    throw err;
+  }
+
+  const wrapper: QwenEngineWrapper = {
+    tier,
+    modelId: cfg.id,
+    label: cfg.label,
+    activeLabel: cfg.activeLabel,
+    model,
+    tokenizer,
+    dispose: async () => {
+      try {
+        await model?.dispose?.();
+      } catch {
+        // ignore
+      }
+    },
+    chat: {
+      completions: {
+        create: async ({ messages, max_tokens }) => {
+          const sys = messages.find((m) => m.role === "system")?.content || "";
+          const usr = messages.find((m) => m.role === "user")?.content || "";
+          const content = await runQwenChatCompletion({
+            engine: wrapper,
+            systemPrompt: sys,
+            userPrompt: usr,
+            maxNewTokens: max_tokens || 420,
+          });
+          return { choices: [{ message: { content } }] };
+        },
+      },
+    },
+  };
+
+  return wrapper;
+}
+
+/**
+ * Initializes the in-browser Qwen 3.5 WebGPU model using smart device tiering.
+ * - Desktop Chrome / Edge / macOS Safari (>= 6GB RAM): Qwen 3.5 2B (q4f16)
+ * - iOS Safari or < 6GB RAM: Qwen 3.5 0.8B Lite (q4f16)
+ * - On WebGPU buffer / OutOfMemory errors during 2B init, cleans memory and
+ *   automatically falls back to Qwen 3.5 0.8B Lite seamlessly.
+ */
+export async function initializeWebLLM(
+  onProgress?: WebLLMProgressCallback,
+  requestedTier?: QwenModelTier
+): Promise<QwenEngineWrapper> {
+  if (typeof window === "undefined") {
+    throw new WebLLMEvaluationError("Local WebGPU inference can only run in a browser environment.");
+  }
+
+  const targetTier = resolveTargetQwenTier(requestedTier);
+
+  // If the requested tier is already loaded, return immediately
+  if (engineInstance && engineInstance.tier === targetTier) {
+    const cfg = QWEN_MODELS[engineInstance.tier];
+    const readyStatus = emitStatus({
+      isSupported: true,
+      isLoading: false,
+      isReady: true,
+      progressText: `${cfg.activeLabel} (Cached & Ready)`,
+      progressPercent: 100,
+      error: null,
+      activeTier: engineInstance.tier,
+      activeModelId: cfg.id,
+      activeLabel: cfg.activeLabel,
+    });
+    if (onProgress) onProgress(readyStatus);
     return engineInstance;
+  }
+
+  // Deduplicate concurrent init for the same tier
+  if (activeInitPromise && currentStatus.activeTier === targetTier) {
+    const res = await activeInitPromise;
+    if (onProgress) onProgress(currentStatus);
+    return res;
   }
 
   const supported = await checkWebGPUSupport();
   if (!supported) {
-    const errorMsg =
-      "WebGPU is not supported or enabled on this browser/hardware.";
-    if (onProgress) {
-      onProgress({
-        isSupported: false,
-        isLoading: false,
-        isReady: false,
-        progressText: errorMsg,
-        progressPercent: 0,
-        error: errorMsg,
-      });
-    }
+    const errorMsg = "WebGPU is not supported or enabled on this browser/hardware.";
+    const status = emitStatus({
+      isSupported: false,
+      isLoading: false,
+      isReady: false,
+      progressText: errorMsg,
+      progressPercent: 0,
+      error: errorMsg,
+    });
+    if (onProgress) onProgress(status);
     throw new WebLLMEvaluationError(errorMsg);
   }
 
-  try {
-    if (onProgress) {
-      onProgress({
-        isSupported: true,
-        isLoading: true,
-        isReady: false,
-        progressText: "Initializing local WebGPU pipeline...",
-        progressPercent: 10,
-        error: null,
-      });
+  const runInit = async (): Promise<QwenEngineWrapper> => {
+    // Free previous model buffers if switching tiers
+    if (engineInstance && engineInstance.tier !== targetTier) {
+      await disposeWebLLMEngine();
     }
 
-    const webllm = await import("@mlc-ai/web-llm");
+    try {
+      const loaded = await loadSpecificTier(targetTier, null, onProgress);
+      engineInstance = loaded;
+      setQwenCachedLocally(true, loaded.tier);
 
-    const engine = await webllm.CreateMLCEngine(SELECTED_MODEL, {
-      initProgressCallback: (report: any) => {
-        const percent = Math.round((report.progress || 0) * 100);
-        if (onProgress) {
-          onProgress({
+      const readyStatus = emitStatus({
+        isSupported: true,
+        isLoading: false,
+        isReady: true,
+        progressText: `${QWEN_MODELS[loaded.tier].activeLabel} (Text Decoder Ready)`,
+        progressPercent: 100,
+        error: null,
+        activeTier: loaded.tier,
+        activeModelId: loaded.modelId,
+        activeLabel: loaded.activeLabel,
+        fallbackReason: null,
+      });
+      if (onProgress) onProgress(readyStatus);
+      return loaded;
+    } catch (primaryErr: any) {
+      // Automatic seamless fallback if Qwen3.5-2B hits OutOfMemory / WebGPU buffer limits
+      if (targetTier === "2b") {
+        const reason = isWebGPUOrMemoryError(primaryErr)
+          ? "WebGPU OutOfMemory / buffer limit encountered while loading Qwen 3.5 2B; automatically switched to Qwen 3.5 0.8B Lite."
+          : `Qwen 3.5 2B failed to initialize (${primaryErr?.message || "WebGPU error"}); automatically fell back to Qwen 3.5 0.8B Lite.`;
+
+        console.warn(reason, primaryErr);
+        await disposeWebLLMEngine();
+
+        emitStatus({
+          isSupported: true,
+          isLoading: true,
+          isReady: false,
+          progressPercent: 12,
+          progressText: "2B exceeded GPU memory — switching seamlessly to Qwen 3.5 0.8B Lite...",
+          error: null,
+          activeTier: "0.8b",
+          activeModelId: QWEN_MODELS["0.8b"].id,
+          activeLabel: QWEN_MODELS["0.8b"].activeLabel,
+          fallbackReason: reason,
+        });
+        if (onProgress) onProgress(currentStatus);
+
+        try {
+          const fallbackEngine = await loadSpecificTier("0.8b", reason, onProgress);
+          engineInstance = fallbackEngine;
+          setQwenCachedLocally(true, "0.8b");
+
+          const readyFallback = emitStatus({
             isSupported: true,
-            isLoading: percent < 100,
-            isReady: percent >= 100,
-            progressText: report.text || "Loading Qwen 3.5 0.8B model weights...",
-            progressPercent: percent,
+            isLoading: false,
+            isReady: true,
+            progressPercent: 100,
+            progressText: "Qwen 3.5 0.8B Lite Active (Auto-Fallback)",
             error: null,
+            activeTier: "0.8b",
+            activeModelId: fallbackEngine.modelId,
+            activeLabel: fallbackEngine.activeLabel,
+            fallbackReason: reason,
           });
+          if (onProgress) onProgress(readyFallback);
+          return fallbackEngine;
+        } catch (fallbackErr: any) {
+          await disposeWebLLMEngine();
+          const failMsg = fallbackErr?.message || "Failed to initialize fallback Qwen 3.5 0.8B model";
+          const errStatus = emitStatus({
+            isSupported: true,
+            isLoading: false,
+            isReady: false,
+            progressText: "Could not load WebGPU model weights.",
+            progressPercent: 0,
+            error: failMsg,
+            fallbackReason: reason,
+          });
+          if (onProgress) onProgress(errStatus);
+          throw new WebLLMEvaluationError(failMsg, fallbackErr);
         }
-      },
-    });
+      }
 
-    engineInstance = engine;
-    setQwenCachedLocally(true);
-    return engine;
-  } catch (err: any) {
-    const errorMsg = err?.message || "Failed to initialize WebGPU model";
-    if (onProgress) {
-      onProgress({
+      await disposeWebLLMEngine();
+      const errorMsg = primaryErr?.message || "Failed to initialize WebGPU model";
+      const errStatus = emitStatus({
         isSupported: true,
         isLoading: false,
         isReady: false,
@@ -190,26 +770,62 @@ export async function initializeWebLLM(
         progressPercent: 0,
         error: errorMsg,
       });
+      if (onProgress) onProgress(errStatus);
+      throw new WebLLMEvaluationError(errorMsg, primaryErr);
     }
-    throw new WebLLMEvaluationError(errorMsg, err);
+  };
+
+  activeInitPromise = runInit();
+  try {
+    return await activeInitPromise;
+  } finally {
+    activeInitPromise = null;
   }
 }
 
 /**
- * Evaluates candidate essay using Qwen 3.5 0.8B in-browser via WebLLM.
- * Acts as a strict CIE Senior Examiner grading candidate essays.
- *
- * Pre-processes statistical metrics in JavaScript (wordCount, paragraphCount).
- * Enforces strict JSON output matching CIE_ESSAY_JSON_SCHEMA.
- * Throws WebLLMEvaluationError upon failure so caller falls back to Pass 2 Heuristic Engine.
+ * Manual switcher called from the Header badge toggle.
+ * Saves user preference and immediately loads/switches to the chosen Qwen tier.
+ */
+export async function switchQwenTier(
+  preference: QwenTierPreference,
+  onProgress?: WebLLMProgressCallback
+): Promise<QwenEngineWrapper | null> {
+  if (typeof window !== "undefined") {
+    localStorage.setItem(PREF_STORAGE_KEY, preference);
+  }
+  const deviceInfo = getDeviceTierInfo();
+  const resolved: QwenModelTier =
+    preference === "auto" ? deviceInfo.recommendedTier : preference;
+  const cfg = QWEN_MODELS[resolved];
+
+  emitStatus({
+    preferredTier: preference,
+    recommendedTier: deviceInfo.recommendedTier,
+    activeTier: resolved,
+    activeModelId: cfg.id,
+    activeLabel: cfg.activeLabel,
+    fallbackReason: null,
+  });
+
+  const supported = await checkWebGPUSupport();
+  if (!supported) {
+    return null;
+  }
+  return initializeWebLLM(onProgress, resolved);
+}
+
+/**
+ * Evaluates candidate essay using local Qwen 3.5 (2B or 0.8B Lite) via @huggingface/transformers WebGPU.
+ * Injects deterministic Website Rule Engine pre-scan findings into the system prompt and enforces
+ * fast JSON output with enable_thinking: false.
  */
 export async function evaluateEssayWebLLM(
   input: EvaluateEssayWebLLMInput
 ): Promise<WebLLMEvaluationOutput> {
-  const { essayText, examQuestion, markScheme, maxMarks, onProgress } = input;
+  const { essayText, examQuestion, markScheme, maxMarks, rulePreScan, onProgress } = input;
 
   try {
-    // 1. Pre-Processing in JavaScript to save LLM context
     const trimmed = essayText.trim();
     const wordCount = trimmed ? trimmed.split(/\s+/).length : 0;
     const paragraphCount = essayText
@@ -217,18 +833,29 @@ export async function evaluateEssayWebLLM(
       .map((p) => p.trim())
       .filter(Boolean).length;
 
-    // 2. Ensure WebLLM engine is initialized
     let engine = input.engine || engineInstance;
     if (!engine) {
       engine = await initializeWebLLM(onProgress);
     }
     if (!engine) {
-      throw new WebLLMEvaluationError("WebLLM engine instance unavailable.");
+      throw new WebLLMEvaluationError("Local Qwen WebGPU engine instance unavailable.");
     }
 
-    // 3. System & User Prompt Structure
-    const systemPrompt =
-      "You are Qwen 3.5 0.8B functioning as a STRICT Cambridge IGCSE Business Studies (0264 / 0450) Senior Examiner. Never be generous or award full marks easily. Follow official 0264 marking rules strictly: (1) AO1 Knowledge: award 1 mark per accurate distinct syllabus point (0 if off-topic/vague; full marks only if ALL required points/precision are shown). (2) AO2 Application: 0 marks if no specific case study facts/figures are used; 1 mark for 1 point in context; full marks ONLY if 2+ distinct case references are integrated. (3) AO3 Analysis: 0 marks for pure description; 1 mark for basic cause-effect; full marks ONLY for 2+ developed chains ('this leads to... as a result...'). (4) AO4 Evaluation (if applicable): 0 marks unless an explicit reasoned judgment/recommendation is made; partial marks for weak conclusion; full marks ONLY for weighing both sides in context with clear justification. Keep marks_awarded, ao_scores, and written feedback strictly consistent. Output strictly valid JSON.";
+    const activeConfig = QWEN_MODELS[(engine.tier as QwenModelTier) || currentStatus.activeTier || "2b"];
+    const preScanBlock = formatRulePreScanForPrompt(rulePreScan);
+
+    const systemPrompt = [
+      `You are ${activeConfig.shortLabel} functioning as a calibrated Cambridge IGCSE Business Studies (0264 / 0450) Senior Examiner.`,
+      "Grade accurately against the official mark scheme — award credit fairly for every valid point shown, and withhold marks only for missing criteria:",
+      "(1) AO1 Knowledge: award 1 mark per valid syllabus point/definition (up to max; do NOT give 0 if accurate business knowledge is written).",
+      "(2) AO2 Application: 0 if completely generic; 1 mark if basic context is applied; 2 marks ONLY if 2+ distinct case facts/figures are integrated.",
+      "(3) AO3 Analysis: 0 for pure description; 1 mark for basic cause-effect; 2 marks ONLY for 2+ developed chains ('this leads to... as a result...').",
+      "(4) AO4 Evaluation: 0 if no judgment/recommendation; 1 for simple conclusion; 2 ONLY for weighing both sides in context with justification.",
+      preScanBlock,
+      "Keep marks_awarded equal to AO1+AO2+AO3+AO4. Output strictly valid JSON only — no markdown fences, no commentary outside JSON.",
+    ]
+      .filter(Boolean)
+      .join("\n\n");
 
     const userPrompt = `### EXAM QUESTION (Total Max Marks: ${maxMarks})
 ${examQuestion}
@@ -244,33 +871,24 @@ ${markScheme}
 ${essayText}
 
 ### TASK
-Grade strictly out of ${maxMarks} total marks (be realistic — brief, one-sided, generic, or unapplied answers MUST lose marks). Return valid JSON:
+Grade fairly and strictly out of ${maxMarks} total marks using the mark scheme and Website Rule Engine pre-scan above. Return valid JSON:
 - "marks_awarded": integer 0..${maxMarks} (must equal AO1 + AO2 + AO3 + AO4)
 - "band": integer 1..3
 - "ao_scores": {"AO1": <int>, "AO2": <int>, "AO3": <int>, "AO4": <int>}
 - "ao_feedback": {"AO1": <string>, "AO2": <string>, "AO3": <string>, "AO4": <string>}
 - "examiner_notes": <string matching the exact marks_awarded>`;
 
-    // 4. Execution with deterministic temperature and token limit
-    const completion = await engine.chat.completions.create({
-      messages: [
-        { role: "system", content: systemPrompt },
-        { role: "user", content: userPrompt },
-      ],
-      temperature: 0.1,
-      max_tokens: 420,
-      response_format: {
-        type: "json_object",
-        schema: JSON.stringify(CIE_ESSAY_JSON_SCHEMA),
-      },
+    const rawContent = await runQwenChatCompletion({
+      engine,
+      systemPrompt,
+      userPrompt,
+      maxNewTokens: 420,
     });
 
-    const rawContent = completion.choices[0]?.message?.content;
     if (!rawContent || !rawContent.trim()) {
-      throw new WebLLMEvaluationError("WebLLM returned an empty response.");
+      throw new WebLLMEvaluationError("Local Qwen returned an empty response.");
     }
 
-    // 5. JSON Parsing & Schema Validation
     let parsed: any;
     try {
       parsed = JSON.parse(rawContent.trim());
@@ -281,13 +899,13 @@ Grade strictly out of ${maxMarks} total marks (be realistic — brief, one-sided
           parsed = JSON.parse(jsonMatch[0]);
         } catch (jsonErr) {
           throw new WebLLMEvaluationError(
-            `Failed to parse JSON response from WebLLM: ${rawContent}`,
+            `Failed to parse JSON response from Qwen: ${rawContent}`,
             jsonErr
           );
         }
       } else {
         throw new WebLLMEvaluationError(
-          `WebLLM response did not contain valid JSON: ${rawContent}`
+          `Qwen response did not contain valid JSON: ${rawContent}`
         );
       }
     }
@@ -302,24 +920,27 @@ Grade strictly out of ${maxMarks} total marks (be realistic — brief, one-sided
       typeof parsed.examiner_notes !== "string"
     ) {
       throw new WebLLMEvaluationError(
-        `WebLLM response failed required schema verification: ${JSON.stringify(parsed)}`
+        `Qwen response failed required schema verification: ${JSON.stringify(parsed)}`
       );
     }
 
     const parseOptionalScore = (val: unknown): number | undefined =>
-      typeof val === "number" && Number.isFinite(val) ? Math.max(0, Math.round(val)) : undefined;
+      typeof val === "number" && Number.isFinite(val)
+        ? Math.max(0, Math.round(val))
+        : undefined;
 
     return {
       marks_awarded: Math.min(maxMarks, Math.max(0, Math.round(parsed.marks_awarded))),
       band: parsed.band,
-      ao_scores: parsed.ao_scores && typeof parsed.ao_scores === "object"
-        ? {
-            AO1: parseOptionalScore(parsed.ao_scores.AO1),
-            AO2: parseOptionalScore(parsed.ao_scores.AO2),
-            AO3: parseOptionalScore(parsed.ao_scores.AO3),
-            AO4: parseOptionalScore(parsed.ao_scores.AO4),
-          }
-        : undefined,
+      ao_scores:
+        parsed.ao_scores && typeof parsed.ao_scores === "object"
+          ? {
+              AO1: parseOptionalScore(parsed.ao_scores.AO1),
+              AO2: parseOptionalScore(parsed.ao_scores.AO2),
+              AO3: parseOptionalScore(parsed.ao_scores.AO3),
+              AO4: parseOptionalScore(parsed.ao_scores.AO4),
+            }
+          : undefined,
       ao_feedback: {
         AO1: parsed.ao_feedback.AO1,
         AO2: parsed.ao_feedback.AO2,
@@ -333,7 +954,7 @@ Grade strictly out of ${maxMarks} total marks (be realistic — brief, one-sided
       throw err;
     }
     throw new WebLLMEvaluationError(
-      err instanceof Error ? err.message : "Unexpected WebLLM evaluation failure",
+      err instanceof Error ? err.message : "Unexpected local Qwen evaluation failure",
       err
     );
   }
@@ -349,20 +970,15 @@ export async function evaluateEssayWithWebLLM(
 ): Promise<string | null> {
   if (!engine) return null;
   try {
-    const reply = await engine.chat.completions.create({
-      messages: [
-        { role: "system", content: systemPrompt },
-        { role: "user", content: userPrompt },
-      ],
-      temperature: 0.1,
-      max_tokens: 350,
-      response_format: {
-        type: "json_object",
-      },
+    const content = await runQwenChatCompletion({
+      engine,
+      systemPrompt,
+      userPrompt,
+      maxNewTokens: 350,
     });
-    return reply.choices[0]?.message?.content || null;
+    return content || null;
   } catch (e) {
-    console.error("WebLLM inference failed:", e);
+    console.error("Local Qwen inference failed:", e);
     return null;
   }
 }

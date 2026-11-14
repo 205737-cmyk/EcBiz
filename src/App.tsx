@@ -325,41 +325,11 @@ export default function App() {
 
           {/* TAB 4: Daily Quick Quiz */}
           {businessTab === "quick-quiz" && (
-            <div className="study-page study-page-narrow">
-              <div className="study-page-heading">
-                <div>
-                  <div className="text-xs font-mono font-semibold text-[#8B1E1E] dark:text-[#F87171] uppercase tracking-wider mb-1 flex items-center gap-1.5">
-                    <span className="w-2 h-2 rounded-full bg-[#8B1E1E] dark:bg-[#EF4444]"></span>
-                    Cambridge 0264 Active Recall
-                  </div>
-                  <h1 className="study-title">
-                    EcBiz Quick Quiz
-                  </h1>
-                  <p className="study-description">
-                    Master essential definitions with randomized active recall drills.
-                  </p>
-                </div>
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <button
-                    onClick={() => setBusinessTab("glossary")}
-                    className="px-3.5 py-2 bg-white dark:bg-neutral-900 border border-[#D6D3D1] dark:border-neutral-700 hover:bg-[#F5F5F4] dark:hover:bg-neutral-800 text-xs font-semibold rounded-lg text-[#0F2042] dark:text-[#38BDF8] transition-colors"
-                  >
-                    0264 Flashcards 🎴
-                  </button>
-                  <button
-                    onClick={() => setBusinessTab("practice")}
-                    className="btn-primary px-3.5 py-2 text-xs font-semibold rounded-lg transition-colors cursor-pointer"
-                  >
-                    Practice Studio →
-                  </button>
-                </div>
-              </div>
-
-              <DailyQuickQuiz
-                onOpenFullGlossary={() => setBusinessTab("glossary")}
-                onOpenStudySpace={handleOpenStudySpace}
-              />
-            </div>
+            <DailyQuickQuiz
+              onOpenFullGlossary={() => setBusinessTab("glossary")}
+              onOpenStudySpace={handleOpenStudySpace}
+              onOpenPractice={() => setBusinessTab("practice")}
+            />
           )}
 
           {/* TAB 5: 0264 Syllabus Revision Checklist */}

@@ -228,12 +228,12 @@ export async function evaluateEssayWebLLM(
 
     // 3. System & User Prompt Structure
     const systemPrompt =
-      "You are Qwen 3.5 0.8B functioning as a strict Cambridge IGCSE Business Studies (0264 / 0450) Senior Examiner. Grade the candidate's response accurately out of the question's total Max Marks across all required Assessment Objectives (AO1 Knowledge, AO2 Case Application, AO3 Causal Analysis, and AO4 Evaluation if in the mark scheme). Only award AO4 Evaluation marks if the candidate explicitly weighs trade-offs and provides a justified conclusion or recommendation. Be honest and consistent between marks_awarded, ao_scores, and written feedback. Output strictly valid JSON matching the schema.";
+      "You are Qwen 3.5 0.8B functioning as a STRICT Cambridge IGCSE Business Studies (0264 / 0450) Senior Examiner. Never be generous or award full marks easily. Follow official 0264 marking rules strictly: (1) AO1 Knowledge: award 1 mark per accurate distinct syllabus point (0 if off-topic/vague; full marks only if ALL required points/precision are shown). (2) AO2 Application: 0 marks if no specific case study facts/figures are used; 1 mark for 1 point in context; full marks ONLY if 2+ distinct case references are integrated. (3) AO3 Analysis: 0 marks for pure description; 1 mark for basic cause-effect; full marks ONLY for 2+ developed chains ('this leads to... as a result...'). (4) AO4 Evaluation (if applicable): 0 marks unless an explicit reasoned judgment/recommendation is made; partial marks for weak conclusion; full marks ONLY for weighing both sides in context with clear justification. Keep marks_awarded, ao_scores, and written feedback strictly consistent. Output strictly valid JSON.";
 
     const userPrompt = `### EXAM QUESTION (Total Max Marks: ${maxMarks})
 ${examQuestion}
 
-### CIE MARK SCHEME & RUBRIC
+### CIE 0264 MARK SCHEME & RUBRIC
 ${markScheme}
 
 ### STATISTICAL METRICS
@@ -244,8 +244,8 @@ ${markScheme}
 ${essayText}
 
 ### TASK
-Assess the candidate answer strictly against the mark scheme out of ${maxMarks} total marks. Return valid JSON with:
-- "marks_awarded": integer 0..${maxMarks}
+Grade strictly out of ${maxMarks} total marks (be realistic — brief, one-sided, generic, or unapplied answers MUST lose marks). Return valid JSON:
+- "marks_awarded": integer 0..${maxMarks} (must equal AO1 + AO2 + AO3 + AO4)
 - "band": integer 1..3
 - "ao_scores": {"AO1": <int>, "AO2": <int>, "AO3": <int>, "AO4": <int>}
 - "ao_feedback": {"AO1": <string>, "AO2": <string>, "AO3": <string>, "AO4": <string>}

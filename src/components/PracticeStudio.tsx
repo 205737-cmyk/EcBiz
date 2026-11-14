@@ -223,11 +223,28 @@ export function PracticeStudio({
   }, [activeVerifiedQuestion?.id]);
 
   const extractVerifiedAppWords = (cs: VerifiedCaseStudy | null, vq: VerifiedQuestion | null): string[] => {
-    if (!cs || !vq) return [];
+    if (!vq) return [];
     const tokens = new Set<string>();
-    const titleMatches = cs.businessTitle.match(/\b[A-Z][A-Za-z0-9&]{1,}\b/g) || [];
-    titleMatches.forEach((w) => tokens.add(w));
-    const numMatches = (cs.mainCase + " " + (cs.table || "")).match(/\$?\d[\d,.]*(?:\s*(?:million|m|%|workers|employees|shops|cafes|units))?/gi) || [];
+    const stopCaps = new Set([
+      "The", "This", "That", "In", "On", "At", "To", "For", "From", "With", "By", "As",
+      "An", "And", "But", "Or", "If", "It", "Its", "Each", "Country", "Business", "Company",
+    ]);
+    const sourceText = cs
+      ? `${cs.businessTitle} ${cs.mainCase} ${cs.table || ""}`
+      : vq.case_context || "";
+    if (cs?.businessTitle) {
+      const titleMatches = cs.businessTitle.match(/\b[A-Z][A-Za-z0-9&]{1,}\b/g) || [];
+      titleMatches.forEach((w) => {
+        if (!stopCaps.has(w)) tokens.add(w);
+      });
+    } else if (vq.case_context) {
+      const capMatches = vq.case_context.match(/\b[A-Z][A-Za-z0-9&]{1,}\b/g) || [];
+      capMatches.forEach((w) => {
+        if (!stopCaps.has(w)) tokens.add(w);
+      });
+    }
+    const numMatches =
+      sourceText.match(/\$?\d[\d,.]*(?:\s*(?:million|m|%|workers|employees|staff|shops|cafes|units|mines|children))?/gi) || [];
     numMatches.slice(0, 8).forEach((n) => tokens.add(n.trim()));
     return Array.from(tokens).slice(0, 12);
   };

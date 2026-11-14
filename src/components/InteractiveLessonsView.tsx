@@ -4,16 +4,10 @@ import React, { useEffect, useMemo, useState } from "react";
 import confetti from "canvas-confetti";
 import {
   ArrowRight,
-  BookOpen,
   CheckCircle2,
-  Clock3,
-  GraduationCap,
-  Layers3,
   ListChecks,
   RotateCcw,
-  Sparkles,
   Target,
-  Trophy,
 } from "lucide-react";
 import {
   ALL_LESSONS,
@@ -46,8 +40,6 @@ interface InteractiveLessonsViewProps {
   onOpenChecklist?: () => void;
 }
 
-const RING_RADIUS = 42;
-const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
 const TOTAL_MINUTES = ALL_LESSONS.reduce((sum, lesson) => sum + lesson.minutes, 0);
 
 function getFirstLessonInSection(
@@ -85,54 +77,15 @@ function resolveInitialLesson(): InteractiveLesson {
   return getNextIncompleteLesson(loadLessonProgress());
 }
 
-function ProgressRing({ percentage }: { percentage: number }) {
-  return (
-    <div
-      className="relative h-20 w-20 shrink-0 sm:h-24 sm:w-24"
-      role="img"
-      aria-label={`${percentage}% of lessons complete`}
-    >
-      <svg viewBox="0 0 100 100" className="h-full w-full -rotate-90" aria-hidden="true">
-        <circle
-          cx="50"
-          cy="50"
-          r={RING_RADIUS}
-          fill="none"
-          strokeWidth="8"
-          className="stroke-[#e5e8de] dark:stroke-neutral-700"
-        />
-        <circle
-          cx="50"
-          cy="50"
-          r={RING_RADIUS}
-          fill="none"
-          strokeWidth="8"
-          strokeLinecap="round"
-          strokeDasharray={RING_CIRCUMFERENCE}
-          strokeDashoffset={RING_CIRCUMFERENCE * (1 - percentage / 100)}
-          className="stroke-[#203e32] transition-[stroke-dashoffset] duration-700 ease-out dark:stroke-[#e4eeb2]"
-        />
-      </svg>
-      <div className="absolute inset-0 flex flex-col items-center justify-center">
-        <span className="font-academic-serif text-xl font-bold leading-none tabular-nums text-[var(--green,#203e32)] dark:text-white sm:text-2xl">
-          {percentage}%
-        </span>
-        <span className="mt-1 font-mono text-[8px] font-bold uppercase tracking-[0.12em] text-[var(--muted,#4b5c54)] dark:text-neutral-400">
-          complete
-        </span>
-      </div>
-    </div>
-  );
-}
-
 export function InteractiveLessonsView({
   onOpenPractice,
   onOpenChecklist,
 }: InteractiveLessonsViewProps) {
   const [progress, setProgress] = useState<LessonProgressMap>(() => loadLessonProgress());
-  const [hints, setHints] = useState<Record<string, number>>(() => loadHintReveals());
+  const [hints, setHints] = useState<Record<string, number[]>>(() => loadHintReveals());
   const [activeLesson, setActiveLesson] = useState<InteractiveLesson>(resolveInitialLesson);
   const [resetNonce, setResetNonce] = useState(0);
+  const [confirmingReset, setConfirmingReset] = useState(false);
 
   // Keep the last-read lesson available when the student returns to this tab.
   useEffect(() => {
@@ -169,7 +122,6 @@ export function InteractiveLessonsView({
     setActiveLesson(lesson);
     saveActiveLessonId(lesson.id);
 
-    // Keep the address bar shareable and make remounts resolve to this lesson.
     if (typeof window !== "undefined") {
       try {
         const url = new URL(window.location.href);
@@ -199,10 +151,68 @@ export function InteractiveLessonsView({
   const handleHint = (conceptId: string, totalTerms: number) => {
     if (totalTerms <= 0) return;
     setHints((current) => {
-      const revealed = Math.min(totalTerms, Math.max(0, current[conceptId] ?? 0));
-      if (revealed >= totalTerms) return current;
+      const revealedSet = new Set(
+        (current[conceptId] ?? []).filter((idx) => idx >= 0 && idx < totalTerms),
+      );
+      const hiddenIndices: number[] = [];
+      for (let i = 0; i < totalTerms; i += 1) {
+        if (!revealedSet.has(i)) hiddenIndices.push(i);
+      }
+      if (hiddenIndices.length === 0) return current;
       const step = Math.max(1, Math.ceil(totalTerms * 0.25));
-      const next = { ...current, [conceptId]: Math.min(totalTerms, revealed + step) };
+      hiddenIndices.slice(0, step).forEach((idx) => revealedSet.add(idx));
+      const next = {
+        ...current,
+        [conceptId]: Array.from(revealedSet).sort((a, b) => a - b),
+      };
+      saveHintReveals(next);
+      return next;
+    });
+  };
+
+  const handleHideConcept = (conceptId: string) => {
+    setHints((current) => {
+      if (!current[conceptId] || current[conceptId].length === 0) return current;
+      const next = { ...current };
+      delete next[conceptId];
+      saveHintReveals(next);
+      return next;
+    });
+  };
+
+  const handleToggleTerm = (conceptId: string, termIndex: number, totalTerms: number) => {
+    if (termIndex < 0 || termIndex >= totalTerms) return;
+    setHints((current) => {
+      const revealedSet = new Set(
+        (current[conceptId] ?? []).filter((idx) => idx >= 0 && idx < totalTerms),
+      );
+      if (revealedSet.has(termIndex)) {
+        revealedSet.delete(termIndex);
+      } else {
+        revealedSet.add(termIndex);
+      }
+      const next = { ...current };
+      if (revealedSet.size === 0) {
+        delete next[conceptId];
+      } else {
+        next[conceptId] = Array.from(revealedSet).sort((a, b) => a - b);
+      }
+      saveHintReveals(next);
+      return next;
+    });
+  };
+
+  const handleResetLessonTerms = (conceptIds: string[]) => {
+    setHints((current) => {
+      let changed = false;
+      const next = { ...current };
+      for (const id of conceptIds) {
+        if (next[id] && next[id].length > 0) {
+          delete next[id];
+          changed = true;
+        }
+      }
+      if (!changed) return current;
       saveHintReveals(next);
       return next;
     });
@@ -233,19 +243,15 @@ export function InteractiveLessonsView({
     }
   };
 
-  const handleResetProgress = () => {
-    const confirmed = window.confirm(
-      "Reset every confidence rating, completed lesson and hint reveal? This cannot be undone.",
-    );
-    if (!confirmed) return;
+  const handleConfirmResetProgress = () => {
     clearLessonProgress();
     setProgress({});
     setHints({});
+    setConfirmingReset(false);
     setResetNonce((value) => value + 1);
     setActiveLesson(ALL_LESSONS[0]);
     saveActiveLessonId(ALL_LESSONS[0].id);
 
-    // Drop any ?lesson / ?section query so a refresh cannot restore the old lesson.
     if (typeof window !== "undefined") {
       try {
         const url = new URL(window.location.href);
@@ -260,70 +266,61 @@ export function InteractiveLessonsView({
   };
 
   return (
-    <div className="min-h-screen bg-[var(--paper,#f6f4ed)] pb-16 text-[var(--ink,#192e28)] transition-colors dark:bg-[#0d1613] dark:text-white">
-      {/* Deep green page header with section navigation */}
-      <header className="relative overflow-hidden bg-[var(--green,#203e32)] text-white">
-        <div className="pointer-events-none absolute inset-0" aria-hidden="true">
-          <div className="absolute -right-24 -top-32 h-96 w-96 rounded-full bg-[#e4eeb2]/10 blur-3xl" />
-          <div className="absolute -bottom-32 -left-20 h-80 w-80 rounded-full bg-[#97532b]/15 blur-3xl" />
-          <div
-            className="absolute inset-0 opacity-[0.07]"
-            style={{
-              backgroundImage:
-                "radial-gradient(circle at 1px 1px, #ffffff 1px, transparent 0)",
-              backgroundSize: "22px 22px",
-            }}
-          />
+    <div className="study-page">
+      {/* Sleek Hero Header matching Paper 1 Examination Studio with desk diagram */}
+      <header className="study-hero">
+        <div className="study-hero-content">
+          <p className="study-hero-kicker">Cambridge IGCSE Business Studies · 0264</p>
+          <h1 className="study-title">
+            Interactive <span>Lessons Studio</span>
+          </h1>
+          <p className="study-description">
+            Build business judgement across {TOTAL_LESSONS} guided lessons with hidden-term
+            hints, gap-fill drills and scenario practice.
+          </p>
+          <div className="study-hero-actions">
+            <button
+              type="button"
+              onClick={() =>
+                allComplete
+                  ? onOpenPractice?.(activeSection.code)
+                  : selectLesson(nextIncomplete, true)
+              }
+              className="study-action btn-primary whitespace-nowrap shrink-0"
+            >
+              <span>
+                {allComplete ? "Open Practice Studio" : `Resume Lesson ${nextIncomplete.id}`}
+              </span>
+              <ArrowRight size={16} aria-hidden="true" />
+            </button>
+
+            {onOpenChecklist && (
+              <button
+                type="button"
+                onClick={onOpenChecklist}
+                className="study-action study-secondary-action whitespace-nowrap shrink-0"
+              >
+                <ListChecks size={16} aria-hidden="true" />
+                <span>0264 Syllabus Checklist</span>
+              </button>
+            )}
+          </div>
+          <p className="mt-3 font-mono text-[11px] font-semibold tabular-nums text-white/75">
+            {completedCount} of {TOTAL_LESSONS} completed · {overallPercentage}% mastered ·{" "}
+            {LESSON_SECTIONS.length} sections · ~{Math.round(TOTAL_MINUTES / 60)} hrs
+          </p>
         </div>
+        <div className="study-hero-image" aria-hidden="true" />
+      </header>
 
-        <div className="relative mx-auto max-w-7xl px-4 pb-14 pt-6 sm:px-6 sm:pb-16 sm:pt-8">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5 font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-[#e4eeb2] sm:text-[11px]">
-              <span className="font-academic-serif text-lg font-bold normal-case tracking-normal text-white sm:text-xl">
-                EcBiz
-              </span>
-              <span className="h-4 w-px bg-white/25" />
-              <span>Interactive Lessons</span>
-            </div>
-
-            <span className="sticker-badge hidden items-center gap-1.5 px-3 py-1 font-mono text-[10px] font-bold uppercase tracking-wider sm:inline-flex">
-              <GraduationCap className="h-3.5 w-3.5" />
-              Cambridge IGCSE · 0264
-            </span>
-          </div>
-
-          <div className="mt-4 flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
-            <div className="max-w-2xl">
-              <h1 className="font-academic-serif text-3xl font-bold leading-tight sm:text-4xl lg:text-[2.75rem]">
-                Build business judgement,
-                <span className="block text-[#e4eeb2]">one lesson at a time.</span>
-              </h1>
-              <p className="mt-2 max-w-2xl text-sm leading-relaxed text-white/70 sm:text-base">
-                Twenty-four guided lessons map the 0264 syllabus to clear explanations,
-                hidden-term hints and exam-style practice — with your confidence saved as
-                you go.
-              </p>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2 text-[10px] font-semibold text-white/85 sm:text-[11px]">
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-2.5 py-1.5">
-                <BookOpen className="h-3.5 w-3.5 text-[#e4eeb2]" />
-                {TOTAL_LESSONS} lessons
-              </span>
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-2.5 py-1.5">
-                <Layers3 className="h-3.5 w-3.5 text-[#e4eeb2]" />
-                6 sections
-              </span>
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-2.5 py-1.5">
-                <Clock3 className="h-3.5 w-3.5 text-[#e4eeb2]" />
-                ~{Math.round(TOTAL_MINUTES / 60)} hours
-              </span>
-            </div>
-          </div>
-
-          <nav
+      {/* Unified Studio Workspace */}
+      <div className="study-studio">
+        {/* Top Bar: 6 Syllabus Section Tabs + Compact Progress Summary */}
+        <div className="study-mode-bar">
+          <div
+            role="group"
             aria-label="Syllabus section navigation"
-            className="-mx-1 mt-6 flex gap-2 overflow-x-auto px-1 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            className="flex items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden min-w-0 flex-1"
           >
             {LESSON_SECTIONS.map((section) => {
               const completion = getSectionCompletion(section.code, progress);
@@ -333,195 +330,108 @@ export function InteractiveLessonsView({
                   key={section.code}
                   type="button"
                   onClick={() => handleSelectSection(section.code)}
-                  aria-current={isActive ? "page" : undefined}
+                  aria-pressed={isActive}
                   title={`${section.title} — ${completion.completed} of ${completion.total} lessons complete`}
-                  className={`flex shrink-0 cursor-pointer items-center gap-2 rounded-xl border px-3 py-2 text-left transition-colors ${
-                    isActive
-                      ? "border-[#e4eeb2] bg-[#e4eeb2] text-[#213b30] shadow-sm"
-                      : "border-white/15 bg-white/5 text-white/90 hover:border-white/30 hover:bg-white/10"
-                  }`}
+                  className="study-mode-button whitespace-nowrap shrink-0 max-sm:!flex-row max-sm:!min-h-[2.875rem] max-sm:!px-2.5 max-sm:!py-1.5 max-sm:!gap-1.5"
                 >
-                  <span
-                    className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-lg font-mono text-[10px] font-bold ${
-                      isActive
-                        ? "bg-[#213b30] text-[#e4eeb2]"
-                        : "bg-white/10 text-white"
-                    }`}
-                  >
-                    {section.code}
+                  <span className="font-mono text-[11px] opacity-70 tabular-nums">
+                    0{section.code}
                   </span>
-                  <span className="min-w-0">
-                    <span className="block whitespace-nowrap text-[11px] font-bold leading-tight">
-                      {section.shortTitle}
-                    </span>
-                    <span
-                      className={`mt-0.5 block whitespace-nowrap font-mono text-[9px] ${
-                        isActive ? "text-[#213b30]/70" : "text-white/55"
-                      }`}
-                    >
-                      {completion.completed}/{completion.total} done
-                    </span>
-                  </span>
+                  <span>{section.shortTitle}</span>
+                  <small className="font-mono text-[10px] opacity-65 tabular-nums">
+                    {completion.completed}/{completion.total}
+                  </small>
                 </button>
               );
             })}
-          </nav>
-        </div>
-      </header>
+          </div>
 
-      {/* Overall progress tracker */}
-      <section
-        aria-label="Overall lesson progress"
-        className="relative z-10 mx-auto -mt-8 max-w-7xl px-4 sm:-mt-10 sm:px-6"
-      >
-        <div className="rounded-3xl border border-[var(--line,#d4d9cf)] bg-[var(--white,#fffefa)] p-4 shadow-[0_20px_60px_-35px_rgba(25,46,40,0.55)] dark:border-neutral-800 dark:bg-neutral-900 sm:p-6">
-          <div className="flex flex-col gap-5 xl:flex-row xl:items-stretch">
-            <div className="flex flex-1 flex-col gap-4 sm:flex-row sm:items-center">
-              <ProgressRing percentage={overallPercentage} />
-
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-                  <h2 className="font-academic-serif text-lg font-bold text-[var(--green,#203e32)] dark:text-white sm:text-xl">
-                    Your course progress
-                  </h2>
-                  <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-[var(--muted,#4b5c54)] dark:text-neutral-400">
-                    {completedCount} of {TOTAL_LESSONS} lessons
-                  </span>
-                </div>
-                <p className="mt-0.5 text-xs leading-relaxed text-[var(--muted,#4b5c54)] dark:text-neutral-400">
-                  {allComplete
-                    ? "Every lesson is complete. Keep the momentum going with a practice paper."
-                    : completedCount === 0
-                      ? "Rate a lesson to start tracking your progress. Ratings and hints are saved automatically."
-                      : `${TOTAL_LESSONS - completedCount} lesson${TOTAL_LESSONS - completedCount === 1 ? "" : "s"} left. Your ratings and hint reveals are saved automatically.`}
-                </p>
-
+          <div className="flex items-center gap-2.5 py-2 shrink-0">
+            <div className="flex items-center gap-2 rounded-lg bg-[var(--surface-practice)] px-2.5 py-1.5 text-[11px] font-mono font-semibold tabular-nums text-[var(--surface-text)]">
+              <div
+                role="progressbar"
+                aria-label="Overall lesson completion"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={overallPercentage}
+                className="h-1.5 w-14 overflow-hidden rounded-full bg-[var(--surface-line)]"
+              >
                 <div
-                  role="progressbar"
-                  aria-label="Overall lesson completion"
-                  aria-valuemin={0}
-                  aria-valuemax={100}
-                  aria-valuenow={overallPercentage}
-                  className="mt-2.5 h-2.5 overflow-hidden rounded-full bg-[#e9ece3] dark:bg-neutral-800"
-                >
-                  <div
-                    className="h-full rounded-full bg-[var(--green,#203e32)] transition-[width] duration-500 ease-out dark:bg-[#e4eeb2]"
-                    style={{ width: `${overallPercentage}%` }}
-                  />
-                </div>
-
-                {completedCount > 0 && (
-                  <div className="mt-3 flex flex-wrap items-center gap-3 text-[10px] text-[var(--muted,#4b5c54)] dark:text-neutral-400">
-                    <span className="flex items-center gap-1">
-                      <span className="h-1.5 w-1.5 rounded-full bg-[#6e8b58]" />
-                      {confidenceCounts.easy} easy
-                    </span>
-                    <span className="flex items-center gap-1">
-                      <span className="h-1.5 w-1.5 rounded-full bg-[#c49a4a]" />
-                      {confidenceCounts.medium} medium
-                    </span>
-                    <span className="flex items-center gap-1">
-                      <span className="h-1.5 w-1.5 rounded-full bg-[#b46a55]" />
-                      {confidenceCounts.hard} hard
-                    </span>
-                  </div>
-                )}
+                  className="h-full rounded-full bg-[var(--green)] dark:bg-[#e4eeb2] transition-[width] duration-500"
+                  style={{ width: `${overallPercentage}%` }}
+                />
               </div>
+              <span>{overallPercentage}%</span>
+              {completedCount > 0 && (
+                <span className="hidden xl:inline text-[var(--surface-muted)]">
+                  · {confidenceCounts.easy}E/{confidenceCounts.medium}M/{confidenceCounts.hard}H
+                </span>
+              )}
             </div>
 
-            <div className="flex flex-col justify-between gap-3 rounded-2xl border border-[#d6e0c8] bg-[#f4f8ec] p-4 dark:border-[#31432c] dark:bg-[#172417] xl:w-72">
-              <div>
-                <div className="flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-wider text-[#657f4f] dark:text-[#bdd5a5]">
-                  {allComplete ? (
-                    <Trophy className="h-3.5 w-3.5" />
-                  ) : (
-                    <Sparkles className="h-3.5 w-3.5" />
-                  )}
-                  {allComplete ? "Course complete" : "Next up"}
-                </div>
-                {allComplete ? (
-                  <p className="mt-1 text-sm font-semibold leading-snug text-[var(--ink,#192e28)] dark:text-white">
-                    All {TOTAL_LESSONS} lessons rated. Time to test yourself under exam
-                    conditions.
-                  </p>
-                ) : (
-                  <>
-                    <p className="mt-1 text-sm font-semibold leading-snug text-[var(--ink,#192e28)] dark:text-white">
-                      <span className="font-mono text-[10px] font-semibold text-[var(--muted,#4b5c54)] dark:text-neutral-400">
-                        Lesson {nextIncomplete.id}
-                      </span>
-                      <span className="mt-0.5 block">{nextIncomplete.title}</span>
-                    </p>
-                    <p className="mt-1 text-[10px] text-[var(--muted,#4b5c54)] dark:text-neutral-400">
-                      {nextIncomplete.minutes} min · Section {nextIncomplete.sectionCode}
-                    </p>
-                  </>
-                )}
-              </div>
-
-              <div>
+            {completedCount > 0 &&
+              (!confirmingReset ? (
                 <button
                   type="button"
-                  onClick={() =>
-                    allComplete
-                      ? onOpenPractice?.(activeSection.code)
-                      : selectLesson(nextIncomplete, true)
-                  }
-                  className="btn-primary inline-flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-3 py-2 text-xs"
-                >
-                  {allComplete ? "Open Practice Studio" : "Continue learning"}
-                  <ArrowRight className="h-3.5 w-3.5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={handleResetProgress}
-                  className="mt-2 inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-md py-1 text-[10px] font-semibold text-[#6b7c72] transition-colors hover:bg-white/60 hover:text-[#8b3e2f] dark:text-neutral-400 dark:hover:bg-neutral-800 dark:hover:text-[#efc6b8]"
+                  onClick={() => setConfirmingReset(true)}
+                  title="Reset all lesson progress and hint reveals"
+                  className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-semibold text-[var(--surface-muted)] transition-colors hover:bg-[var(--surface-practice)] hover:text-[#8b3e2f] dark:hover:text-[#efc6b8] cursor-pointer whitespace-nowrap"
                 >
                   <RotateCcw className="h-3 w-3" />
-                  Reset all lesson progress
+                  <span>Reset</span>
                 </button>
-              </div>
-            </div>
+              ) : (
+                <div className="flex items-center gap-1 text-[11px]">
+                  <button
+                    type="button"
+                    onClick={handleConfirmResetProgress}
+                    className="rounded-md bg-[#97532b] px-2 py-1 font-semibold text-white hover:bg-[#7b4220] cursor-pointer whitespace-nowrap"
+                  >
+                    Confirm reset
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmingReset(false)}
+                    className="rounded-md px-2 py-1 font-semibold text-[var(--surface-muted)] hover:bg-[var(--surface-practice)] cursor-pointer whitespace-nowrap"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              ))}
           </div>
         </div>
-      </section>
 
-      {/* Lesson picker + reader */}
-      <main className="mx-auto mt-6 max-w-7xl px-4 sm:px-6 lg:mt-7">
-        <div className="grid gap-5 lg:grid-cols-[300px_minmax(0,1fr)] lg:items-start xl:grid-cols-[320px_minmax(0,1fr)]">
-          <aside className="lg:sticky lg:top-24">
-            <div className="rounded-2xl border border-[var(--line,#d4d9cf)] bg-[var(--white,#fffefa)] p-4 shadow-sm dark:border-neutral-800 dark:bg-neutral-900">
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#6b7c72] dark:text-neutral-400">
-                    Section {activeSection.code} · {positionInSection} of {sectionLessons.length}
-                  </p>
-                  <h2 className="mt-0.5 font-academic-serif text-lg font-bold leading-tight text-[var(--green,#203e32)] dark:text-white">
-                    {activeSection.title}
-                  </h2>
-                </div>
-                <span className="shrink-0 rounded-full border border-[#cbd6c2] bg-[#edf2e7] px-2 py-1 font-mono text-[10px] font-bold text-[#35512e] dark:border-[#3d5137] dark:bg-[#1a2915] dark:text-[#cfe0b6]">
-                  {sectionProgress.completed}/{sectionProgress.total}
+        {/* Workspace Split: Left Section Lesson Rail + Right Active Lesson Reader */}
+        <div className="study-workspace">
+          <aside className="study-section-rail" aria-label="Section lessons navigation">
+            <div>
+              <div className="flex items-baseline justify-between gap-2 px-1">
+                <h2 className="study-panel-kicker !m-0">
+                  Section {activeSection.code}
+                </h2>
+                <span className="font-mono text-[10px] font-semibold tabular-nums text-[var(--surface-muted)]">
+                  {sectionProgress.completed}/{sectionProgress.total} done
                 </span>
               </div>
 
-              <p className="mt-2 hidden text-xs leading-relaxed text-[var(--muted,#4b5c54)] dark:text-neutral-400 lg:block">
-                {activeSection.description}
+              <p className="mt-1 px-1 text-xs font-semibold leading-snug text-[var(--surface-text)]">
+                {activeSection.title}
               </p>
 
-              <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-[#e9ece3] dark:bg-neutral-800 lg:mt-4">
+              <div className="mx-1 mt-2 mb-3 h-1 overflow-hidden rounded-full bg-[var(--surface-line)]">
                 <div
-                  className="h-full rounded-full bg-[var(--green,#203e32)] transition-[width] duration-500 dark:bg-[#e4eeb2]"
+                  className="h-full rounded-full bg-[var(--green)] dark:bg-[#e4eeb2] transition-[width] duration-500"
                   style={{ width: `${sectionProgress.percentage}%` }}
                 />
               </div>
 
-              <div className="lg:hidden">
+              {/* Mobile lesson dropdown */}
+              <div className="lg:hidden mb-3">
                 <label
                   htmlFor="lesson-picker"
-                  className="mt-4 block font-mono text-[10px] font-bold uppercase tracking-wider text-[#6b7c72] dark:text-neutral-400"
+                  className="block px-1 font-mono text-[10px] font-bold uppercase tracking-wider text-[var(--surface-muted)]"
                 >
-                  Jump to a lesson
+                  Select lesson ({positionInSection} of {sectionLessons.length})
                 </label>
                 <select
                   id="lesson-picker"
@@ -530,7 +440,7 @@ export function InteractiveLessonsView({
                     const next = getLessonById(event.target.value);
                     if (next) selectLesson(next, true);
                   }}
-                  className="mt-1.5 w-full cursor-pointer rounded-lg border border-[var(--line,#d4d9cf)] bg-white px-3 py-2 text-xs font-semibold text-[var(--ink,#192e28)] dark:border-neutral-700 dark:bg-neutral-900 dark:text-white"
+                  className="mt-1 w-full cursor-pointer rounded-lg border border-[var(--surface-line)] bg-[var(--surface)] px-3 py-2 text-xs font-semibold text-[var(--surface-text)]"
                 >
                   {sectionLessons.map((lesson) => (
                     <option key={lesson.id} value={lesson.id}>
@@ -541,7 +451,12 @@ export function InteractiveLessonsView({
                 </select>
               </div>
 
-              <div className="mt-4 hidden space-y-1.5 lg:block">
+              {/* Desktop / Tablet vertical lesson rail */}
+              <div
+                role="group"
+                aria-label="Lessons in current section"
+                className="study-sections hidden lg:grid"
+              >
                 {sectionLessons.map((lesson) => {
                   const isActive = lesson.id === activeLesson.id;
                   const entry = progress[lesson.id];
@@ -550,107 +465,89 @@ export function InteractiveLessonsView({
                       key={lesson.id}
                       type="button"
                       onClick={() => selectLesson(lesson, true)}
+                      aria-pressed={isActive}
                       aria-current={isActive ? "page" : undefined}
-                      className={`group flex w-full cursor-pointer items-start gap-2.5 rounded-xl border px-2.5 py-2.5 text-left transition-colors ${
-                        isActive
-                          ? "border-[var(--green,#203e32)] bg-[var(--green,#203e32)] text-white shadow-sm"
-                          : "border-transparent text-[var(--ink,#192e28)] hover:border-[var(--line,#d4d9cf)] hover:bg-[#f7f8f2] dark:text-neutral-200 dark:hover:border-neutral-700 dark:hover:bg-neutral-800"
-                      }`}
+                      className="study-section-button"
                     >
-                      <span
-                        className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border font-mono text-[10px] font-bold ${
-                          isActive
-                            ? "border-white/20 bg-[#e4eeb2] text-[#213b30]"
-                            : "border-[var(--line,#d4d9cf)] bg-white text-[#5c6e63] dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-300"
-                        }`}
-                      >
-                        {lesson.id}
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="flex items-start gap-1.5">
-                          <span className="line-clamp-2 text-xs font-semibold leading-snug">
+                      <span>{lesson.id}</span>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-start justify-between gap-1">
+                          <strong className="line-clamp-2 font-semibold text-[12px] leading-snug text-left">
                             {lesson.title}
-                          </span>
+                          </strong>
                           {entry?.rating && (
                             <CheckCircle2
-                              className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${
-                                isActive ? "text-[#e4eeb2]" : "text-[#6e8b58]"
-                              }`}
+                              className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#5d7d48] dark:text-[#c9dfb2]"
+                              aria-label="Completed"
                             />
                           )}
-                        </span>
-                        <span
-                          className={`mt-0.5 flex items-center gap-1.5 text-[10px] ${
-                            isActive ? "text-white/65" : "text-[var(--muted,#4b5c54)] dark:text-neutral-400"
-                          }`}
-                        >
-                          <span>{lesson.minutes} min</span>
-                          {entry?.rating && (
-                            <span className="capitalize">· {entry.rating}</span>
-                          )}
-                        </span>
-                      </span>
+                        </div>
+                        <small className="mt-0.5 block font-mono text-[10px] text-[var(--surface-muted)]">
+                          {lesson.minutes} min
+                          {entry?.rating ? ` · ${entry.rating}` : ""}
+                        </small>
+                      </div>
                     </button>
                   );
                 })}
               </div>
+            </div>
 
-              <div className="mt-4 border-t border-[var(--line,#d4d9cf)] pt-4 dark:border-neutral-800">
-                {onOpenPractice && (
-                  <button
-                    type="button"
-                    onClick={() => onOpenPractice(activeSection.code)}
-                    className="btn-primary flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-3 py-2.5 text-xs"
-                  >
-                    <span className="flex items-center gap-2">
-                      <Target className="h-3.5 w-3.5" />
-                      Practice Section {activeSection.code}
-                    </span>
-                    <ArrowRight className="h-3.5 w-3.5" />
-                  </button>
-                )}
-                {onOpenChecklist && (
-                  <button
-                    type="button"
-                    onClick={onOpenChecklist}
-                    className="mt-2 flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg border border-[var(--line,#d4d9cf)] bg-white px-3 py-2 text-xs font-semibold text-[var(--muted,#4b5c54)] transition-colors hover:bg-[#f6f7f1] hover:text-[var(--ink,#192e28)] dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-300 dark:hover:bg-neutral-800 dark:hover:text-white"
-                  >
-                    <span className="flex items-center gap-2">
-                      <ListChecks className="h-3.5 w-3.5" />
-                      0264 Syllabus checklist
-                    </span>
-                    <ArrowRight className="h-3.5 w-3.5" />
-                  </button>
-                )}
-              </div>
+            <div className="study-mode-shortcuts">
+              {onOpenPractice && (
+                <button
+                  type="button"
+                  onClick={() => onOpenPractice(activeSection.code)}
+                  className="study-shortcut"
+                >
+                  <Target size={16} aria-hidden="true" />
+                  <span>Practice Section {activeSection.code}</span>
+                </button>
+              )}
+              {onOpenChecklist && (
+                <button
+                  type="button"
+                  onClick={onOpenChecklist}
+                  className="study-shortcut"
+                >
+                  <ListChecks size={16} aria-hidden="true" />
+                  <span>0264 Syllabus Checklist</span>
+                </button>
+              )}
             </div>
           </aside>
 
-          <InteractiveLessonCard
-            key={`${activeLesson.id}-${resetNonce}`}
-            lesson={activeLesson}
-            section={activeSection}
-            progressEntry={progress[activeLesson.id]}
-            hints={hints}
-            onHint={handleHint}
-            onRate={handleRateLesson}
-            onPrevious={() => previousLesson && selectLesson(previousLesson, true)}
-            onNext={() => nextLesson && selectLesson(nextLesson, true)}
-            previousLesson={previousLesson}
-            nextLesson={nextLesson}
-            onOpenPractice={onOpenPractice ?? (() => {})}
-            onOpenChecklist={onOpenChecklist ?? (() => {})}
-            positionInSection={positionInSection}
-            totalInSection={sectionLessons.length}
-          />
+          {/* Right Main Reader Column */}
+          <div className="min-w-0">
+            <InteractiveLessonCard
+              key={`${activeLesson.id}-${resetNonce}`}
+              lesson={activeLesson}
+              section={activeSection}
+              progressEntry={progress[activeLesson.id]}
+              hints={hints}
+              onHint={handleHint}
+              onHideConcept={handleHideConcept}
+              onToggleTerm={handleToggleTerm}
+              onResetLessonTerms={handleResetLessonTerms}
+              onRate={handleRateLesson}
+              onPrevious={() => previousLesson && selectLesson(previousLesson, true)}
+              onNext={() => nextLesson && selectLesson(nextLesson, true)}
+              previousLesson={previousLesson}
+              nextLesson={nextLesson}
+              onOpenPractice={onOpenPractice ?? (() => {})}
+              onOpenChecklist={onOpenChecklist ?? (() => {})}
+              positionInSection={positionInSection}
+              totalInSection={sectionLessons.length}
+            />
+          </div>
         </div>
+      </div>
 
-        <p className="mx-auto mt-6 max-w-3xl text-center text-[10px] leading-relaxed text-[var(--muted,#4b5c54)] dark:text-neutral-500">
-          Lesson content follows the Cambridge IGCSE Business 0264 syllabus for examination
-          in 2027–2029 and the Sixth Edition textbook. Progress, confidence ratings and hint
-          reveals are stored locally in this browser.
-        </p>
-      </main>
+      <p className="mx-auto mt-5 max-w-3xl text-center text-[11px] leading-relaxed text-[var(--muted,#4b5c54)] dark:text-neutral-500">
+        Lesson content follows the Cambridge IGCSE Business 0264 syllabus for examination
+        in 2027–2029 and the Sixth Edition textbook. Progress, confidence ratings and hint
+        reveals are stored locally in this browser.
+      </p>
     </div>
   );
 }

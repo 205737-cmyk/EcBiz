@@ -198,29 +198,29 @@ export function WordDropExercise({ lesson }: { lesson: InteractiveLesson }) {
 
   return (
     <section
-      className="border-t border-[var(--line,#d4d9cf)] bg-[#fbfcf6] p-5 dark:border-neutral-800 dark:bg-[#121c16] sm:p-7"
+      className="border-t border-[var(--surface-line,#d4d9cf)] bg-[var(--surface-soft,#f6f4ed)]/55 p-5 dark:bg-[#121c16] sm:p-7"
       aria-labelledby={`worddrop-${lesson.id}`}
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex items-start gap-2.5">
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#cbd6c2] bg-white text-[var(--green,#203e32)] dark:border-[#3d5137] dark:bg-[#1a2915] dark:text-[#d4e6bd]">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[var(--surface-line,#d4d9cf)] bg-[var(--surface,#fffefa)] text-[var(--green,#203e32)] dark:border-[#3d5137] dark:bg-[#1a2915] dark:text-[#d4e6bd]">
             <GripVertical className="h-4 w-4" />
           </span>
           <div>
             <h3
               id={`worddrop-${lesson.id}`}
-              className="font-academic-serif text-lg font-bold text-[var(--ink,#192e28)] dark:text-white"
+              className="font-academic-serif text-lg font-bold text-[var(--surface-text,#192e28)]"
             >
               Drag the words into the gaps
             </h3>
-            <p className="mt-0.5 flex flex-wrap items-center gap-1 text-[11px] text-[var(--muted,#4b5c54)] dark:text-neutral-400">
-              <MousePointerClick className="h-3 w-3" />
+            <p className="mt-0.5 flex flex-wrap items-center gap-1 text-[11px] text-[var(--surface-muted,#4b5c54)]">
+              <MousePointerClick className="h-3 w-3 shrink-0" />
               Drag a word, or tap a word then tap a gap. Two extra words are decoys.
             </p>
           </div>
         </div>
 
-        <span className="rounded-full border border-[var(--line,#d4d9cf)] bg-white px-2.5 py-1 font-mono text-[10px] font-semibold text-[#647167] dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-300">
+        <span className="font-mono text-[11px] font-semibold tabular-nums text-[var(--surface-muted,#4b5c54)]">
           {checked ? `${correctCount}/${gaps.length} correct` : `${filledCount}/${gaps.length} filled`}
         </span>
       </div>

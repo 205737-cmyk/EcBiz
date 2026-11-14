@@ -43,19 +43,31 @@ export function saveLessonProgress(progress: LessonProgressMap): void {
   writeJson(PROGRESS_KEY, progress);
 }
 
-export function loadHintReveals(): Record<string, number> {
-  const parsed = readJson<Record<string, number>>(HINTS_KEY, {});
+export function loadHintReveals(): Record<string, number[]> {
+  const parsed = readJson<Record<string, unknown>>(HINTS_KEY, {});
   if (!parsed || typeof parsed !== "object") return {};
-  const clean: Record<string, number> = {};
+  const clean: Record<string, number[]> = {};
   Object.entries(parsed).forEach(([key, value]) => {
-    if (typeof value === "number" && Number.isFinite(value) && value >= 0) {
-      clean[key] = Math.floor(value);
+    if (typeof value === "number" && Number.isFinite(value) && value > 0) {
+      clean[key] = Array.from({ length: Math.floor(value) }, (_, index) => index);
+    } else if (Array.isArray(value)) {
+      const indices = Array.from(
+        new Set(
+          value.filter(
+            (item): item is number =>
+              typeof item === "number" && Number.isInteger(item) && item >= 0,
+          ),
+        ),
+      ).sort((a, b) => a - b);
+      if (indices.length > 0) {
+        clean[key] = indices;
+      }
     }
   });
   return clean;
 }
 
-export function saveHintReveals(hints: Record<string, number>): void {
+export function saveHintReveals(hints: Record<string, number[]>): void {
   writeJson(HINTS_KEY, hints);
 }
 

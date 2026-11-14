@@ -446,22 +446,16 @@ function TableVisual({
 }: {
   visual: Extract<SheetVisual, { kind: "table" }>;
 }) {
-  const minWidth =
-    visual.headers.length >= 4 ? 640 : visual.headers.length === 3 ? 460 : 380;
-
   return (
-    <div className="overflow-x-auto rounded-lg border border-[var(--line)] bg-[var(--white)] dark:bg-neutral-900">
-      <table
-        className="w-full border-collapse text-left text-[10px]"
-        style={{ minWidth }}
-      >
+    <div className="overflow-x-auto rounded-md border border-[var(--line)] bg-[var(--white)] dark:bg-neutral-900">
+      <table className="w-full min-w-[340px] sm:min-w-0 border-collapse text-left text-[8.5px]">
         <thead>
           <tr>
             {visual.headers.map((header, index) => (
               <th
                 key={index}
                 scope="col"
-                className="border-b border-[var(--sheet-blush-line)] bg-[var(--sheet-blush)] px-2.5 py-2 font-mono text-[8.5px] font-bold uppercase tracking-[0.08em] text-[var(--green)] dark:text-[#e7c9cf]"
+                className="border-b border-[var(--sheet-blush-line)] bg-[var(--sheet-blush)] px-2 py-1 font-mono text-[7.5px] font-bold uppercase tracking-[0.06em] text-[var(--green)] dark:text-[#e7c9cf]"
               >
                 {header}
               </th>
@@ -483,14 +477,14 @@ function TableVisual({
                   <th
                     key={cellIndex}
                     scope="row"
-                    className="border-b border-[var(--line)] px-2.5 py-1.5 align-top text-[9.5px] font-bold leading-snug text-[var(--ink)] dark:text-white"
+                    className="border-b border-[var(--line)] px-2 py-1 align-top text-[8.5px] font-bold leading-snug text-[var(--ink)] dark:text-white"
                   >
                     <SheetRichText text={cell} />
                   </th>
                 ) : (
                   <td
                     key={cellIndex}
-                    className="border-b border-[var(--line)] px-2.5 py-1.5 align-top text-[9.5px] leading-snug text-[var(--muted)] dark:text-neutral-300"
+                    className="border-b border-[var(--line)] px-2 py-1 align-top text-[8.5px] leading-snug text-[var(--muted)] dark:text-neutral-300"
                   >
                     <SheetRichText text={cell} />
                   </td>
@@ -788,11 +782,11 @@ function BusinessCycleChart({
   const area = `${wave} L 610 220 L 40 220 Z`;
 
   return (
-    <div className="grid gap-3 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)] lg:items-center">
+    <div className="grid gap-2.5 md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] md:items-center">
       <div className="min-w-0">
         <svg
           viewBox="0 0 640 260"
-          className="mx-auto h-auto w-full max-w-[680px] text-[var(--green)] dark:text-[#cfe3b8]"
+          className="mx-auto h-auto max-h-[160px] w-full max-w-[460px] text-[var(--green)] dark:text-[#cfe3b8]"
           role="img"
           aria-label="The business cycle moving through growth, boom, recession and slump"
         >
@@ -884,11 +878,11 @@ function ProductLifeCycleChart({
   const area = `${wave} L 615 225 L 60 225 Z`;
 
   return (
-    <div className="grid gap-3 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)] lg:items-center">
+    <div className="grid gap-2.5 md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] md:items-center">
       <div className="min-w-0">
         <svg
           viewBox="0 0 640 260"
-          className="mx-auto h-auto w-full max-w-[680px] text-[var(--green)] dark:text-[#cfe3b8]"
+          className="mx-auto h-auto max-h-[160px] w-full max-w-[460px] text-[var(--green)] dark:text-[#cfe3b8]"
           role="img"
           aria-label="The product life cycle moving through introduction, growth, maturity and decline"
         >
@@ -973,16 +967,16 @@ function MaslowChart({ stages }: { stages: SheetVisualItem[] }) {
   ];
 
   return (
-    <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:items-center">
+    <div className="grid gap-2.5 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] md:items-center">
       <div className="min-w-0">
-        <div className="mb-1 flex items-center justify-between font-mono text-[8px] font-bold uppercase tracking-[0.1em] text-[var(--muted)] dark:text-neutral-400 lg:hidden">
-          <span>Swipe chart · tap a tier</span>
+        <div className="mb-1 flex items-center justify-between font-mono text-[8px] font-bold uppercase tracking-[0.1em] text-[var(--muted)] dark:text-neutral-400 md:hidden">
+          <span>Tap a tier</span>
           <span>Top ↑</span>
         </div>
         <div className="overflow-x-auto">
           <svg
             viewBox="55 10 490 300"
-            className="mx-auto h-auto w-full min-w-[380px] max-w-[480px] text-[var(--ink)] dark:text-white lg:min-w-0"
+            className="mx-auto h-auto max-h-[175px] w-full max-w-[360px] text-[var(--ink)] dark:text-white"
             role="img"
             aria-label="Maslow's hierarchy of needs, from physiological needs at the base to self-actualisation at the top"
           >
@@ -1028,12 +1022,12 @@ function MaslowChart({ stages }: { stages: SheetVisualItem[] }) {
         })}
           </svg>
         </div>
-        <div className="lg:hidden">
+        <div className="md:hidden">
           <StageButtons stages={stages} active={active} onChange={setActive} />
         </div>
       </div>
       <div className="min-w-0">
-        <div className="mb-1 hidden items-center justify-between font-mono text-[8px] font-bold uppercase tracking-[0.1em] text-[var(--muted)] dark:text-neutral-400 lg:flex">
+        <div className="mb-1 hidden items-center justify-between font-mono text-[8px] font-bold uppercase tracking-[0.1em] text-[var(--muted)] dark:text-neutral-400 md:flex">
           <span>Tap a tier to inspect</span>
           <span>Top ↑</span>
         </div>
@@ -1049,7 +1043,7 @@ function OrgChart() {
       <div className="overflow-x-auto">
         <svg
           viewBox="0 0 640 235"
-          className="mx-auto h-auto w-full min-w-[500px] max-w-[720px] text-[var(--green)] dark:text-[#cfe3b8] sm:min-w-0"
+          className="mx-auto h-auto max-h-[165px] w-full min-w-[360px] max-w-[540px] text-[var(--green)] dark:text-[#cfe3b8] sm:min-w-0"
           role="img"
           aria-label="Organisation chart: the board or CEO at the top, functional managers in the middle and teams below. The chain of command runs downward; span of control describes how many people a manager supervises."
         >
@@ -1189,7 +1183,7 @@ function BreakEvenChart() {
       <div className="overflow-x-auto">
         <svg
           viewBox="0 0 640 300"
-          className="mx-auto h-auto w-full min-w-[520px] max-w-[720px] text-[var(--green)] dark:text-[#cfe3b8] sm:min-w-0"
+          className="mx-auto h-auto max-h-[185px] w-full min-w-[360px] max-w-[520px] text-[var(--green)] dark:text-[#cfe3b8] sm:min-w-0"
           role="img"
           aria-label="Break-even chart: total cost starts at fixed costs, revenue starts at zero, and the break-even point is where the revenue and total cost lines cross. The margin of safety is the gap between current output and break-even output."
         >
@@ -1426,21 +1420,21 @@ function VisualBody({ visual }: { visual: SheetVisual }) {
 function VisualCard({ visual }: { visual: SheetVisual }) {
   return (
     <figure
-      className={`min-w-0 rounded-xl border border-[var(--line)] bg-[var(--sheet-surface)] p-3 sm:p-3.5 ${
-        visual.wide ? "lg:col-span-2" : ""
+      className={`min-w-0 rounded-lg border border-[var(--line)] bg-[var(--sheet-surface)] p-2 sm:p-2.5 ${
+        visual.wide ? "md:col-span-2" : ""
       }`}
     >
-      <figcaption className="mb-2.5 flex items-center gap-2 border-b border-dashed border-[var(--line)] pb-2">
-        <span className="flex h-5 w-5 items-center justify-center rounded-md border border-[var(--line)] bg-[var(--white)] text-[var(--green)] dark:bg-neutral-900 dark:text-[#dce9c8]">
-          <SheetIcon name={VISUAL_ICONS[visual.kind]} className="h-3 w-3" />
+      <figcaption className="mb-1.5 flex items-center gap-1.5 border-b border-dashed border-[var(--line)] pb-1">
+        <span className="flex h-4 w-4 items-center justify-center rounded border border-[var(--line)] bg-[var(--white)] text-[var(--green)] dark:bg-neutral-900 dark:text-[#dce9c8]">
+          <SheetIcon name={VISUAL_ICONS[visual.kind]} className="h-2.5 w-2.5" />
         </span>
-        <span className="text-[8.5px] font-mono font-bold uppercase tracking-[0.14em] text-[var(--muted)] dark:text-neutral-400">
+        <span className="text-[8px] font-mono font-bold uppercase tracking-[0.12em] text-[var(--muted)] dark:text-neutral-400">
           {visual.title}
         </span>
       </figcaption>
       <VisualBody visual={visual} />
       {visual.note && (
-        <p className="mt-2.5 border-t border-dashed border-[var(--line)] pt-2 text-[9.5px] leading-relaxed text-[var(--muted)] dark:text-neutral-400">
+        <p className="mt-1.5 border-t border-dashed border-[var(--line)] pt-1 text-[8.5px] leading-snug text-[var(--muted)] dark:text-neutral-400">
           <SheetRichText text={visual.note} />
         </p>
       )}
@@ -1449,22 +1443,22 @@ function VisualCard({ visual }: { visual: SheetVisual }) {
 }
 
 /* ========================================================= */
-/* CARD                                                       */
+/* SHEET TOPIC BAND                                           */
 /* ========================================================= */
 
 function PointItem({ point }: { point: SheetPoint }) {
   return (
-    <li className="flex gap-2.5 rounded-lg border border-transparent px-2 py-1.5 transition-colors hover:border-[var(--line)] hover:bg-[var(--sheet-surface)]">
-      <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-[var(--sheet-sage-line)] bg-[var(--sheet-sage)] text-[var(--green)] dark:text-[#dce9c8]">
-        <SheetIcon name={point.icon} className="h-3 w-3" />
+    <li className="flex gap-2 rounded-md px-1.5 py-1 transition-colors hover:bg-[var(--sheet-surface)]">
+      <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-[var(--sheet-sage-line)] bg-[var(--sheet-sage)] text-[var(--green)] dark:text-[#dce9c8]">
+        <SheetIcon name={point.icon} className="h-2.5 w-2.5" />
       </span>
       <div className="min-w-0">
-        <div className="text-[10.5px] font-bold leading-tight text-[var(--ink)] dark:text-white">
+        <div className="text-[9.5px] font-bold leading-tight text-[var(--ink)] dark:text-white">
           {point.title}
         </div>
         <SheetRichText
           text={point.text}
-          className="mt-0.5 block text-[10px] leading-relaxed text-[var(--muted)] dark:text-neutral-300"
+          className="mt-0.5 block text-[9px] leading-snug text-[var(--muted)] dark:text-neutral-300"
         />
       </div>
     </li>
@@ -1477,65 +1471,59 @@ export function OnePageSheetBlockCard({ block }: { block: SheetBlock }) {
   return (
     <section
       aria-labelledby={`sheet-block-${block.code}`}
-      className="overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--white)] shadow-[0_1px_2px_rgba(25,46,40,0.04)] transition-shadow hover:shadow-[0_10px_30px_-22px_rgba(25,46,40,0.45)] dark:bg-neutral-900"
+      className="border-b border-dashed border-[var(--line)] pb-3 last:border-b-0 last:pb-0"
     >
-      <header className="relative overflow-hidden border-b border-[var(--sheet-blush-line)] bg-[var(--sheet-blush)] px-3.5 py-3.5 sm:px-5">
-        <span className="absolute inset-y-0 left-0 w-1.5 bg-[var(--green)]" />
-        <div className="absolute -right-8 -top-10 h-28 w-28 rounded-full border border-white/30 bg-white/10 dark:border-white/5" />
-        <div className="relative flex flex-wrap items-start justify-between gap-2.5">
-          <div className="flex min-w-0 items-start gap-2.5">
-            <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--sheet-blush-line)] bg-white/70 text-[var(--green)] dark:bg-black/20 dark:text-[#e4eeb2]">
-              <SheetIcon name={sectionIcon} className="h-4 w-4" />
-            </span>
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="rounded bg-[var(--green)] px-1.5 py-0.5 font-mono text-[9px] font-bold tracking-wide text-[#e4eeb2]">
-                  {block.code}
-                </span>
-                <span className="text-[8px] font-mono font-bold uppercase tracking-[0.12em] text-[var(--sheet-ink-soft)]">
-                  {block.eyebrow}
-                </span>
-              </div>
+      <header className="relative flex flex-wrap items-center justify-between gap-2 overflow-hidden rounded-lg border border-[var(--sheet-blush-line)] bg-[var(--sheet-blush)] px-2.5 py-1.5">
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-[var(--sheet-blush-line)] bg-white/75 text-[var(--green)] dark:bg-black/20 dark:text-[#e4eeb2]">
+            <SheetIcon name={sectionIcon} className="h-3.5 w-3.5" />
+          </span>
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="rounded bg-[var(--green)] px-1.5 py-0.5 font-mono text-[8px] font-bold tracking-wide text-[#e4eeb2]">
+                {block.code}
+              </span>
               <h2
                 id={`sheet-block-${block.code}`}
-                className="mt-1 font-academic-serif text-lg font-bold leading-tight text-[var(--green)] dark:text-white sm:text-xl"
+                className="font-academic-serif text-[14px] font-bold leading-tight text-[var(--green)] dark:text-white sm:text-[15.5px]"
               >
                 {block.title}
               </h2>
+              <span className="hidden text-[8px] font-mono font-semibold uppercase tracking-[0.1em] text-[var(--sheet-ink-soft)] sm:inline">
+                · {block.eyebrow}
+              </span>
             </div>
           </div>
-          <div className="flex shrink-0 items-center gap-1.5 rounded-full border border-[var(--sheet-blush-line)] bg-white/60 px-2 py-1 font-mono text-[8px] font-bold uppercase tracking-wide text-[var(--sheet-ink-soft)] dark:bg-black/20">
-            <span>{block.visuals.length} visuals</span>
-            <span className="opacity-50">·</span>
-            <span>{block.points.length} key ideas</span>
-          </div>
+        </div>
+        <div className="shrink-0 font-mono text-[7.5px] font-bold uppercase tracking-wide text-[var(--sheet-ink-soft)]">
+          {block.visuals.length} visuals · {block.points.length} key ideas
         </div>
       </header>
 
-      <div className="p-3.5 sm:p-4">
-        <div className="grid items-start gap-3 lg:grid-cols-2">
+      <div className="mt-2">
+        <div className="grid items-start gap-2 md:grid-cols-2">
           {block.visuals.map((visual, index) => (
             <VisualCard key={index} visual={visual} />
           ))}
         </div>
 
-        <ul className="mt-3 grid gap-1.5 sm:grid-cols-2">
+        <ul className="mt-2 grid gap-x-3 gap-y-0.5 sm:grid-cols-2">
           {block.points.map((point, index) => (
             <PointItem key={index} point={point} />
           ))}
         </ul>
 
-        <div className="mt-3 flex gap-2.5 rounded-xl border border-[var(--sheet-sage-line)] bg-[var(--sheet-sage)] p-3">
-          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--green)] text-[#e4eeb2]">
-            <Lightbulb className="h-3.5 w-3.5" aria-hidden="true" />
+        <div className="mt-2 flex items-start gap-2 rounded-lg border border-[var(--sheet-sage-line)] bg-[var(--sheet-sage)] px-2.5 py-1.5">
+          <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[var(--green)] text-[#e4eeb2]">
+            <Lightbulb className="h-3 w-3" aria-hidden="true" />
           </span>
           <div className="min-w-0">
-            <div className="text-[8px] font-mono font-bold uppercase tracking-[0.14em] text-[#4f6b3a] dark:text-[#c9dfb2]">
-              Exam takeaway
-            </div>
+            <span className="mr-1.5 font-mono text-[7.5px] font-bold uppercase tracking-[0.12em] text-[#4f6b3a] dark:text-[#c9dfb2]">
+              Exam takeaway:
+            </span>
             <SheetRichText
               text={block.takeaway}
-              className="mt-0.5 block text-[10px] leading-relaxed text-[var(--ink)] dark:text-neutral-200"
+              className="text-[9px] leading-snug text-[var(--ink)] dark:text-neutral-200"
             />
           </div>
         </div>

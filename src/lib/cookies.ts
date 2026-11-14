@@ -135,7 +135,9 @@ export interface PracticeSessionState {
   selectedUnit?: 1 | 2 | 3 | 4 | 5 | 6;
   activePaper2QIndex?: number;
   currentVerifiedIndex?: number;
-  verifiedMarkFilter?: number;
+  verifiedMarkFilter?: number | "all";
+  verifiedUnitFilter?: string;
+  verifiedPaperFilter?: number | "all";
 }
 
 /**

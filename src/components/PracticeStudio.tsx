@@ -28,6 +28,11 @@ import {
   Paper2QuestionPart,
 } from "../lib/data/paper2-case-studies";
 import { VERIFIED_QUESTIONS, VerifiedQuestion } from "../lib/data/verified-questions";
+import {
+  getVerifiedCaseStudy,
+  getVerifiedFullContextText,
+  VerifiedCaseStudy,
+} from "../lib/data/verified-case-studies";
 import { evaluateStudentEssay, scanApplicationKeywords, scanEvaluationKeywords } from "../lib/engine/evaluator";
 import { checkWebGPUSupport, initializeWebLLM, WebLLMStatus, isQwenCachedLocally } from "../lib/engine/webllm";
 import { formatTime } from "../lib/utils";
@@ -173,10 +178,59 @@ export function PracticeStudio({
     activeCaseStudy.questions[activePaper2QIndex] || activeCaseStudy.questions[0];
 
   // ==========================================
-  // VERIFIED ARCHIVE STATES
+  // VERIFIED ARCHIVE STATES (OFFICIAL PAST PAPERS)
   // ==========================================
   const [currentVerifiedIndex, setCurrentVerifiedIndex] = useState<number>(0);
-  const [verifiedMarkFilter, setVerifiedMarkFilter] = useState<MarkTier>(4);
+  const [verifiedMarkFilter, setVerifiedMarkFilter] = useState<MarkTier | "all">("all");
+  const [verifiedUnitFilter, setVerifiedUnitFilter] = useState<string>(() =>
+    initialSectionCode && ["1", "2", "3", "4", "5", "6"].includes(initialSectionCode)
+      ? initialSectionCode
+      : "all"
+  );
+  const [verifiedPaperFilter, setVerifiedPaperFilter] = useState<1 | 2 | "all">("all");
+  const [activeVerifiedCaseTab, setActiveVerifiedCaseTab] = useState<"main" | number>("main");
+
+  const filteredVerifiedQuestions: VerifiedQuestion[] = useMemo(() => {
+    return VERIFIED_QUESTIONS.filter((q) => {
+      if (verifiedUnitFilter !== "all" && !q.unit.includes(`Unit ${verifiedUnitFilter}`)) {
+        return false;
+      }
+      if (verifiedPaperFilter !== "all" && q.paper !== verifiedPaperFilter) {
+        return false;
+      }
+      if (verifiedMarkFilter !== "all" && q.marks !== verifiedMarkFilter) {
+        return false;
+      }
+      return true;
+    });
+  }, [verifiedUnitFilter, verifiedPaperFilter, verifiedMarkFilter]);
+
+  const safeVerifiedIndex =
+    filteredVerifiedQuestions.length > 0
+      ? currentVerifiedIndex % filteredVerifiedQuestions.length
+      : 0;
+  const activeVerifiedQuestion: VerifiedQuestion | null =
+    filteredVerifiedQuestions[safeVerifiedIndex] ?? null;
+
+  const activeVerifiedCaseStudy: VerifiedCaseStudy | null = useMemo(
+    () => (activeVerifiedQuestion ? getVerifiedCaseStudy(activeVerifiedQuestion) : null),
+    [activeVerifiedQuestion]
+  );
+
+  // Reset case study tab back to main story when navigating to another paper/question
+  useEffect(() => {
+    setActiveVerifiedCaseTab("main");
+  }, [activeVerifiedQuestion?.id]);
+
+  const extractVerifiedAppWords = (cs: VerifiedCaseStudy | null, vq: VerifiedQuestion | null): string[] => {
+    if (!cs || !vq) return [];
+    const tokens = new Set<string>();
+    const titleMatches = cs.businessTitle.match(/\b[A-Z][A-Za-z0-9&]{1,}\b/g) || [];
+    titleMatches.forEach((w) => tokens.add(w));
+    const numMatches = (cs.mainCase + " " + (cs.table || "")).match(/\$?\d[\d,.]*(?:\s*(?:million|m|%|workers|employees|shops|cafes|units))?/gi) || [];
+    numMatches.slice(0, 8).forEach((n) => tokens.add(n.trim()));
+    return Array.from(tokens).slice(0, 12);
+  };
 
   // ==========================================
   // ACTIVE QUESTION DETERMINATION & DRAFT STORAGE
@@ -188,10 +242,14 @@ export function PracticeStudio({
     if (practiceMode === "paper2_case_study") {
       return activePaper2Question.id;
     }
-    const list = VERIFIED_QUESTIONS.filter((q) => q.marks === verifiedMarkFilter);
-    const vq = list[currentVerifiedIndex % list.length] || VERIFIED_QUESTIONS[0];
-    return `vq_${vq.id || currentVerifiedIndex}`;
-  }, [practiceMode, activePaper1Scenario.scenario_id, activePaper1Question.part, activePaper2Question.id, verifiedMarkFilter, currentVerifiedIndex]);
+    return activeVerifiedQuestion ? `vq_${activeVerifiedQuestion.id}` : "vq_empty";
+  }, [
+    practiceMode,
+    activePaper1Scenario.scenario_id,
+    activePaper1Question.part,
+    activePaper2Question.id,
+    activeVerifiedQuestion,
+  ]);
 
   // Student answer initialized from localStorage draft
   const [studentAnswer, setStudentAnswer] = useState<string>(() => {
@@ -200,7 +258,9 @@ export function PracticeStudio({
         ? `${activeScenarioId}_${activePart}`
         : practiceMode === "paper2_case_study"
         ? activePaper2Question.id
-        : `vq_0`
+        : activeVerifiedQuestion
+        ? `vq_${activeVerifiedQuestion.id}`
+        : "vq_empty"
     );
   });
 
@@ -387,8 +447,20 @@ export function PracticeStudio({
       activePaper2QIndex,
       currentVerifiedIndex,
       verifiedMarkFilter,
+      verifiedUnitFilter,
+      verifiedPaperFilter,
     });
-  }, [practiceMode, activeScenarioId, activePart, selectedUnit, activePaper2QIndex, currentVerifiedIndex, verifiedMarkFilter]);
+  }, [
+    practiceMode,
+    activeScenarioId,
+    activePart,
+    selectedUnit,
+    activePaper2QIndex,
+    currentVerifiedIndex,
+    verifiedMarkFilter,
+    verifiedUnitFilter,
+    verifiedPaperFilter,
+  ]);
 
   // Handle student answer input & immediately persist to localStorage
   const handleAnswerChange = (val: string) => {
@@ -627,26 +699,35 @@ export function PracticeStudio({
           sampleStrongPoint: activePaper2Question.rubric.sampleStrongAnswer,
         };
       } else {
-        const vq = VERIFIED_QUESTIONS.filter((q) => q.marks === verifiedMarkFilter)[currentVerifiedIndex] || VERIFIED_QUESTIONS[0];
+        const vq = activeVerifiedQuestion || VERIFIED_QUESTIONS[0];
+        const vqCase = activeVerifiedCaseStudy || getVerifiedCaseStudy(vq);
         title = `${vq.syllabus} ${vq.paper_code} Q${vq.question} (${vq.marks} marks)`;
         prompt = vq.question_paraphrase;
-        context = vq.case_context || "General Cambridge business scenario.";
+        context = getVerifiedFullContextText(vq);
         questionId = vq.id;
         unit = vq.unit;
         targetMarks = vq.marks as MarkTier;
+        if (targetMarks >= 4) {
+          validAppWords = extractVerifiedAppWords(vqCase, vq);
+        }
+        const ao1Max = 2;
+        const ao2Max = targetMarks >= 4 ? 2 : 0;
+        const ao3Max = targetMarks >= 12 ? 4 : targetMarks === 8 && vq.paper === 2 ? 4 : targetMarks >= 6 ? 2 : 0;
+        const ao4Max = targetMarks >= 12 ? 4 : targetMarks === 8 && vq.paper === 1 ? 2 : 0;
         rubric = {
           totalMarks: targetMarks,
-          ao1Max: 2,
-          ao2Max: targetMarks >= 4 ? 2 : 0,
-          ao3Max: targetMarks >= 6 ? 2 : 0,
-          ao4Max: targetMarks >= 8 ? 2 : 0,
+          ao1Max,
+          ao2Max,
+          ao3Max,
+          ao4Max,
           descriptors: {
-            ao1: ["Demonstrates syllabus knowledge."],
-            ao2: ["Applies context."],
-            ao3: ["Analyzes outcomes."],
+            ao1: ["Demonstrates accurate Cambridge syllabus knowledge."],
+            ao2: [`Explicitly applies answer to ${vqCase?.businessTitle || "the named case study"} context and figures.`],
+            ao3: ["Develops causal analytical chains explaining business impact."],
+            ...(ao4Max > 0 ? { ao4: ["Weighs trade-offs and gives a justified conclusion/recommendation."] } : {}),
           },
           indicativeContent: [vq.question_paraphrase],
-          sampleStrongPoint: "Clear explanation with relevant Cambridge terminology.",
+          sampleStrongPoint: "Clear explanation grounded in the case study data with relevant Cambridge terminology.",
         };
       }
 
@@ -684,8 +765,16 @@ export function PracticeStudio({
         questionId,
         questionTitle: title,
         marks: targetMarks,
-        paper: practiceMode === "paper2_case_study" ? 2 : 1,
-        syllabus: "0264",
+        paper:
+          practiceMode === "paper2_case_study"
+            ? 2
+            : practiceMode === "verified_archive" && activeVerifiedQuestion
+            ? (activeVerifiedQuestion.paper as PaperNumber)
+            : 1,
+        syllabus:
+          practiceMode === "verified_archive" && activeVerifiedQuestion
+            ? activeVerifiedQuestion.syllabus
+            : "0264",
         unit,
         studentAnswer,
         wordCount: studentAnswer.trim().split(/\s+/).length,
@@ -874,6 +963,53 @@ export function PracticeStudio({
                 </div>
               </div>
             )}
+
+            {practiceMode === "verified_archive" && (
+              <div>
+                <h2 className="study-panel-kicker">Topical filter</h2>
+                <div role="group" aria-label="Official past papers topical filter" className="study-sections">
+                  {[
+                    { code: "all", num: "All", label: "All Topics" },
+                    { code: "1", num: "01", label: "Business Activity" },
+                    { code: "2", num: "02", label: "People in Business" },
+                    { code: "3", num: "03", label: "Marketing" },
+                    { code: "4", num: "04", label: "Operations" },
+                    { code: "5", num: "05", label: "Finance" },
+                    { code: "6", num: "06", label: "External Influences" },
+                  ].map((item) => {
+                    const count = VERIFIED_QUESTIONS.filter((q) => {
+                      if (item.code !== "all" && !q.unit.includes(`Unit ${item.code}`)) return false;
+                      if (verifiedPaperFilter !== "all" && q.paper !== verifiedPaperFilter) return false;
+                      if (verifiedMarkFilter !== "all" && q.marks !== verifiedMarkFilter) return false;
+                      return true;
+                    }).length;
+                    return (
+                      <button
+                        key={item.code}
+                        type="button"
+                        onClick={() => {
+                          setVerifiedUnitFilter(item.code);
+                          setCurrentVerifiedIndex(0);
+                        }}
+                        aria-pressed={verifiedUnitFilter === item.code}
+                        className="study-section-button"
+                      >
+                        <span>{item.num}</span>
+                        <div className="min-w-0 flex-1 flex items-center justify-between gap-1.5">
+                          <strong className="font-semibold text-[12px] leading-tight truncate text-left">
+                            {item.label}
+                          </strong>
+                          <small className="font-mono text-[10px] opacity-70 tabular-nums shrink-0">
+                            {count}
+                          </small>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
             <div className="study-mode-shortcuts">
               {onOpenSections && (
                 <button onClick={onOpenSections} className="study-shortcut">
@@ -1190,123 +1326,337 @@ export function PracticeStudio({
             )}
 
             {/* ======================================================== */}
-            {/* MODE 3: SEPARATE OFFICIAL PAST PAPERS ARCHIVE            */}
+            {/* MODE 3: OFFICIAL PAST PAPERS ARCHIVE WITH CASE STUDIES   */}
             {/* ======================================================== */}
             {practiceMode === "verified_archive" && (
-              <div className="study-alternate-mode space-y-6">
-                {/* Header Notice explicitly stating this is separate from the topical database */}
-                <div className="p-4 bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-900 rounded-xl text-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-                  <div className="flex items-center gap-2.5">
-                    <span className="p-1 rounded-md bg-blue-600 text-white font-bold text-xs shrink-0">🏛</span>
-                    <span className="text-blue-950 dark:text-blue-200">
-                      <strong>Separate Official Past Papers Archive (189 Questions):</strong> Authentic Cambridge examination questions from official past papers (0450 / 0264) with actual exam codes (e.g. 0450/11/M/J/22). (Use the <em>Topical Questions Database</em> tab above for Section 1 & 2 case study scenario sets).
-                    </span>
-                  </div>
-                  <button
-                    onClick={() => setPracticeMode("paper1_database")}
-                    className="px-3 py-1.5 bg-white dark:bg-neutral-900 border border-blue-300 dark:border-blue-800 text-blue-800 dark:text-blue-300 font-bold rounded-lg shrink-0 cursor-pointer hover:bg-blue-50"
-                  >
-                    Topical Database →
-                  </button>
-                </div>
-
-                <div className="flex items-center justify-between p-4 bg-white dark:bg-neutral-900 border border-[#E7E5E4] dark:border-neutral-800 rounded-xl text-xs">
-                  <div className="flex items-center gap-2">
-                    <span className="font-bold">Filter Marks:</span>
-                    {([2, 4, 6, 8] as MarkTier[]).map((m) => (
-                      <button
-                        key={m}
-                        onClick={() => {
-                          setVerifiedMarkFilter(m);
-                          setCurrentVerifiedIndex(0);
-                        }}
-                        className={`px-2.5 py-1 rounded font-mono font-bold ${
-                          verifiedMarkFilter === m
-                            ? "bg-[#0F2042] text-white dark:bg-[#38BDF8] dark:text-[#0C1322]"
-                            : "bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300"
-                        }`}
-                      >
-                        {m}m
-                      </button>
-                    ))}
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <button
-                      disabled={currentVerifiedIndex === 0}
-                      onClick={() => setCurrentVerifiedIndex((i) => i - 1)}
-                      className="px-3 py-1 rounded border disabled:opacity-40"
-                    >
-                      ← Prev
-                    </button>
-                    <button
-                      onClick={() => setCurrentVerifiedIndex((i) => i + 1)}
-                      className="px-3 py-1 rounded bg-[#0F2042] text-white dark:bg-[#38BDF8] dark:text-[#0C1322]"
-                    >
-                      Next →
-                    </button>
-                  </div>
-                </div>
-
-                {(() => {
-                  const list = VERIFIED_QUESTIONS.filter((q) => q.marks === verifiedMarkFilter);
-                  const vq = list[currentVerifiedIndex % list.length] || VERIFIED_QUESTIONS[0];
-                  return (
-                    <div className="bg-white dark:bg-neutral-900 border border-[#E7E5E4] dark:border-neutral-800 rounded-2xl p-6 shadow-xs space-y-4">
-                      <div className="flex items-center justify-between text-xs font-mono font-bold text-[#0F2042] dark:text-[#38BDF8]">
-                        <span>{vq.syllabus} {vq.paper_code} Q{vq.question} ({vq.marks} marks)</span>
-                        <span>{vq.unit}</span>
-                      </div>
-                      {vq.case_context && (
-                        <p className="text-xs italic text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-900 p-3 rounded-lg">
-                          Context: {vq.case_context}
-                        </p>
-                      )}
-                      <h3 className="font-academic-serif text-lg font-bold">
-                        {vq.question_paraphrase}
-                      </h3>
-                      <div className="flex items-center justify-between text-xs text-[#78716C] dark:text-neutral-400">
-                        <div className="flex items-center gap-2">
-                          <span>Student Response:</span>
-                          {studentAnswer.trim() ? (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-[10px] font-mono">
-                              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                              Draft auto-saved locally
-                            </span>
-                          ) : null}
-                        </div>
-                        <div className="flex items-center gap-3">
-                          <span className="font-mono">Words: {wordCount}</span>
-                          {studentAnswer.trim() && (
-                            <button
-                              type="button"
-                              onClick={handleClearDraft}
-                              className="text-[11px] text-slate-400 hover:text-rose-500 cursor-pointer underline transition-colors"
-                            >
-                              Clear Draft
-                            </button>
-                          )}
-                        </div>
-                      </div>
-
-                      <textarea
-                        value={studentAnswer}
-                        onChange={(e) => handleAnswerChange(e.target.value)}
-                        placeholder="Write your answer..."
-                        rows={6}
-                        className="w-full p-4 bg-[#FAF9F6] dark:bg-black border border-[#E7E5E4] dark:border-neutral-700 rounded-xl text-sm leading-relaxed text-[#1C1917] dark:text-white focus:ring-2 focus:ring-[#0F2042] dark:focus:ring-white focus:outline-none transition-all font-sans"
-                      />
-                      <div className="flex justify-end">
+              <div className="flex flex-col">
+                {/* Paper & Mark Tier Filter Bar */}
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--line)] bg-[var(--sheet-surface)] dark:bg-neutral-900/60 px-4 py-3 text-xs">
+                  <div className="flex flex-wrap items-center gap-3">
+                    <div className="flex items-center gap-1" role="group" aria-label="Filter by paper">
+                      <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-[var(--muted)] mr-1">
+                        Paper:
+                      </span>
+                      {(["all", 1, 2] as const).map((p) => (
                         <button
-                          disabled={isEvaluating || !studentAnswer.trim()}
-                          onClick={handleSubmitEvaluation}
-                          className="px-6 py-2.5 text-xs font-bold rounded-lg bg-[#0F2042] dark:bg-[#38BDF8] text-white dark:text-[#0C1322] disabled:opacity-40 cursor-pointer shadow-xs"
+                          key={String(p)}
+                          type="button"
+                          onClick={() => {
+                            setVerifiedPaperFilter(p);
+                            setCurrentVerifiedIndex(0);
+                          }}
+                          aria-pressed={verifiedPaperFilter === p}
+                          className={`px-2.5 py-1 rounded-md font-semibold transition-colors cursor-pointer ${
+                            verifiedPaperFilter === p
+                              ? "bg-[var(--green)] text-white"
+                              : "bg-[var(--white)] dark:bg-neutral-800 border border-[var(--line)] text-[var(--ink)] dark:text-neutral-200 hover:bg-[var(--practice-bg)]"
+                          }`}
                         >
-                          Submit Response ✓
+                          {p === "all" ? "All Papers" : `Paper ${p}`}
                         </button>
-                      </div>
+                      ))}
                     </div>
-                  );
-                })()}
+
+                    <div className="flex items-center gap-1" role="group" aria-label="Filter by marks">
+                      <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-[var(--muted)] mr-1">
+                        Marks:
+                      </span>
+                      {(["all", 2, 4, 6, 8, 12] as const).map((m) => (
+                        <button
+                          key={String(m)}
+                          type="button"
+                          onClick={() => {
+                            setVerifiedMarkFilter(m as MarkTier | "all");
+                            setCurrentVerifiedIndex(0);
+                          }}
+                          aria-pressed={verifiedMarkFilter === m}
+                          className={`px-2 py-1 rounded-md font-mono font-bold transition-colors cursor-pointer ${
+                            verifiedMarkFilter === m
+                              ? "bg-[var(--green)] text-white"
+                              : "bg-[var(--white)] dark:bg-neutral-800 border border-[var(--line)] text-[var(--ink)] dark:text-neutral-200 hover:bg-[var(--practice-bg)]"
+                          }`}
+                        >
+                          {m === "all" ? "All" : `${m}m`}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="font-mono text-[11px] text-[var(--muted)] tabular-nums">
+                    {filteredVerifiedQuestions.length} of {VERIFIED_QUESTIONS.length} questions
+                  </div>
+                </div>
+
+                {activeVerifiedQuestion ? (
+                  <div className="study-columns study-paper-one-columns">
+                    {/* LEFT COLUMN: FULL CASE STUDY & APPENDICES */}
+                    <section className="study-case-panel" aria-labelledby="verified-case-title">
+                      <div className="study-panel-header">
+                        <div className="min-w-0">
+                          <p className="study-panel-kicker">
+                            {activeVerifiedQuestion.syllabus} · {activeVerifiedQuestion.paper_code} ·{" "}
+                            {activeVerifiedQuestion.series} {activeVerifiedQuestion.year}
+                          </p>
+                          <h2 id="verified-case-title" className="study-panel-title">
+                            {activeVerifiedCaseStudy?.businessTitle || "Case Study"}
+                          </h2>
+                        </div>
+                        <div role="group" aria-label="Past paper question navigation" className="study-pager">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setCurrentVerifiedIndex((i) =>
+                                filteredVerifiedQuestions.length > 0
+                                  ? (i - 1 + filteredVerifiedQuestions.length) % filteredVerifiedQuestions.length
+                                  : 0
+                              )
+                            }
+                            className="study-pager-button"
+                            aria-label="Previous question"
+                            title="Previous question"
+                          >
+                            <ChevronLeft size={18} aria-hidden="true" />
+                          </button>
+                          <span className="study-page-count">
+                            {safeVerifiedIndex + 1} / {filteredVerifiedQuestions.length}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setCurrentVerifiedIndex((i) =>
+                                filteredVerifiedQuestions.length > 0
+                                  ? (i + 1) % filteredVerifiedQuestions.length
+                                  : 0
+                              )
+                            }
+                            className="study-pager-button"
+                            aria-label="Next question"
+                            title="Next question"
+                          >
+                            <ChevronRight size={18} aria-hidden="true" />
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Appendix Tabs for Paper 2 Case Studies */}
+                      {activeVerifiedCaseStudy?.appendices && activeVerifiedCaseStudy.appendices.length > 0 && (
+                        <div className="px-4 sm:px-6 pb-3 flex flex-wrap gap-1.5" role="tablist" aria-label="Case study documents">
+                          <button
+                            type="button"
+                            role="tab"
+                            aria-selected={activeVerifiedCaseTab === "main"}
+                            onClick={() => setActiveVerifiedCaseTab("main")}
+                            className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
+                              activeVerifiedCaseTab === "main"
+                                ? "bg-[var(--green)] text-white"
+                                : "bg-[var(--paper)] dark:bg-neutral-800 border border-[var(--line)] text-[var(--ink)] dark:text-neutral-200 hover:bg-[var(--practice-bg)]"
+                            }`}
+                          >
+                            Case Study
+                          </button>
+                          {activeVerifiedCaseStudy.appendices.map((app, idx) => (
+                            <button
+                              key={app.label}
+                              type="button"
+                              role="tab"
+                              aria-selected={activeVerifiedCaseTab === idx}
+                              onClick={() => setActiveVerifiedCaseTab(idx)}
+                              className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
+                                activeVerifiedCaseTab === idx
+                                  ? "bg-[var(--green)] text-white"
+                                  : "bg-[var(--paper)] dark:bg-neutral-800 border border-[var(--line)] text-[var(--ink)] dark:text-neutral-200 hover:bg-[var(--practice-bg)]"
+                              }`}
+                            >
+                              {app.label}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+
+                      {/* Case Study Narrative / Appendix Content */}
+                      <div className="study-case-text space-y-3">
+                        {activeVerifiedCaseTab === "main" ? (
+                          <>
+                            <div>{activeVerifiedCaseStudy?.mainCase || activeVerifiedQuestion.case_context}</div>
+                            {activeVerifiedCaseStudy?.table && (
+                              <div className="mt-3 overflow-x-auto rounded-lg border border-[var(--line)] bg-[var(--paper)] dark:bg-neutral-900 p-3">
+                                <pre className="font-mono text-[11px] sm:text-xs leading-relaxed text-[var(--ink)] dark:text-neutral-200 whitespace-pre">
+                                  {activeVerifiedCaseStudy.table}
+                                </pre>
+                              </div>
+                            )}
+                          </>
+                        ) : (
+                          activeVerifiedCaseStudy?.appendices?.[activeVerifiedCaseTab] && (
+                            <div className="overflow-x-auto rounded-lg border border-[var(--line)] bg-[var(--paper)] dark:bg-neutral-900 p-3.5">
+                              <div className="font-mono text-[10px] font-bold uppercase tracking-wider text-[var(--muted)] mb-2">
+                                {activeVerifiedCaseStudy.appendices[activeVerifiedCaseTab].label}
+                              </div>
+                              <pre className="font-mono text-[11px] sm:text-xs leading-relaxed text-[var(--ink)] dark:text-neutral-200 whitespace-pre-wrap">
+                                {activeVerifiedCaseStudy.appendices[activeVerifiedCaseTab].body}
+                              </pre>
+                            </div>
+                          )
+                        )}
+
+                        {(activeVerifiedQuestion.question_pdf || activeVerifiedQuestion.insert_pdf || activeVerifiedQuestion.mark_scheme_pdf) && (
+                          <div className="pt-3 border-t border-dashed border-[var(--line)] flex flex-wrap gap-3 font-mono text-[11px]">
+                            {activeVerifiedQuestion.question_pdf && (
+                              <a
+                                href={activeVerifiedQuestion.question_pdf}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="font-semibold text-[var(--green)] dark:text-[#e4eeb2] hover:underline"
+                              >
+                                Question Paper PDF ↗
+                              </a>
+                            )}
+                            {activeVerifiedQuestion.insert_pdf && (
+                              <a
+                                href={activeVerifiedQuestion.insert_pdf}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="font-semibold text-[var(--green)] dark:text-[#e4eeb2] hover:underline"
+                              >
+                                Case Insert PDF ↗
+                              </a>
+                            )}
+                            {activeVerifiedQuestion.mark_scheme_pdf && (
+                              <a
+                                href={activeVerifiedQuestion.mark_scheme_pdf}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="font-semibold text-[#97532b] dark:text-[#e6b39b] hover:underline"
+                              >
+                                Mark Scheme PDF ↗
+                              </a>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    </section>
+
+                    {/* RIGHT COLUMN: QUESTION PROMPT & ANSWER EDITOR */}
+                    <div className="study-paper-one-editor">
+                      <section className="study-answer space-y-4" aria-labelledby="verified-active-question">
+                        <div className="study-question-header">
+                          <div className="text-xs font-mono font-semibold text-[var(--muted)]">
+                            {activeVerifiedQuestion.unit} · Question {activeVerifiedQuestion.question} ·{" "}
+                            <strong className="text-[var(--ink)] dark:text-white">
+                              {activeVerifiedQuestion.marks} marks
+                            </strong>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => onToggleBookmark(currentActiveId)}
+                            aria-pressed={isBookmarked}
+                            className="study-bookmark"
+                          >
+                            {isBookmarked ? "★ Bookmarked" : "☆ Bookmark"}
+                          </button>
+                        </div>
+
+                        <h2 id="verified-active-question" className="study-prompt">
+                          {activeVerifiedQuestion.question_paraphrase}
+                        </h2>
+
+                        <div className="space-y-2">
+                          <div className="study-answer-meta">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <label htmlFor="verified-archive-response">Your response</label>
+                              {studentAnswer.trim() ? (
+                                <span className="font-mono text-[11px] text-[var(--muted)]">
+                                  · Draft saved locally
+                                </span>
+                              ) : null}
+                            </div>
+                            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono">
+                              <span>Words: {wordCount}</span>
+                              <span>Time: {formatTime(timerSeconds)}</span>
+                              {studentAnswer.trim() && (
+                                <button
+                                  type="button"
+                                  onClick={handleClearDraft}
+                                  className="text-[11px] text-slate-400 hover:text-rose-500 cursor-pointer underline transition-colors"
+                                >
+                                  Clear Draft
+                                </button>
+                              )}
+                              {!timerRunning ? (
+                                <button
+                                  type="button"
+                                  onClick={() => setTimerRunning(true)}
+                                  className="text-xs font-semibold text-blue-600 dark:text-sky-400 cursor-pointer"
+                                >
+                                  ▶ Start Timer
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => setTimerRunning(false)}
+                                  className="text-xs font-semibold text-amber-600 dark:text-amber-400 cursor-pointer"
+                                >
+                                  ⏸ Pause Timer
+                                </button>
+                              )}
+                            </div>
+                          </div>
+
+                          <textarea
+                            id="verified-archive-response"
+                            value={studentAnswer}
+                            onChange={(e) => handleAnswerChange(e.target.value)}
+                            placeholder={
+                              activeVerifiedQuestion.marks <= 2
+                                ? "Write a clear, precise definition or state the required points..."
+                                : activeVerifiedQuestion.marks === 4
+                                ? `State Point 1 applied to ${activeVerifiedCaseStudy?.businessTitle || "the case"}, then Point 2 applied to the case...`
+                                : activeVerifiedQuestion.marks <= 8
+                                ? `Apply each point to ${activeVerifiedCaseStudy?.businessTitle || "the case facts & figures"} and develop causal chains ('this leads to... as a result...')...`
+                                : `Compare each option using ${activeVerifiedCaseStudy?.businessTitle || "case facts and appendix figures"}, weigh trade-offs, and finish with a justified recommendation...`
+                            }
+                            rows={activeVerifiedQuestion.marks >= 8 ? 9 : 6}
+                            className="study-response"
+                          />
+                        </div>
+
+                        <div className="study-answer-actions">
+                          <div className="font-mono text-[11px] text-[var(--muted)]">
+                            {activeVerifiedQuestion.paper === 2
+                              ? "Use case study & appendices in your answer"
+                              : "Refer directly to the business context"}
+                          </div>
+                          <button
+                            type="button"
+                            disabled={isEvaluating || !studentAnswer.trim()}
+                            onClick={handleSubmitEvaluation}
+                            className="study-action btn-primary disabled:opacity-40"
+                          >
+                            {isEvaluating ? "Assessing response…" : "Submit for assessment"}
+                          </button>
+                        </div>
+                      </section>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="p-8 text-center space-y-3">
+                    <p className="text-sm font-semibold text-[var(--ink)] dark:text-white">
+                      No past paper questions match the selected topic, paper, and mark filters.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setVerifiedUnitFilter("all");
+                        setVerifiedPaperFilter("all");
+                        setVerifiedMarkFilter("all");
+                        setCurrentVerifiedIndex(0);
+                      }}
+                      className="study-action btn-primary"
+                    >
+                      Reset filters
+                    </button>
+                  </div>
+                )}
               </div>
             )}
 

@@ -8,12 +8,12 @@ import {
   Check,
   CheckCircle2,
   ChevronDown,
-  Clock3,
   Eye,
+  EyeOff,
   GraduationCap,
-  Layers3,
   Lightbulb,
   ListChecks,
+  RotateCcw,
   Target,
   XCircle,
 } from "lucide-react";
@@ -29,8 +29,11 @@ interface InteractiveLessonCardProps {
   lesson: InteractiveLesson;
   section: LessonSection;
   progressEntry?: LessonProgressEntry;
-  hints: Record<string, number>;
+  hints: Record<string, number[]>;
   onHint: (conceptId: string, totalTerms: number) => void;
+  onHideConcept: (conceptId: string) => void;
+  onToggleTerm: (conceptId: string, termIndex: number, totalTerms: number) => void;
+  onResetLessonTerms: (conceptIds: string[]) => void;
   onRate: (lessonId: string, rating: SelfAssessment) => void;
   onPrevious: () => void;
   onNext: () => void;
@@ -130,6 +133,9 @@ export function InteractiveLessonCard({
   progressEntry,
   hints,
   onHint,
+  onHideConcept,
+  onToggleTerm,
+  onResetLessonTerms,
   onRate,
   onPrevious,
   onNext,
@@ -156,10 +162,12 @@ export function InteractiveLessonCard({
   );
 
   const totalTerms = parsedConcepts.reduce((sum, concept) => sum + concept.termCount, 0);
-  const revealedTerms = parsedConcepts.reduce(
-    (sum, concept) => sum + Math.min(concept.termCount, hints[concept.id] ?? 0),
-    0,
-  );
+  const revealedTerms = parsedConcepts.reduce((sum, concept) => {
+    const validRevealed = (hints[concept.id] ?? []).filter(
+      (idx) => idx >= 0 && idx < concept.termCount,
+    );
+    return sum + new Set(validRevealed).size;
+  }, 0);
   const isCompleted = Boolean(progressEntry?.rating);
   const isCorrect = selectedOption === lesson.practice.correctIndex;
   const practiceHeadingId = `practice-heading-${lesson.id}`;
@@ -168,147 +176,199 @@ export function InteractiveLessonCard({
   return (
     <article
       id="lesson-reader"
-      className="scroll-mt-24 overflow-clip rounded-3xl border border-[var(--line,#d4d9cf)] bg-[var(--white,#fffefa)] shadow-[0_20px_60px_-42px_rgba(25,46,40,0.65)] dark:border-neutral-800 dark:bg-neutral-900"
+      className="scroll-mt-24 flex flex-col"
+      aria-labelledby={`lesson-title-${lesson.id}`}
     >
-      {/* Lesson heading and metadata */}
-      <header className="border-b border-[var(--line,#d4d9cf)] p-5 dark:border-neutral-800 sm:p-7">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--green,#203e32)] px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.08em] text-[#e4eeb2]">
-            <Layers3 className="h-3 w-3" />
-            Section {section.code} · Lesson {lesson.id}
-          </span>
+      {/* Sleek studio header band */}
+      <header className="border-b border-[var(--surface-line,#d4d9cf)] px-5 py-5 sm:px-7 sm:py-6">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[11px] font-semibold text-[var(--surface-muted,#4b5c54)] tabular-nums">
+            <span className="text-[var(--surface-accent,#203e32)] font-bold">
+              Section {section.code} · Lesson {lesson.id}
+            </span>
+            <span aria-hidden="true">·</span>
+            <span>0264 {lesson.syllabusCodes.join(", ")}</span>
+            <span aria-hidden="true">·</span>
+            <span>{lesson.chapter}</span>
+            <span aria-hidden="true">·</span>
+            <span>{lesson.minutes} min</span>
+            <span aria-hidden="true">·</span>
+            <span>
+              {positionInSection}/{totalInSection} in section
+            </span>
+            {isCompleted && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="inline-flex items-center gap-1 font-bold text-[#38532f] dark:text-[#d4e6bd]">
+                  <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  Completed ({RATING_LABELS[progressEntry!.rating]})
+                </span>
+              </>
+            )}
+          </div>
 
-          {lesson.syllabusCodes.map((code) => (
-            <span
-              key={code}
-              className="rounded-full border border-[var(--line,#d4d9cf)] bg-[#f7f8f1] px-2 py-1 font-mono text-[10px] font-semibold text-[#506158] dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-300"
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={onPrevious}
+              disabled={!previousLesson}
+              title={previousLesson ? `Previous: ${previousLesson.id} ${previousLesson.title}` : "First lesson"}
+              className="study-pager-button disabled:opacity-35 disabled:cursor-not-allowed"
+              aria-label="Previous lesson"
             >
-              0264 {code}
-            </span>
-          ))}
-
-          <span className="inline-flex items-center gap-1 rounded-full border border-[var(--line,#d4d9cf)] bg-white px-2 py-1 text-[10px] font-semibold text-[var(--muted,#4b5c54)] dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-300">
-            <BookOpen className="h-3 w-3" />
-            {lesson.chapter}
-          </span>
-
-          <span className="inline-flex items-center gap-1 rounded-full border border-[var(--line,#d4d9cf)] bg-white px-2 py-1 text-[10px] font-semibold text-[var(--muted,#4b5c54)] dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-300">
-            <Clock3 className="h-3 w-3" />
-            {lesson.minutes} min
-          </span>
-
-          <span className="inline-flex items-center gap-1 rounded-full border border-[var(--line,#d4d9cf)] bg-white px-2 py-1 font-mono text-[10px] font-semibold text-[var(--muted,#4b5c54)] dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-300">
-            {positionInSection}/{totalInSection} in section
-          </span>
-
-          {isCompleted && (
-            <span className="inline-flex items-center gap-1 rounded-full border border-[#bfd0ab] bg-[#edf2e7] px-2 py-1 text-[10px] font-bold text-[#38532f] dark:border-[#4e6740] dark:bg-[#1b2a17] dark:text-[#d4e6bd]">
-              <CheckCircle2 className="h-3 w-3" />
-              Completed
-            </span>
-          )}
+              <ArrowLeft className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              onClick={onNext}
+              disabled={!nextLesson}
+              title={nextLesson ? `Next: ${nextLesson.id} ${nextLesson.title}` : "Last lesson"}
+              className="study-pager-button disabled:opacity-35 disabled:cursor-not-allowed"
+              aria-label="Next lesson"
+            >
+              <ArrowRight className="h-4 w-4" />
+            </button>
+          </div>
         </div>
 
         <h2
           id={`lesson-title-${lesson.id}`}
-          className="mt-3 font-academic-serif text-2xl font-bold leading-tight text-[var(--green,#203e32)] dark:text-white sm:text-3xl"
+          className="mt-2 font-academic-serif text-2xl font-bold leading-tight tracking-tight text-[var(--surface-text,#192e28)] sm:text-[1.85rem]"
+          style={{ textWrap: "balance" }}
         >
           {lesson.title}
         </h2>
 
-        <p className="mt-2 max-w-3xl border-l-2 border-[#b9c9a5] pl-3 text-sm leading-relaxed text-[var(--muted,#4b5c54)] dark:border-[#4e6740] dark:text-neutral-300">
-          <span className="font-semibold text-[var(--ink,#192e28)] dark:text-white">
-            Learning objective:{" "}
-          </span>
+        <p className="mt-2.5 max-w-3xl text-sm leading-relaxed text-[var(--surface-muted,#4b5c54)]">
+          <strong className="font-semibold text-[var(--surface-text,#192e28)]">
+            Learning objective:
+          </strong>{" "}
           {lesson.objective}
         </p>
       </header>
 
-      {/* Concept explanation + interactive practice split */}
-      <div className="grid divide-y divide-[var(--line,#d4d9cf)] dark:divide-neutral-800 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] lg:divide-x lg:divide-y-0">
-        <section className="p-5 sm:p-7" aria-labelledby={`concepts-${lesson.id}`}>
-          <div className="flex flex-wrap items-center justify-between gap-3">
+      {/* Two-column flush split matching Paper 1 Studio */}
+      <div className="study-columns study-paper-one-columns">
+        {/* LEFT: Concept Explanation */}
+        <section
+          className="study-case-panel p-5 sm:p-7"
+          aria-labelledby={`concepts-${lesson.id}`}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[var(--surface-line,#d4d9cf)]">
             <div className="flex items-center gap-2.5">
-              <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#cbd6c2] bg-[#edf2e7] text-[var(--green,#203e32)] dark:border-[#3d5137] dark:bg-[#1a2915] dark:text-[#d4e6bd]">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--surface-line,#d4d9cf)] bg-[var(--surface-practice,#edf2e7)] text-[var(--green,#203e32)] dark:text-[#d4e6bd]">
                 <BookOpen className="h-4 w-4" />
               </span>
               <div>
                 <h3
                   id={`concepts-${lesson.id}`}
-                  className="font-academic-serif text-lg font-bold text-[var(--ink,#192e28)] dark:text-white"
+                  className="font-academic-serif text-lg font-bold text-[var(--surface-text,#192e28)]"
                 >
                   Concept explanation
                 </h3>
-                <p className="text-[11px] text-[var(--muted,#4b5c54)] dark:text-neutral-400">
-                  Use Hint to reveal hidden terms, 25% at a time.
+                <p className="text-[11px] text-[var(--surface-muted,#4b5c54)]">
+                  Use Hint or tap any blank to reveal terms; tap a shown term or Hide to quiz yourself.
                 </p>
               </div>
             </div>
 
-            <span className="rounded-full border border-[var(--line,#d4d9cf)] bg-[#f8f8f2] px-2.5 py-1 font-mono text-[10px] font-semibold text-[#647167] dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-300">
-              {revealedTerms}/{totalTerms} terms revealed
-            </span>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <span className="font-mono text-[11px] font-semibold tabular-nums text-[var(--surface-muted,#4b5c54)]">
+                {revealedTerms}/{totalTerms} terms revealed
+              </span>
+              {totalTerms > 0 && (
+                <button
+                  type="button"
+                  onClick={() => onResetLessonTerms(parsedConcepts.map((c) => c.id))}
+                  disabled={revealedTerms === 0}
+                  title={
+                    revealedTerms === 0
+                      ? "All terms in this lesson are already hidden"
+                      : "Hide all revealed terms in this lesson to quiz yourself again"
+                  }
+                  className="inline-flex min-h-7 items-center gap-1 rounded-lg border border-[var(--surface-line,#d4d9cf)] bg-[var(--surface,#fffefa)] px-2.5 py-1 text-[11px] font-semibold text-[var(--surface-text,#192e28)] transition-colors hover:bg-[var(--surface-practice,#edf2e7)] disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer whitespace-nowrap"
+                >
+                  <RotateCcw className="h-3 w-3" />
+                  <span>Reset all terms</span>
+                </button>
+              )}
+            </div>
           </div>
 
           <ol className="mt-5 space-y-5">
             {parsedConcepts.map((concept, conceptIndex) => {
-              const revealed = Math.min(
-                concept.termCount,
-                Math.max(0, hints[concept.id] ?? 0),
+              const revealedSet = new Set(
+                (hints[concept.id] ?? []).filter(
+                  (idx) => idx >= 0 && idx < concept.termCount,
+                ),
               );
+              const revealed = revealedSet.size;
               const remaining = concept.termCount - revealed;
               const step = Math.max(1, Math.ceil(concept.termCount * 0.25));
               let termCursor = 0;
 
               return (
                 <li key={concept.id} className="relative flex gap-3">
-                  <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-[#cbd6c2] bg-[#f4f7ec] font-mono text-[10px] font-bold text-[#4f6944] dark:border-[#3d5137] dark:bg-[#1a2915] dark:text-[#c9dcb4]">
+                  <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-[var(--surface-line,#d4d9cf)] bg-[var(--surface-practice,#edf2e7)] font-mono text-[10px] font-bold text-[#35512e] dark:text-[#c9dcb4]">
                     {conceptIndex + 1}
                   </span>
 
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
-                      <h4 className="font-academic-serif text-[15px] font-bold leading-snug text-[var(--ink,#192e28)] dark:text-white">
+                      <h4 className="font-academic-serif text-[15.5px] font-bold leading-snug text-[var(--surface-text,#192e28)]">
                         {concept.lead}
                       </h4>
 
                       {concept.termCount > 0 && (
-                        <button
-                          type="button"
-                          onClick={() => onHint(concept.id, concept.termCount)}
-                          disabled={remaining === 0}
-                          title={
-                            remaining === 0
-                              ? "All hidden terms in this bullet are revealed"
-                              : remaining > 0
-                                ? `Reveal ${Math.min(step, remaining)} more hidden term${Math.min(step, remaining) === 1 ? "" : "s"}`
-                                : undefined
-                          }
-                          className={`inline-flex min-h-7 shrink-0 cursor-pointer items-center gap-1 rounded-lg border px-2 py-1 text-[10px] font-bold transition-colors disabled:cursor-default ${
-                            remaining === 0
-                              ? "border-[#cbd6c2] bg-[#f4f7ec] text-[#6d7f64] dark:border-[#3d5137] dark:bg-[#1a2915] dark:text-[#9eb28f]"
-                              : "border-[#203e32] bg-white text-[#203e32] hover:bg-[#edf2e7] dark:border-[#b9d3a3] dark:bg-neutral-900 dark:text-[#d4e6bd] dark:hover:bg-[#1a2915]"
-                          }`}
-                          aria-label={
-                            remaining === 0
-                              ? "All hidden terms revealed"
-                              : `Hint: reveal ${Math.min(step, remaining)} of ${remaining} hidden terms`
-                          }
-                        >
-                          {remaining === 0 ? (
-                            <Check className="h-3 w-3" />
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {remaining > 0 ? (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => onHint(concept.id, concept.termCount)}
+                                title={`Reveal ${Math.min(step, remaining)} more hidden term${Math.min(step, remaining) === 1 ? "" : "s"}`}
+                                className="inline-flex min-h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--green,#203e32)] bg-[var(--surface,#fffefa)] px-2.5 py-1 text-[11px] font-semibold text-[var(--green,#203e32)] whitespace-nowrap transition-colors hover:bg-[var(--surface-practice,#edf2e7)] dark:border-[#b9d3a3] dark:text-[#d4e6bd]"
+                                aria-label={`Hint: reveal ${Math.min(step, remaining)} of ${remaining} hidden terms`}
+                              >
+                                <Eye className="h-3 w-3" />
+                                <span>Hint</span>
+                                <span className="font-mono text-[10px] opacity-75 tabular-nums">
+                                  {revealed}/{concept.termCount}
+                                </span>
+                              </button>
+                              {revealed > 0 && (
+                                <button
+                                  type="button"
+                                  onClick={() => onHideConcept(concept.id)}
+                                  title="Hide revealed terms in this bullet to quiz yourself again"
+                                  className="inline-flex min-h-7 shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-[var(--surface-line,#d4d9cf)] bg-[var(--surface-soft,#f6f4ed)] px-2 py-1 text-[11px] font-semibold text-[var(--surface-muted,#4b5c54)] whitespace-nowrap transition-colors hover:bg-[var(--surface-practice,#edf2e7)] hover:text-[var(--surface-text,#192e28)]"
+                                  aria-label="Hide revealed terms in this bullet"
+                                >
+                                  <EyeOff className="h-3 w-3" />
+                                  <span>Hide</span>
+                                </button>
+                              )}
+                            </>
                           ) : (
-                            <Eye className="h-3 w-3" />
+                            <button
+                              type="button"
+                              onClick={() => onHideConcept(concept.id)}
+                              title="Hide all terms in this bullet to quiz yourself again"
+                              className="inline-flex min-h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--surface-line,#d4d9cf)] bg-[var(--surface-practice,#edf2e7)] px-2.5 py-1 text-[11px] font-semibold text-[#38532f] whitespace-nowrap transition-colors hover:border-[#203e32] hover:bg-[#e4eeb2]/55 dark:text-[#d4e6bd]"
+                              aria-label="Hide all revealed terms in this bullet"
+                            >
+                              <EyeOff className="h-3 w-3" />
+                              <span>Hide</span>
+                              <span className="font-mono text-[10px] opacity-75 tabular-nums">
+                                {revealed}/{concept.termCount}
+                              </span>
+                            </button>
                           )}
-                          <span>{remaining === 0 ? "All terms shown" : "Hint"}</span>
-                          <span className="font-mono text-[9px] opacity-70">
-                            {revealed}/{concept.termCount}
-                          </span>
-                        </button>
+                        </div>
                       )}
                     </div>
 
-                    <p className="mt-1.5 text-sm leading-7 text-[#33463d] dark:text-neutral-300">
+                    <p className="mt-1.5 text-[14.5px] leading-7 text-[#33463d] dark:text-neutral-200">
                       {concept.tokens.map((token, tokenIndex) => {
                         if (token.kind === "text") {
                           return (
@@ -318,35 +378,48 @@ export function InteractiveLessonCard({
                           );
                         }
 
-                        const isRevealed = termCursor < revealed;
+                        const currentTermIndex = termCursor;
+                        const isRevealed = revealedSet.has(currentTermIndex);
                         termCursor += 1;
 
                         if (isRevealed) {
                           return (
-                            <mark
+                            <button
                               key={`${concept.id}-term-${tokenIndex}`}
-                              className="lesson-revealed-term mx-0.5 rounded bg-[#e4eeb2] px-1 py-0.5 font-semibold text-[#213b30] [box-decoration-break:clone]"
+                              type="button"
+                              onClick={() =>
+                                onToggleTerm(concept.id, currentTermIndex, concept.termCount)
+                              }
+                              title="Click to hide this term again"
+                              aria-label={`Hide term: ${token.value}`}
+                              className="mx-0.5 inline cursor-pointer rounded align-baseline bg-transparent p-0 text-left"
                             >
-                              {token.value}
-                            </mark>
+                              <mark className="lesson-revealed-term rounded bg-[#e4eeb2] px-1.5 py-0.5 font-semibold text-[#213b30] transition-colors hover:bg-[#d8e69a] [box-decoration-break:clone]">
+                                {token.value}
+                              </mark>
+                            </button>
                           );
                         }
 
                         return (
-                          <span
+                          <button
                             key={`${concept.id}-term-${tokenIndex}`}
-                            className="mx-0.5 inline-flex select-none items-center justify-center rounded border-b-2 border-dashed border-[#96a48f] bg-[#f0f2e9] px-1.5 align-baseline font-mono text-[11px] leading-5 tracking-[0.16em] text-[#879487] dark:border-[#5e7058] dark:bg-[#1e2922] dark:text-[#8fa18c]"
-                            title="Hidden term — use the Hint button to reveal it"
+                            type="button"
+                            onClick={() =>
+                              onToggleTerm(concept.id, currentTermIndex, concept.termCount)
+                            }
+                            className="mx-0.5 inline-flex cursor-pointer select-none items-center justify-center rounded border-b-2 border-dashed border-[#96a48f] bg-[#f0f2e9] px-1.5 align-baseline font-mono text-[11px] leading-5 tracking-[0.16em] text-[#879487] transition-colors hover:border-[#203e32] hover:bg-[#e8ece0] hover:text-[#203e32] dark:border-[#5e7058] dark:bg-[#1e2922] dark:text-[#8fa18c] dark:hover:border-[#b9d3a3] dark:hover:text-[#dce9c8]"
+                            title="Hidden term — click or use Hint to reveal"
                           >
                             <span aria-hidden="true">{hiddenTermDots(token.value)}</span>
-                            <span className="sr-only">hidden term</span>
-                          </span>
+                            <span className="sr-only">Reveal hidden term</span>
+                          </button>
                         );
                       })}
                     </p>
 
                     {concept.note && (
-                      <p className="mt-2 flex gap-2 text-xs leading-relaxed text-[var(--muted,#4b5c54)] dark:text-neutral-400">
+                      <p className="mt-2 flex gap-2 text-xs leading-relaxed text-[var(--surface-muted,#4b5c54)]">
                         <Lightbulb className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#a3701f] dark:text-[#e1b969]" />
                         <span>{concept.note}</span>
                       </p>
@@ -357,164 +430,170 @@ export function InteractiveLessonCard({
             })}
           </ol>
 
-          <div className="mt-6 rounded-xl border border-[#d7e2c9] bg-[#f6f9ef] p-4 dark:border-[#34452e] dark:bg-[#172217]">
-            <div className="flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-wider text-[#5c7546] dark:text-[#bdd5a5]">
+          <div className="mt-6 rounded-xl border border-[var(--surface-line,#d4d9cf)] bg-[var(--surface-practice,#edf2e7)] p-4">
+            <div className="flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-wider text-[#4f6944] dark:text-[#bdd5a5]">
               <GraduationCap className="h-3.5 w-3.5" />
               Exam tip
             </div>
-            <p className="mt-1.5 text-xs leading-relaxed text-[#344a32] dark:text-neutral-300">
+            <p className="mt-1.5 text-xs leading-relaxed text-[var(--surface-text,#192e28)]">
               {lesson.examTip}
             </p>
           </div>
         </section>
 
+        {/* RIGHT: Practice It Now */}
         <section
-          className="bg-[var(--practice,#edf2e7)] p-5 dark:bg-[#15221b] sm:p-7"
+          className="study-paper-one-editor bg-[var(--surface-practice,#edf2e7)]/70 p-5 dark:bg-[#15221b] sm:p-7"
           aria-labelledby={practiceHeadingId}
         >
           <div className="lg:sticky lg:top-24">
-          <div className="flex items-center gap-2.5">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#c8d5bb] bg-white text-[#31502f] dark:border-[#3e5437] dark:bg-[#1c2b20] dark:text-[#d4e6bd]">
-              <Target className="h-4 w-4" />
-            </span>
-            <div>
-              <h3
-                id={practiceHeadingId}
-                className="font-academic-serif text-lg font-bold text-[var(--ink,#192e28)] dark:text-white"
-              >
-                Practice it now
-              </h3>
-              <p className="text-[11px] text-[var(--muted,#4b5c54)] dark:text-neutral-400">
-                Apply the concept to a business scenario.
-              </p>
-            </div>
-          </div>
-
-          <div className="mt-4 rounded-xl border border-[#d4ddc9] bg-white p-4 shadow-[0_2px_0_rgba(32,62,50,0.03)] dark:border-neutral-700 dark:bg-neutral-900">
-            <span className="inline-flex rounded-md bg-[#203e32] px-2 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wider text-[#e4eeb2]">
-              {lesson.practice.commandWord}
-            </span>
-            <p className="mt-2 text-sm leading-relaxed text-[#33463d] dark:text-neutral-300">
-              {lesson.practice.scenario}
-            </p>
-          </div>
-
-          <h4
-            id={questionId}
-            className="mt-4 font-academic-serif text-base font-bold leading-snug text-[var(--ink,#192e28)] dark:text-white"
-          >
-            {lesson.practice.question}
-          </h4>
-
-          <div
-            className="mt-3 space-y-2"
-            role="group"
-            aria-labelledby={questionId}
-          >
-            {lesson.practice.options.map((option, optionIndex) => {
-              const isSelected = selectedOption === optionIndex;
-              const isThisCorrect = optionIndex === lesson.practice.correctIndex;
-              const optionState = !isSelected
-                ? "border-[#d4ddc9] bg-white text-[#33463d] hover:border-[#203e32] hover:bg-[#f7faf1] dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200 dark:hover:border-[#b9d3a3] dark:hover:bg-[#1b281f]"
-                : isThisCorrect
-                  ? "border-[#7e9b67] bg-[#f3f8ec] text-[#2d4a26] ring-1 ring-[#a9bb8b] dark:border-[#7e9b67] dark:bg-[#1d2b18] dark:text-[#e0eccb]"
-                  : "border-[#c58f80] bg-[#fdf1ed] text-[#74392b] ring-1 ring-[#d7a596] dark:border-[#8b5a4b] dark:bg-[#2b1b17] dark:text-[#f0c8ba]";
-
-              return (
-                <button
-                  key={`${lesson.id}-option-${optionIndex}`}
-                  type="button"
-                  onClick={() => setSelectedOption(optionIndex)}
-                  aria-pressed={isSelected}
-                  className={`flex w-full cursor-pointer items-start gap-2.5 rounded-xl border p-3 text-left text-sm leading-snug transition-colors ${optionState}`}
-                >
-                  <span
-                    className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border font-mono text-[10px] font-bold ${
-                      isSelected
-                        ? isThisCorrect
-                          ? "border-[#7e9b67] bg-[#203e32] text-[#e4eeb2]"
-                          : "border-[#c58f80] bg-[#b46a55] text-white"
-                        : "border-[#cbd6c2] bg-[#f7f8f1] text-[#5c6e63] dark:border-neutral-600 dark:bg-neutral-800 dark:text-neutral-300"
-                    }`}
+            <div className="flex items-center justify-between gap-2 pb-4 border-b border-[var(--surface-line,#d4d9cf)]">
+              <div className="flex items-center gap-2.5">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--surface-line,#d4d9cf)] bg-[var(--surface,#fffefa)] text-[#31502f] dark:text-[#d4e6bd]">
+                  <Target className="h-4 w-4" />
+                </span>
+                <div>
+                  <h3
+                    id={practiceHeadingId}
+                    className="font-academic-serif text-lg font-bold text-[var(--surface-text,#192e28)]"
                   >
-                    {String.fromCharCode(65 + optionIndex)}
-                  </span>
-                  <span className="min-w-0 flex-1 pt-0.5">{option}</span>
-                  {isSelected &&
-                    (isThisCorrect ? (
-                      <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#5d7d48]" />
-                    ) : (
-                      <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#b46a55]" />
-                    ))}
-                </button>
-              );
-            })}
-          </div>
-
-          {selectedOption === null ? (
-            <p className="mt-3 flex items-center gap-1.5 text-[11px] text-[var(--muted,#4b5c54)] dark:text-neutral-400">
-              <ListChecks className="h-3.5 w-3.5" />
-              Choose an answer to check your reasoning.
-            </p>
-          ) : (
-            <div
-              className={`mt-3 rounded-xl border p-3.5 ${
-                isCorrect
-                  ? "border-[#b9cdab] bg-[#f4f9ee] dark:border-[#4e6740] dark:bg-[#1a2918]"
-                  : "border-[#d9bcb3] bg-[#fcf2ee] dark:border-[#7d5145] dark:bg-[#2a1b17]"
-              }`}
-              role="status"
-              aria-live="polite"
-            >
-              <div
-                className={`flex items-center gap-1.5 text-xs font-bold ${
-                  isCorrect
-                    ? "text-[#35522d] dark:text-[#cfe2b8]"
-                    : "text-[#7b3b2b] dark:text-[#efc6b8]"
-                }`}
-              >
-                {isCorrect ? (
-                  <CheckCircle2 className="h-4 w-4" />
-                ) : (
-                  <XCircle className="h-4 w-4" />
-                )}
-                {isCorrect ? "Correct — well reasoned." : "Not quite — check the explanation."}
+                    Practice it now
+                  </h3>
+                  <p className="text-[11px] text-[var(--surface-muted,#4b5c54)]">
+                    Apply the concept to a business scenario.
+                  </p>
+                </div>
               </div>
-              <p className="mt-1.5 text-xs leading-relaxed text-[#3b4d42] dark:text-neutral-300">
-                {lesson.practice.explanation}
+
+              <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-[var(--surface-accent,#203e32)]">
+                {lesson.practice.commandWord}
+              </span>
+            </div>
+
+            <div className="mt-4 rounded-xl border border-[var(--surface-line,#d4d9cf)] bg-[var(--surface,#fffefa)] p-4">
+              <p className="text-sm leading-relaxed text-[#33463d] dark:text-neutral-200">
+                {lesson.practice.scenario}
               </p>
+            </div>
 
-              <details className="group mt-3 rounded-lg border border-[#cdd9c1] bg-white/70 px-3 py-2 dark:border-neutral-700 dark:bg-neutral-900/70">
-                <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-[11px] font-bold text-[#415a34] dark:text-[#cfe2b8] [&::-webkit-details-marker]:hidden">
-                  <span>View model answer</span>
-                  <ChevronDown className="h-3.5 w-3.5 transition-transform group-open:rotate-180" />
-                </summary>
-                <p className="mt-2 text-xs leading-relaxed text-[#3b4d42] dark:text-neutral-300">
-                  {lesson.practice.modelAnswer}
-                </p>
-              </details>
+            <h4
+              id={questionId}
+              className="mt-4 font-academic-serif text-base font-bold leading-snug text-[var(--surface-text,#192e28)] sm:text-[1.0625rem]"
+            >
+              {lesson.practice.question}
+            </h4>
 
-              <button
-                type="button"
-                onClick={() => setSelectedOption(null)}
-                className="mt-2.5 cursor-pointer text-[10px] font-semibold text-[var(--muted,#4b5c54)] underline decoration-dotted underline-offset-2 hover:text-[var(--ink,#192e28)] dark:text-neutral-400 dark:hover:text-white"
+            <div
+              className="mt-3 space-y-2"
+              role="group"
+              aria-labelledby={questionId}
+            >
+              {lesson.practice.options.map((option, optionIndex) => {
+                const isSelected = selectedOption === optionIndex;
+                const isThisCorrect = optionIndex === lesson.practice.correctIndex;
+                const optionState = !isSelected
+                  ? "border-[var(--surface-line,#d4d9cf)] bg-[var(--surface,#fffefa)] text-[#33463d] hover:border-[#203e32] hover:bg-[#f7faf1] dark:text-neutral-200 dark:hover:border-[#b9d3a3] dark:hover:bg-[#1b281f]"
+                  : isThisCorrect
+                    ? "border-[#7e9b67] bg-[#f3f8ec] text-[#2d4a26] ring-1 ring-[#a9bb8b] dark:border-[#7e9b67] dark:bg-[#1d2b18] dark:text-[#e0eccb]"
+                    : "border-[#c58f80] bg-[#fdf1ed] text-[#74392b] ring-1 ring-[#d7a596] dark:border-[#8b5a4b] dark:bg-[#2b1b17] dark:text-[#f0c8ba]";
+
+                return (
+                  <button
+                    key={`${lesson.id}-option-${optionIndex}`}
+                    type="button"
+                    onClick={() => setSelectedOption(optionIndex)}
+                    aria-pressed={isSelected}
+                    className={`flex w-full cursor-pointer items-start gap-2.5 rounded-xl border p-3 text-left text-sm leading-snug transition-colors ${optionState}`}
+                  >
+                    <span
+                      className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md border font-mono text-[10px] font-bold ${
+                        isSelected
+                          ? isThisCorrect
+                            ? "border-[#7e9b67] bg-[#203e32] text-[#e4eeb2]"
+                            : "border-[#c58f80] bg-[#b46a55] text-white"
+                          : "border-[var(--surface-line,#d4d9cf)] bg-[var(--surface-soft,#f6f4ed)] text-[#5c6e63] dark:text-neutral-300"
+                      }`}
+                    >
+                      {String.fromCharCode(65 + optionIndex)}
+                    </span>
+                    <span className="min-w-0 flex-1 pt-0.5">{option}</span>
+                    {isSelected &&
+                      (isThisCorrect ? (
+                        <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#5d7d48]" />
+                      ) : (
+                        <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#b46a55]" />
+                      ))}
+                  </button>
+                );
+              })}
+            </div>
+
+            {selectedOption === null ? (
+              <p className="mt-3 flex items-center gap-1.5 text-[11px] text-[var(--surface-muted,#4b5c54)]">
+                <ListChecks className="h-3.5 w-3.5" />
+                Choose an answer to check your reasoning.
+              </p>
+            ) : (
+              <div
+                className={`mt-3 rounded-xl border p-3.5 ${
+                  isCorrect
+                    ? "border-[#b9cdab] bg-[#f4f9ee] dark:border-[#4e6740] dark:bg-[#1a2918]"
+                    : "border-[#d9bcb3] bg-[#fcf2ee] dark:border-[#7d5145] dark:bg-[#2a1b17]"
+                }`}
+                role="status"
+                aria-live="polite"
               >
-                Clear answer and try again
-              </button>
-            </div>
-          )}
+                <div
+                  className={`flex items-center gap-1.5 text-xs font-bold ${
+                    isCorrect
+                      ? "text-[#35522d] dark:text-[#cfe2b8]"
+                      : "text-[#7b3b2b] dark:text-[#efc6b8]"
+                  }`}
+                >
+                  {isCorrect ? (
+                    <CheckCircle2 className="h-4 w-4" />
+                  ) : (
+                    <XCircle className="h-4 w-4" />
+                  )}
+                  {isCorrect ? "Correct — well reasoned." : "Not quite — check the explanation."}
+                </div>
+                <p className="mt-1.5 text-xs leading-relaxed text-[#3b4d42] dark:text-neutral-200">
+                  {lesson.practice.explanation}
+                </p>
 
-          <div className="mt-4 rounded-xl border border-[#cfdcc2] bg-white/65 p-3.5 dark:border-[#3e5437] dark:bg-[#1a271e]/80">
-            <div className="flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-wider text-[#5c7546] dark:text-[#bdd5a5]">
-              <GraduationCap className="h-3.5 w-3.5" />
-              Command word coach
+                <details className="group mt-3 rounded-lg border border-[var(--surface-line,#d4d9cf)] bg-[var(--surface,#fffefa)]/80 px-3 py-2">
+                  <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-[11px] font-bold text-[#415a34] dark:text-[#cfe2b8] [&::-webkit-details-marker]:hidden">
+                    <span>View model answer</span>
+                    <ChevronDown className="h-3.5 w-3.5 transition-transform group-open:rotate-180" />
+                  </summary>
+                  <p className="mt-2 text-xs leading-relaxed text-[#3b4d42] dark:text-neutral-200">
+                    {lesson.practice.modelAnswer}
+                  </p>
+                </details>
+
+                <button
+                  type="button"
+                  onClick={() => setSelectedOption(null)}
+                  className="mt-2.5 cursor-pointer text-[11px] font-semibold text-[var(--surface-muted,#4b5c54)] underline decoration-dotted underline-offset-2 hover:text-[var(--surface-text,#192e28)]"
+                >
+                  Clear answer and try again
+                </button>
+              </div>
+            )}
+
+            <div className="mt-4 rounded-xl border border-[var(--surface-line,#d4d9cf)] bg-[var(--surface,#fffefa)]/75 p-3.5">
+              <div className="flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-wider text-[#5c7546] dark:text-[#bdd5a5]">
+                <GraduationCap className="h-3.5 w-3.5" />
+                Command word coach
+              </div>
+              <p className="mt-1.5 text-xs leading-relaxed text-[#3b4d42] dark:text-neutral-200">
+                <strong className="font-bold text-[var(--surface-text,#192e28)]">
+                  {lesson.practice.commandWord}:
+                </strong>{" "}
+                {COMMAND_WORD_GUIDANCE[lesson.practice.commandWord.toLowerCase()] ??
+                  "Read the command word carefully, then structure your answer to match what it asks you to do."}
+              </p>
             </div>
-            <p className="mt-1.5 text-xs leading-relaxed text-[#3b4d42] dark:text-neutral-300">
-              <span className="font-bold">{lesson.practice.commandWord}:</span>{" "}
-              {COMMAND_WORD_GUIDANCE[lesson.practice.commandWord.toLowerCase()] ??
-                "Read the command word carefully, then structure your answer to match what it asks you to do."}
-            </p>
-          </div>
           </div>
         </section>
       </div>
@@ -523,22 +602,22 @@ export function InteractiveLessonCard({
       <WordDropExercise lesson={lesson} />
 
       {/* Confidence self-assessment */}
-      <footer className="border-t border-[var(--line,#d4d9cf)] p-5 dark:border-neutral-800 sm:p-7">
+      <footer className="border-t border-[var(--surface-line,#d4d9cf)] p-5 sm:p-7">
         <div className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
           <div>
             <div className="flex items-center gap-2">
-              <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#cbd6c2] bg-[#edf2e7] text-[#31502f] dark:border-[#3d5137] dark:bg-[#1a2915] dark:text-[#d4e6bd]">
+              <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--surface-line,#d4d9cf)] bg-[var(--surface-practice,#edf2e7)] text-[#31502f] dark:text-[#d4e6bd]">
                 <CheckCircle2 className="h-4 w-4" />
               </span>
-              <h3 className="font-academic-serif text-lg font-bold text-[var(--ink,#192e28)] dark:text-white">
+              <h3 className="font-academic-serif text-lg font-bold text-[var(--surface-text,#192e28)]">
                 How confident are you?
               </h3>
             </div>
-            <p className="mt-1 text-xs leading-relaxed text-[var(--muted,#4b5c54)] dark:text-neutral-400">
+            <p className="mt-1 text-xs leading-relaxed text-[var(--surface-muted,#4b5c54)]">
               Rate this lesson to mark it complete. You can change your rating at any time.
             </p>
             {progressEntry && (
-              <p className="mt-1 text-[11px] font-semibold text-[#557247] dark:text-[#bdd5a5]">
+              <p className="mt-1 font-mono text-[11px] font-semibold text-[#557247] dark:text-[#bdd5a5]">
                 Completed {formatCompletedDate(progressEntry.completedAt)} · rated{" "}
                 {RATING_LABELS[progressEntry.rating]}
               </p>
@@ -561,7 +640,7 @@ export function InteractiveLessonCard({
                   className={`group flex cursor-pointer flex-col items-center gap-0.5 rounded-xl border px-2 py-2.5 text-center transition-colors ${
                     isActive
                       ? option.activeClass
-                      : "border-[var(--line,#d4d9cf)] bg-white text-[var(--muted,#4b5c54)] hover:border-[#aab7a3] hover:bg-[#f7f8f2] dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-300 dark:hover:border-neutral-500 dark:hover:bg-neutral-800"
+                      : "border-[var(--surface-line,#d4d9cf)] bg-[var(--surface,#fffefa)] text-[var(--surface-muted,#4b5c54)] hover:border-[#aab7a3] hover:bg-[var(--surface-practice,#edf2e7)]/50"
                   }`}
                 >
                   <span className="flex items-center gap-1.5 text-sm font-bold">
@@ -569,7 +648,7 @@ export function InteractiveLessonCard({
                       className={`h-1.5 w-1.5 rounded-full ${isActive ? option.dotClass : "bg-[#b9c2b5] dark:bg-neutral-600"}`}
                     />
                     {option.label}
-                    {isActive && <Check className="h-3 h-3" />}
+                    {isActive && <Check className="h-3 w-3" />}
                   </span>
                   <span className="text-[10px] leading-tight opacity-80">
                     {option.description}
@@ -582,26 +661,26 @@ export function InteractiveLessonCard({
       </footer>
 
       {/* Lesson navigation and cross-links */}
-      <div className="flex flex-col gap-3 border-t border-[var(--line,#d4d9cf)] bg-[#faf9f4] p-4 dark:border-neutral-800 dark:bg-[#111a16] sm:flex-row sm:items-center sm:justify-between sm:px-7">
+      <div className="flex flex-col gap-3 border-t border-[var(--surface-line,#d4d9cf)] bg-[var(--surface-soft,#f6f4ed)]/50 px-5 py-4 dark:bg-[#111a16] sm:flex-row sm:items-center sm:justify-between sm:px-7">
         <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={onPrevious}
             disabled={!previousLesson}
             title={previousLesson ? `Previous: ${previousLesson.id} ${previousLesson.title}` : undefined}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--line,#d4d9cf)] bg-white px-3 py-2 text-xs font-semibold text-[var(--ink,#192e28)] transition-colors hover:bg-[#f4f6ee] disabled:cursor-not-allowed disabled:opacity-40 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200 dark:hover:bg-neutral-800"
+            className="study-action study-secondary-action disabled:cursor-not-allowed disabled:opacity-40"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
-            Previous
+            <span>Previous</span>
           </button>
           <button
             type="button"
             onClick={onNext}
             disabled={!nextLesson}
             title={nextLesson ? `Next: ${nextLesson.id} ${nextLesson.title}` : undefined}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--line,#d4d9cf)] bg-white px-3 py-2 text-xs font-semibold text-[var(--ink,#192e28)] transition-colors hover:bg-[#f4f6ee] disabled:cursor-not-allowed disabled:opacity-40 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200 dark:hover:bg-neutral-800"
+            className="study-action study-secondary-action disabled:cursor-not-allowed disabled:opacity-40"
           >
-            Next
+            <span>Next</span>
             <ArrowRight className="h-3.5 w-3.5" />
           </button>
         </div>
@@ -610,18 +689,18 @@ export function InteractiveLessonCard({
           <button
             type="button"
             onClick={() => onOpenPractice(section.code)}
-            className="btn-primary inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-2 text-xs"
+            className="study-action btn-primary"
           >
             <Target className="h-3.5 w-3.5" />
-            Practice Section {section.code}
+            <span>Practice Section {section.code}</span>
           </button>
           <button
             type="button"
             onClick={onOpenChecklist}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--line,#d4d9cf)] bg-white px-3 py-2 text-xs font-semibold text-[var(--muted,#4b5c54)] transition-colors hover:bg-[#f4f6ee] hover:text-[var(--ink,#192e28)] dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-300 dark:hover:bg-neutral-800 dark:hover:text-white"
+            className="study-action study-secondary-action"
           >
             <ListChecks className="h-3.5 w-3.5" />
-            Syllabus checklist
+            <span>Syllabus checklist</span>
           </button>
         </div>
       </div>

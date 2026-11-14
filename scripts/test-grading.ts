@@ -7,6 +7,7 @@ import {
   detectCaseContext,
   isPureVagueFillerAnswer,
   deduplicateRepeatedSentences,
+  splitResponsePoints,
 } from "../src/lib/engine/evaluator";
 import {
   extractJsonObjectString,
@@ -347,58 +348,156 @@ Overall, direct technical interviews are the best way for BCT.`;
   });
   assert.ok(noConcRes.totalScore <= 8, `No-conclusion essay must cap at <= 8/12, got ${noConcRes.totalScore}`);
 
-  // 10. 8-mark Paper 2 Part (a) calibration:
-  // - Strong Level 3 (7/8): two factors with causal chains, without bottom-line impact in both paragraphs
-  // - Top-Band Level 3 (8/8): BOTH factors trace operational mechanism -> explicit bottom-line impact grounded in case figures
-  const p2EightMarkEssay = `Venture capital provides equity funding without mandatory monthly interest charges. Since BCT already faces $40,000 monthly fixed overheads, avoiding debt repayments preserves working capital and protects profit margins on its 200 bioreactor units.
+  // 10. 8-mark Paper 2 Part (a) calibration (Strict 4 x 2 = 8 per-paragraph model):
+  // - 2 full [K+App+An] paragraphs -> strictly 4/8 (2 + 2 + 0 + 0)
+  // - P1:2/2 + P2:2/2 + P3:1/2 [K only] + P4:0/2 -> strictly 5/8
+  // - 4 full [K+App+An] paragraphs -> 8/8 (ao1: 2, ao2: 2, ao3: 4)
+  // - Duplicate paragraph -> 0/2 (duplicate point)
+  const p2EightMarkTwoParaEssay = `Venture capital provides equity funding without mandatory monthly interest charges. Since BCT already faces $40,000 monthly fixed overheads, avoiding debt repayments preserves working capital and protects profit margins on its 200 bioreactor units.
 
 Furthermore, venture capitalists bring commercial connections with global biopharmaceutical manufacturers. Because BCT plans a $1,700,000 expansion into industrial bioreactors, these contacts help secure high-value supply contracts and increase future sales revenue.`;
-  const p2EightRes = await evaluatePaper2Answer({
+
+  const p2EightMs = {
+    knowledge_max_2: [
+      "Equity funding / no mandatory interest",
+      "Business expertise / industry contacts",
+      "Large lump sum capital without collateral",
+      "Shared business risk with investors",
+    ],
+  };
+  const p2EightAppWords = [
+    "$1,700,000 expansion",
+    "industrial bioreactors",
+    "venture capital",
+    "$40,000 fixed costs",
+    "200 bioreactor units",
+    "30 bio-engineers",
+    "4% defect rate",
+  ];
+
+  const p2EightTwoParaRes = await evaluatePaper2Answer({
     questionNumber: "1(a)",
     questionText:
-      "Explain two advantages to BCT of securing venture capital to finance its $1,700,000 industrial bioreactor expansion.",
+      "Explain four advantages to BCT of securing venture capital to finance its $1,700,000 industrial bioreactor expansion.",
     markValue: 8,
-    markScheme: {
-      knowledge_max_2: ["1 mark per valid advantage (max 2).", "Equity funding / no interest", "Business expertise / contacts"],
-    },
-    modelAnswer:
-      "Advantage 1: Venture capital involves equity funding without mandatory monthly interest repayments. Application: Avoids inflating BCT's monthly fixed overheads above $40,000. Advantage 2: Venture capitalists bring commercial connections with global pharma manufacturers. Application: Assists BCT in securing high-value equipment supply contracts for industrial single-use bioreactors.",
-    validAppWords: ["$1,700,000 expansion", "industrial bioreactors", "venture capital", "$40,000 fixed costs", "200 bioreactor units"],
-    studentAnswer: p2EightMarkEssay,
+    markScheme: p2EightMs,
+    modelAnswer: "Four advantages applied to BCT with causal chains.",
+    validAppWords: p2EightAppWords,
+    studentAnswer: p2EightMarkTwoParaEssay,
     caseMainStem: BCT_CASE_STEM,
   });
-  console.log("8m Paper 2 Part (a) strong result (7/8):", {
-    total: p2EightRes.totalScore,
-    level: p2EightRes.level,
-    ao3: `${p2EightRes.aoBreakdown.ao3.score}/${p2EightRes.aoBreakdown.ao3.max}`,
+  console.log("8m Paper 2 Part (a) 2-paragraph cap (4/8):", {
+    total: p2EightTwoParaRes.totalScore,
+    ao: p2EightTwoParaRes.aoBreakdown,
+    notes: p2EightTwoParaRes.examinerNotes,
   });
-  assert.equal(p2EightRes.aoBreakdown.ao3.score, 3, `8m Paper 2 without bottom-line on both factors expected AO3 = 3/4, got ${p2EightRes.aoBreakdown.ao3.score}`);
-  assert.equal(p2EightRes.totalScore, 7, `8m Paper 2 expected 7/8, got ${p2EightRes.totalScore}`);
+  assert.equal(p2EightTwoParaRes.totalScore, 4, `2 full paragraphs in 8m Paper 2 (a) must cap at 4/8, got ${p2EightTwoParaRes.totalScore}`);
+  assert.equal(
+    p2EightTwoParaRes.aoBreakdown.ao1.score +
+      p2EightTwoParaRes.aoBreakdown.ao2.score +
+      p2EightTwoParaRes.aoBreakdown.ao3.score,
+    4,
+    "AO sum must equal totalScore (4)"
+  );
+  assert.ok(
+    p2EightTwoParaRes.examinerNotes.includes("P1: 2/2 [K+App+An] · P2: 2/2 [K+App+An] · P3: 0/2 · P4: 0/2 → Total: 4/8"),
+    `Unexpected examinerNotes for 4/8: ${p2EightTwoParaRes.examinerNotes}`
+  );
 
-  const p2EightMarkFullEssay = `Venture capital provides equity funding without mandatory monthly interest charges. Since BCT already faces $40,000 monthly fixed overheads, avoiding debt repayments preserves working capital and protects profit margins on its 200 bioreactor units.
+  // P1:2/2 + P2:2/2 + P3:1/2 [K only — missing App & An] + P4:0/2 = 5/8
+  const p2EightFiveMarkEssay =
+    p2EightMarkTwoParaEssay +
+    "\n\nIn addition, equity investors provide strategic financial advice and shared business risk.";
+  const p2EightFiveRes = await evaluatePaper2Answer({
+    questionNumber: "1(a)",
+    questionText:
+      "Explain four advantages to BCT of securing venture capital to finance its $1,700,000 industrial bioreactor expansion.",
+    markValue: 8,
+    markScheme: p2EightMs,
+    modelAnswer: "Four advantages applied to BCT with causal chains.",
+    validAppWords: p2EightAppWords,
+    studentAnswer: p2EightFiveMarkEssay,
+    caseMainStem: BCT_CASE_STEM,
+  });
+  console.log("8m Paper 2 Part (a) 5/8 result:", {
+    total: p2EightFiveRes.totalScore,
+    ao: {
+      ao1: p2EightFiveRes.aoBreakdown.ao1.score,
+      ao2: p2EightFiveRes.aoBreakdown.ao2.score,
+      ao3: p2EightFiveRes.aoBreakdown.ao3.score,
+    },
+    notes: p2EightFiveRes.examinerNotes,
+  });
+  assert.equal(p2EightFiveRes.totalScore, 5, `Expected 5/8, got ${p2EightFiveRes.totalScore}`);
+  assert.equal(
+    p2EightFiveRes.aoBreakdown.ao1.score +
+      p2EightFiveRes.aoBreakdown.ao2.score +
+      p2EightFiveRes.aoBreakdown.ao3.score,
+    5,
+    "AO sum must equal totalScore (5)"
+  );
+  assert.ok(
+    p2EightFiveRes.examinerNotes.includes("P3: 1/2 [K only — missing App & An]"),
+    `Expected missing App & An note for P3, got: ${p2EightFiveRes.examinerNotes}`
+  );
 
-Furthermore, venture capitalists bring commercial connections with global biopharmaceutical manufacturers. Because BCT plans a $1,700,000 expansion into industrial bioreactors, these contacts help secure high-value supply contracts, strengthening BCT's competitiveness, expanding market share, and boosting long-term profit above its $40,000 monthly overheads.`;
+  // 4 full [K+App+An] paragraphs -> 8/8 (AO1:2, AO2:2, AO3:4)
+  const p2EightFullFourParaEssay = `${p2EightMarkTwoParaEssay}
+
+Additionally, venture capital supplies a large lump sum of $1,700,000 without requiring BCT to pledge its high-precision assembly plant as collateral. Because no asset security is lost, BCT lowers insolvency risk if its 4% sensor defect rate delays deliveries.
+
+Finally, sharing financial risk with venture capitalists gives Managing Director Brian confidence to invest in automated sensor calibration chambers. As a result, BCT's 30 bio-engineers reduce thermal calibration faults below 4%, boosting productivity and long-term profit.`;
+
   const p2EightFullRes = await evaluatePaper2Answer({
     questionNumber: "1(a)",
     questionText:
-      "Explain two advantages to BCT of securing venture capital to finance its $1,700,000 industrial bioreactor expansion.",
+      "Explain four advantages to BCT of securing venture capital to finance its $1,700,000 industrial bioreactor expansion.",
     markValue: 8,
-    markScheme: {
-      knowledge_max_2: ["1 mark per valid advantage (max 2).", "Equity funding / no interest", "Business expertise / contacts"],
-    },
-    modelAnswer:
-      "Advantage 1: Venture capital involves equity funding without mandatory monthly interest repayments. Application: Avoids inflating BCT's monthly fixed overheads above $40,000. Advantage 2: Venture capitalists bring commercial connections with global pharma manufacturers. Application: Assists BCT in securing high-value equipment supply contracts for industrial single-use bioreactors.",
-    validAppWords: ["$1,700,000 expansion", "industrial bioreactors", "venture capital", "$40,000 fixed costs", "200 bioreactor units"],
-    studentAnswer: p2EightMarkFullEssay,
+    markScheme: p2EightMs,
+    modelAnswer: "Four distinct advantages of venture capital applied to BCT with causal chains.",
+    validAppWords: p2EightAppWords,
+    studentAnswer: p2EightFullFourParaEssay,
     caseMainStem: BCT_CASE_STEM,
   });
-  console.log("8m Paper 2 Part (a) top-band result (8/8):", {
+  console.log("8m Paper 2 Part (a) 4-para full result (8/8):", {
     total: p2EightFullRes.totalScore,
-    level: p2EightFullRes.level,
-    ao3: `${p2EightFullRes.aoBreakdown.ao3.score}/${p2EightFullRes.aoBreakdown.ao3.max}`,
+    ao: {
+      ao1: p2EightFullRes.aoBreakdown.ao1.score,
+      ao2: p2EightFullRes.aoBreakdown.ao2.score,
+      ao3: p2EightFullRes.aoBreakdown.ao3.score,
+    },
+    notes: p2EightFullRes.examinerNotes,
   });
-  assert.equal(p2EightFullRes.aoBreakdown.ao3.score, 4, `8m Paper 2 with bottom-line impact in both factors expected AO3 = 4/4, got ${p2EightFullRes.aoBreakdown.ao3.score}`);
-  assert.equal(p2EightFullRes.totalScore, 8, `8m Paper 2 top-band expected 8/8, got ${p2EightFullRes.totalScore}`);
+  assert.equal(p2EightFullRes.aoBreakdown.ao1.score, 2, "4x2=8 expected 2/2 AO1");
+  assert.equal(p2EightFullRes.aoBreakdown.ao2.score, 2, "4x2=8 expected 2/2 AO2");
+  assert.equal(p2EightFullRes.aoBreakdown.ao3.score, 4, "4x2=8 expected 4/4 AO3");
+  assert.equal(p2EightFullRes.totalScore, 8, `Expected 8/8 for 4 full [K+App+An] paragraphs, got ${p2EightFullRes.totalScore}`);
+  assert.ok(
+    p2EightFullRes.examinerNotes.includes(
+      "P1: 2/2 [K+App+An] · P2: 2/2 [K+App+An] · P3: 2/2 [K+App+An] · P4: 2/2 [K+App+An] → Total: 8/8"
+    ),
+    `Expected 8/8 segment breakdown, got: ${p2EightFullRes.examinerNotes}`
+  );
+
+  // Duplicate paragraph in Paper 2 8m gets 0/2
+  const p2EightDupEssay = `Venture capital provides equity funding without mandatory monthly interest charges. Since BCT already faces $40,000 monthly fixed overheads, avoiding debt repayments preserves working capital and protects profit margins on its 200 bioreactor units.
+
+Venture capital provides equity funding without mandatory monthly interest charges. Since BCT already faces $40,000 monthly fixed overheads, avoiding debt repayments preserves working capital and protects profit margins on its 200 bioreactor units.`;
+  const p2EightDupRes = await evaluatePaper2Answer({
+    questionNumber: "1(a)",
+    questionText:
+      "Explain four advantages to BCT of securing venture capital to finance its $1,700,000 industrial bioreactor expansion.",
+    markValue: 8,
+    markScheme: p2EightMs,
+    modelAnswer: "Model",
+    validAppWords: p2EightAppWords,
+    studentAnswer: p2EightDupEssay,
+    caseMainStem: BCT_CASE_STEM,
+  });
+  assert.equal(p2EightDupRes.totalScore, 2, `Duplicate P2 must score 0/2 -> total 2/8, got ${p2EightDupRes.totalScore}`);
+
+  // Alias p2EightMarkEssay for Paper 1 8m tests below
+  const p2EightMarkEssay = p2EightMarkTwoParaEssay;
 
   // 11. 8-mark Paper 1 Part (d) calibration:
   // - Strong Complete Answer (7/8): two sides + justified 'because' decision in context, without mitigation/contingency -> AO4 = 1/2
@@ -565,7 +664,156 @@ Overall, I recommend venture capital because avoiding interest on a $1,700,000 l
   assert.equal(p1DupP2Res.aoBreakdown.ao1.score, 1, "Duplicate Paragraph 2 must NOT earn a 2nd AO1 mark");
   assert.equal(p1DupP2Res.totalScore, 4, `Expected 3/3 (P1) + 0/3 (duplicate P2) + 1/2 (Conc) = 4/8, got ${p1DupP2Res.totalScore}`);
 
-  // 12. Vague filler, deduplication, and WebLLM <think> stripping
+  // 12. Paper 1 — 2-Mark, 4-Mark, and 6-Mark Strict Per-Segment Isolation Tests
+  // 12a. Paper 1 2m ("Identify two...") -> 2 distinct points = 2/2, repeated or single point = 1/2
+  const p1TwoRubric = {
+    totalMarks: 2,
+    ao1Max: 2,
+    ao2Max: 0,
+    ao3Max: 0,
+    ao4Max: 0,
+    descriptors: { ao1: ["Knowledge"], ao2: [], ao3: [], ao4: [] },
+    indicativeContent: ["economies of scale", "division of labor", "lower unit cost", "higher efficiency"],
+    sampleStrongPoint: "1. Lower unit costs through bulk buying. 2. Higher worker productivity from specialization.",
+  };
+  const p1TwoFullRes = await evaluateStudentEssay({
+    questionTitle: "Paper 1 Q1(a) (2 marks)",
+    questionPrompt: "Identify two benefits of growth for BCT.",
+    caseContext: BCT_CASE_STEM,
+    marks: 2,
+    rubric: p1TwoRubric,
+    studentAnswer: "1. Economies of scale lower unit costs. 2. Specialization increases worker efficiency.",
+    validAppWords: [],
+    modelAnswer: "1. Economies of scale. 2. Specialization.",
+    indicativeKnowledgePoints: ["economies of scale", "specialization", "efficiency", "unit costs"],
+  });
+  assert.equal(p1TwoFullRes.totalScore, 2, `Paper 1 2m distinct points expected 2/2, got ${p1TwoFullRes.totalScore}`);
+
+  const p1TwoDupRes = await evaluateStudentEssay({
+    questionTitle: "Paper 1 Q1(a) (2 marks)",
+    questionPrompt: "Identify two benefits of growth for BCT.",
+    caseContext: BCT_CASE_STEM,
+    marks: 2,
+    rubric: p1TwoRubric,
+    studentAnswer: "1. Economies of scale lower unit costs. 2. Economies of scale lower unit costs.",
+    validAppWords: [],
+    modelAnswer: "1. Economies of scale. 2. Specialization.",
+    indicativeKnowledgePoints: ["economies of scale", "specialization", "efficiency", "unit costs"],
+  });
+  assert.equal(p1TwoDupRes.totalScore, 1, `Paper 1 2m duplicate point must cap at 1/2, got ${p1TwoDupRes.totalScore}`);
+
+  // 12b. Paper 1 4m (2 + 2 = 4) -> Single point capped at 2/4; Point 2 missing App = 3/4; Full = 4/4
+  const p1FourRubric = {
+    totalMarks: 4,
+    ao1Max: 2,
+    ao2Max: 2,
+    ao3Max: 0,
+    ao4Max: 0,
+    descriptors: { ao1: ["Knowledge"], ao2: ["Application"], ao3: [], ao4: [] },
+    indicativeContent: ["equity funding no interest", "commercial contacts", "bank loan interest"],
+    sampleStrongPoint: "Reason 1: No interest charges on $40,000 overheads.",
+  };
+  const p1FourFullRes = await evaluateStudentEssay({
+    questionTitle: "Paper 1 Q1(b) (4 marks)",
+    questionPrompt: "Explain two advantages to BCT of venture capital.",
+    caseContext: BCT_CASE_STEM,
+    marks: 4,
+    rubric: p1FourRubric,
+    studentAnswer:
+      "Reason 1: Venture capital avoids mandatory interest charges on BCT's $40,000 monthly fixed overheads. Reason 2: Investors provide commercial contacts to launch industrial bioreactors.",
+    validAppWords: ["$40,000", "industrial bioreactors", "$1,700,000"],
+    modelAnswer: "Full 4m model",
+    indicativeKnowledgePoints: ["equity funding avoids interest", "investors provide commercial contacts"],
+  });
+  assert.equal(p1FourFullRes.totalScore, 4, `Paper 1 4m both [K+App] expected 4/4, got ${p1FourFullRes.totalScore}`);
+
+  const p1FourNoAppInP2Res = await evaluateStudentEssay({
+    questionTitle: "Paper 1 Q1(b) (4 marks)",
+    questionPrompt: "Explain two advantages to BCT of venture capital.",
+    caseContext: BCT_CASE_STEM,
+    marks: 4,
+    rubric: p1FourRubric,
+    studentAnswer:
+      "Reason 1: Venture capital avoids mandatory interest charges on BCT's $40,000 monthly fixed overheads and 200 units. Reason 2: Investors provide useful expertise and business contacts.",
+    validAppWords: ["$40,000", "industrial bioreactors", "$1,700,000", "200 units"],
+    modelAnswer: "Full 4m model",
+    indicativeKnowledgePoints: ["equity funding avoids interest", "expertise and business contacts"],
+  });
+  assert.equal(p1FourNoAppInP2Res.totalScore, 3, `Paper 1 4m missing App in Point 2 expected 3/4, got ${p1FourNoAppInP2Res.totalScore}`);
+
+  const p1FourSinglePointRes = await evaluateStudentEssay({
+    questionTitle: "Paper 1 Q1(b) (4 marks)",
+    questionPrompt: "Explain two advantages to BCT of venture capital.",
+    caseContext: BCT_CASE_STEM,
+    marks: 4,
+    rubric: p1FourRubric,
+    studentAnswer:
+      "Venture capital avoids mandatory interest charges on BCT's $40,000 monthly fixed overheads and 200 units.",
+    validAppWords: ["$40,000", "industrial bioreactors", "$1,700,000", "200 units"],
+    modelAnswer: "Full 4m model",
+    indicativeKnowledgePoints: ["equity funding avoids interest"],
+  });
+  assert.equal(p1FourSinglePointRes.totalScore, 2, `Paper 1 4m single point must cap at 2/4, got ${p1FourSinglePointRes.totalScore}`);
+
+  // 12c. Paper 1 6m (3 + 3 = 6) -> Single paragraph capped at 3/6; Para 2 K-only = 4/6; Full = 6/6
+  const p1SixRubric = {
+    totalMarks: 6,
+    ao1Max: 2,
+    ao2Max: 2,
+    ao3Max: 2,
+    ao4Max: 0,
+    descriptors: { ao1: ["K"], ao2: ["App"], ao3: ["An"], ao4: [] },
+    indicativeContent: ["equity funding no interest", "commercial contacts"],
+    sampleStrongPoint: "Benefit 1...",
+  };
+  const p1SixFullRes = await evaluateStudentEssay({
+    questionTitle: "Paper 1 Q1(c) (6 marks)",
+    questionPrompt: "Explain two benefits to BCT of venture capital.",
+    caseContext: BCT_CASE_STEM,
+    marks: 6,
+    rubric: p1SixRubric,
+    studentAnswer: p2EightMarkTwoParaEssay,
+    validAppWords: ["$1,700,000", "$40,000", "200 bioreactor units", "industrial bioreactors"],
+    modelAnswer: "Full 6m model",
+    indicativeKnowledgePoints: ["equity funding without interest", "commercial connections"],
+  });
+  assert.equal(p1SixFullRes.totalScore, 6, `Paper 1 6m both [K+App+An] expected 6/6, got ${p1SixFullRes.totalScore}`);
+
+  const p1SixKOnlyP2Res = await evaluateStudentEssay({
+    questionTitle: "Paper 1 Q1(c) (6 marks)",
+    questionPrompt: "Explain two benefits to BCT of venture capital.",
+    caseContext: BCT_CASE_STEM,
+    marks: 6,
+    rubric: p1SixRubric,
+    studentAnswer: `Venture capital provides equity funding without mandatory monthly interest charges. Since BCT already faces $40,000 monthly fixed overheads, avoiding debt repayments preserves working capital and protects profit margins on its 200 bioreactor units.
+
+Furthermore, venture capitalists bring valuable expertise and business contacts.`,
+    validAppWords: ["$1,700,000", "$40,000", "200 bioreactor units", "industrial bioreactors"],
+    modelAnswer: "Full 6m model",
+    indicativeKnowledgePoints: ["equity funding without interest", "expertise and business contacts"],
+  });
+  assert.equal(p1SixKOnlyP2Res.totalScore, 4, `Paper 1 6m Para 2 K-only expected 4/6, got ${p1SixKOnlyP2Res.totalScore}`);
+
+  const p1SixSingleParaRes = await evaluateStudentEssay({
+    questionTitle: "Paper 1 Q1(c) (6 marks)",
+    questionPrompt: "Explain two benefits to BCT of venture capital.",
+    caseContext: BCT_CASE_STEM,
+    marks: 6,
+    rubric: p1SixRubric,
+    studentAnswer: p2EightMarkTwoParaEssay.replace(/\n\s*\n+/g, " "),
+    validAppWords: ["$1,700,000", "$40,000", "200 bioreactor units", "industrial bioreactors"],
+    modelAnswer: "Full 6m model",
+    indicativeKnowledgePoints: ["equity funding without interest", "commercial connections"],
+  });
+  assert.equal(p1SixSingleParaRes.totalScore, 3, `Paper 1 6m single paragraph must cap at 3/6, got ${p1SixSingleParaRes.totalScore}`);
+
+  // 13. splitResponsePoints, vague filler, deduplication, and WebLLM <think> + 4-flag checklist parsing
+  const splitLabeled = splitResponsePoints(
+    "Benefit 1: Higher productivity in the factory. Benefit 2: Lower unit costs from bulk buying."
+  );
+  assert.equal(splitLabeled.length, 2, `Expected splitResponsePoints to split inline Benefit labels into 2, got ${splitLabeled.length}`);
+  assert.ok(!splitLabeled[0].startsWith("Benefit 1:"), "Point label prefix should be stripped");
+
   assert.equal(isPureVagueFillerAnswer("It saves money and customers will be happy."), true);
   const dedup = deduplicateRepeatedSentences(
     "Buying in bulk lowers unit cost for the firm. Buying in bulk lowers unit cost."
@@ -573,11 +821,13 @@ Overall, I recommend venture capital because avoiding interest on a $1,700,000 l
   assert.equal(dedup.duplicateCount, 1, "Duplicate near-identical sentence should be flagged");
 
   const stripped = extractJsonObjectString(
-    '<think>reasoning here</think> Here is JSON: {"ao1_point1":true,"ao1_point2":true,"ao1_point3":false,"ao3_chain1":true,"ao3_chain2":false,"ao3_chain3":false,"strength":"ok","improvement":"none"} hope this helps'
+    '<think>reasoning here</think> Here is JSON: {"ao1_point1":true,"ao1_point2":true,"ao1_point3":false,"ao1_point4":true,"ao3_chain1":true,"ao3_chain2":false,"ao3_chain3":false,"ao3_chain4":true,"strength":"ok","improvement":"none"} hope this helps'
   );
   assert.ok(stripped !== null);
   const parsed = parseChecklistResponse(stripped!);
   assert.equal(parsed.ao1_point2, true);
+  assert.equal(parsed.ao1_point4, true);
+  assert.equal(parsed.ao3_chain4, true);
 
   const shortPrompt = buildChecklistUserPrompt({
     questionText: "Test question",
@@ -586,6 +836,8 @@ Overall, I recommend venture capital because avoiding interest on a $1,700,000 l
     studentAnswer: "Test answer",
   });
   assert.ok(!shortPrompt.includes("BioCell Tech"), "Prompt should NOT include long case stem");
+  assert.ok(shortPrompt.includes("ao1_point4"), "Prompt should include ao1_point4");
+  assert.ok(shortPrompt.includes("ao3_chain4"), "Prompt should include ao3_chain4");
 
   console.log("ALL GRADING REGRESSION TESTS PASSED!");
 }

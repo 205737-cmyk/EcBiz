@@ -33,7 +33,7 @@ import {
   getVerifiedFullContextText,
   VerifiedCaseStudy,
 } from "../lib/data/verified-case-studies";
-import { evaluateStudentEssay, scanApplicationKeywords, scanEvaluationKeywords } from "../lib/engine/evaluator";
+import { detectCaseContext, evaluateStudentEssay } from "../lib/engine/evaluator";
 import {
   checkWebGPUSupport,
   getLoadedQwenEngine,
@@ -640,23 +640,47 @@ export function PracticeStudio({
     setTimerRunning(false);
   };
 
-  // Live Rule Matching Preview as student types
-  const liveAppScan = useMemo(() => {
-    if (practiceMode !== "paper1_database") return { passed: true, foundWords: [] };
-    return scanApplicationKeywords(
-      studentAnswer,
-      activePaper1Question.qwen_marking_keys?.valid_app_words,
-      activePaper1Scenario.scenario_stem,
-      activePaper1Question.mark_value >= 4 ? 2 : 0
-    );
-  }, [studentAnswer, activePaper1Question, activePaper1Scenario, practiceMode]);
-
-  const liveEvalScan = useMemo(() => {
-    if (practiceMode !== "paper1_database" || activePaper1Question.mark_value !== 8) {
-      return { passed: true, foundWords: [] };
+  // Shared AO2 Case Context configuration across all PracticeStudio modes
+  const activeAoContext = useMemo(() => {
+    if (practiceMode === "paper1_database") {
+      return {
+        validAppWords: activePaper1Question.qwen_marking_keys?.valid_app_words || [],
+        caseContext: activePaper1Scenario.scenario_stem,
+        ao2Max: activePaper1Question.mark_value >= 4 ? 2 : 0,
+      };
     }
-    return scanEvaluationKeywords(studentAnswer);
-  }, [studentAnswer, activePaper1Question, practiceMode]);
+    if (practiceMode === "paper2_case_study") {
+      return {
+        validAppWords: activePaper2Question.rubric.indicativeContent || [],
+        caseContext: `${activeCaseStudy.businessName} (${activeCaseStudy.businessType}, ${activeCaseStudy.industry}). ${activeCaseStudy.overviewSummary}\n${activeCaseStudy.backgroundStory}\n${activeCaseStudy.operationsAndWorkforce}`,
+        ao2Max: activePaper2Question.rubric.ao2Max,
+      };
+    }
+    const vq = activeVerifiedQuestion;
+    const vqCase = activeVerifiedCaseStudy;
+    const marks = vq?.marks ?? 0;
+    return {
+      validAppWords: vq && marks >= 4 ? extractVerifiedAppWords(vqCase, vq) : [],
+      caseContext: vq ? getVerifiedFullContextText(vq) : "",
+      ao2Max: marks >= 12 ? 3 : marks >= 4 ? 2 : 0,
+    };
+  }, [
+    practiceMode,
+    activePaper1Question,
+    activePaper1Scenario,
+    activePaper2Question,
+    activeCaseStudy,
+    activeVerifiedQuestion,
+    activeVerifiedCaseStudy,
+  ]);
+
+  // Live AO2 Case Context scan synchronized 1:1 with the AO2 grading scanner
+  const liveCaseContextDetection = useMemo(() => {
+    if (activeAoContext.ao2Max === 0) {
+      return { passed: false, foundWords: [], spans: [], activeKeywords: [] };
+    }
+    return detectCaseContext(studentAnswer, activeAoContext);
+  }, [studentAnswer, activeAoContext]);
 
   // Submit Answer for Assessment
   const handleSubmitEvaluation = async () => {
@@ -1235,6 +1259,50 @@ export function PracticeStudio({
                         rows={activePaper1Question.mark_value >= 6 ? 9 : 5}
                         className="study-response"
                       />
+
+                      {activeAoContext.ao2Max > 0 && (
+                        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                          <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-mono">
+                            <span
+                              className={`px-2 py-0.5 rounded font-bold border ${
+                                liveCaseContextDetection.foundWords.length > 0
+                                  ? "bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800"
+                                  : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border-slate-300 dark:border-slate-700"
+                              }`}
+                            >
+                              {liveCaseContextDetection.foundWords.length} AO2 Case Context Facts
+                            </span>
+                            {liveCaseContextDetection.foundWords.slice(0, 4).map((kw) => (
+                              <span
+                                key={kw}
+                                className="px-1.5 py-0.5 rounded bg-emerald-100/70 dark:bg-emerald-900/40 text-emerald-800 dark:text-emerald-200 text-[10px]"
+                              >
+                                {kw}
+                              </span>
+                            ))}
+                          </div>
+                          {studentAnswer.trim() && (
+                            <button
+                              type="button"
+                              onClick={() => setShowLiveStudentAoHighlight(!showLiveStudentAoHighlight)}
+                              className="text-[11px] font-mono font-semibold text-sky-700 dark:text-sky-300 hover:underline cursor-pointer"
+                            >
+                              {showLiveStudentAoHighlight ? "Hide Live AO Highlighter" : "Show Live AO Highlighter"}
+                            </button>
+                          )}
+                        </div>
+                      )}
+
+                      {showLiveStudentAoHighlight && studentAnswer.trim() && !evaluationResult && (
+                        <AOHighlightViewer
+                          title="Live Draft — AO Structure & Case Context Highlighter"
+                          text={studentAnswer}
+                          isStudentAnswer={true}
+                          validAppWords={activeAoContext.validAppWords}
+                          caseContext={activeAoContext.caseContext}
+                          ao2Max={activeAoContext.ao2Max}
+                        />
+                      )}
                     </div>
 
                     {/* Bottom Actions Bar */}
@@ -1388,6 +1456,52 @@ export function PracticeStudio({
                     rows={8}
                     className="w-full p-4 bg-[#FAF9F6] dark:bg-black border border-[#E7E5E4] dark:border-neutral-700 rounded-xl text-sm leading-relaxed text-[#1C1917] dark:text-white focus:ring-2 focus:ring-[#0F2042] dark:focus:ring-white focus:outline-none transition-all font-sans"
                   />
+
+                  {activeAoContext.ao2Max > 0 && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 mt-2">
+                      <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-mono">
+                        <span
+                          className={`px-2 py-0.5 rounded font-bold border ${
+                            liveCaseContextDetection.foundWords.length > 0
+                              ? "bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800"
+                              : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border-slate-300 dark:border-slate-700"
+                          }`}
+                        >
+                          {liveCaseContextDetection.foundWords.length} AO2 Case Context Facts
+                        </span>
+                        {liveCaseContextDetection.foundWords.slice(0, 4).map((kw) => (
+                          <span
+                            key={kw}
+                            className="px-1.5 py-0.5 rounded bg-emerald-100/70 dark:bg-emerald-900/40 text-emerald-800 dark:text-emerald-200 text-[10px]"
+                          >
+                            {kw}
+                          </span>
+                        ))}
+                      </div>
+                      {studentAnswer.trim() && (
+                        <button
+                          type="button"
+                          onClick={() => setShowLiveStudentAoHighlight(!showLiveStudentAoHighlight)}
+                          className="text-[11px] font-mono font-semibold text-sky-700 dark:text-sky-300 hover:underline cursor-pointer"
+                        >
+                          {showLiveStudentAoHighlight ? "Hide Live AO Highlighter" : "Show Live AO Highlighter"}
+                        </button>
+                      )}
+                    </div>
+                  )}
+
+                  {showLiveStudentAoHighlight && studentAnswer.trim() && !evaluationResult && (
+                    <div className="mt-2">
+                      <AOHighlightViewer
+                        title="Live Draft — AO Structure & Case Context Highlighter"
+                        text={studentAnswer}
+                        isStudentAnswer={true}
+                        validAppWords={activeAoContext.validAppWords}
+                        caseContext={activeAoContext.caseContext}
+                        ao2Max={activeAoContext.ao2Max}
+                      />
+                    </div>
+                  )}
 
                   <div className="flex justify-end mt-4">
                     <button
@@ -1695,6 +1809,50 @@ export function PracticeStudio({
                             rows={activeVerifiedQuestion.marks >= 8 ? 9 : 6}
                             className="study-response"
                           />
+
+                          {activeAoContext.ao2Max > 0 && (
+                            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                              <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-mono">
+                                <span
+                                  className={`px-2 py-0.5 rounded font-bold border ${
+                                    liveCaseContextDetection.foundWords.length > 0
+                                      ? "bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800"
+                                      : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border-slate-300 dark:border-slate-700"
+                                  }`}
+                                >
+                                  {liveCaseContextDetection.foundWords.length} AO2 Case Context Facts
+                                </span>
+                                {liveCaseContextDetection.foundWords.slice(0, 4).map((kw) => (
+                                  <span
+                                    key={kw}
+                                    className="px-1.5 py-0.5 rounded bg-emerald-100/70 dark:bg-emerald-900/40 text-emerald-800 dark:text-emerald-200 text-[10px]"
+                                  >
+                                    {kw}
+                                  </span>
+                                ))}
+                              </div>
+                              {studentAnswer.trim() && (
+                                <button
+                                  type="button"
+                                  onClick={() => setShowLiveStudentAoHighlight(!showLiveStudentAoHighlight)}
+                                  className="text-[11px] font-mono font-semibold text-sky-700 dark:text-sky-300 hover:underline cursor-pointer"
+                                >
+                                  {showLiveStudentAoHighlight ? "Hide Live AO Highlighter" : "Show Live AO Highlighter"}
+                                </button>
+                              )}
+                            </div>
+                          )}
+
+                          {showLiveStudentAoHighlight && studentAnswer.trim() && !evaluationResult && (
+                            <AOHighlightViewer
+                              title="Live Draft — AO Structure & Case Context Highlighter"
+                              text={studentAnswer}
+                              isStudentAnswer={true}
+                              validAppWords={activeAoContext.validAppWords}
+                              caseContext={activeAoContext.caseContext}
+                              ao2Max={activeAoContext.ao2Max}
+                            />
+                          )}
                         </div>
 
                         <div className="study-answer-actions">
@@ -2079,18 +2237,8 @@ export function PracticeStudio({
                 title="Your Submitted Response — Live AO Structure Analysis"
                 text={studentAnswer}
                 isStudentAnswer={true}
-                validAppWords={
-                  practiceMode === "paper1_database"
-                    ? activePaper1Question.qwen_marking_keys?.valid_app_words || []
-                    : undefined
-                }
-                caseContext={
-                  practiceMode === "paper1_database"
-                    ? activePaper1Scenario.scenario_stem
-                    : practiceMode === "verified_archive"
-                    ? activeVerifiedQuestion?.case_context
-                    : undefined
-                }
+                validAppWords={activeAoContext.validAppWords}
+                caseContext={activeAoContext.caseContext}
                 ao2Max={evaluationResult.aoBreakdown.ao2.max}
               />
             )}
@@ -2101,6 +2249,9 @@ export function PracticeStudio({
             title="Official Cambridge Model Answer Outline"
             text={evaluationResult.modelAnswerSnippet}
             isStudentAnswer={false}
+            validAppWords={activeAoContext.validAppWords}
+            caseContext={activeAoContext.caseContext}
+            ao2Max={evaluationResult.aoBreakdown.ao2.max}
           />
         </div>
       )}

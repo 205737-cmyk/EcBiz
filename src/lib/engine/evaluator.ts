@@ -950,6 +950,81 @@ export function splitEssayParagraphs(answer: string): string[] {
   return merged;
 }
 
+const CONCLUSION_HEADING_START_REGEX =
+  /^(?:recommendation|conclusion|in conclusion|to conclude|to sum up|in summary|overall|on balance|ultimately|summary|final\s+decision|choice)\b/i;
+
+const POINT_LABEL_PREFIX_REGEX =
+  /^(?:(?:\(\d{1,2}\)|\d{1,2}[.)])\s+|(?:point|reason|benefit|advantage|disadvantage|drawback|limitation|factor|method|way|option)\s*\d{1,2}\s*[:.-]\s+)/i;
+
+/**
+ * Splits a student response into independent evaluable point/paragraph segments by:
+ * - paragraph/newline breaks (merging short standalone headings with their body)
+ * - inline numbered lists (1. / 2. / 3. / 4.)
+ * - inline labeled points ("Benefit 1:", "Reason 2:", "Point 1:", "Advantage 1:", etc.)
+ * Preserves conclusion headings ("Recommendation", "Conclusion:") attached to their body,
+ * and strips inline point-number/label prefixes from body segments.
+ */
+export function splitResponsePoints(answer: string): string[] {
+  const baseParagraphs = splitEssayParagraphs(answer);
+  const inlineSplitRegex =
+    /(?:^|(?<=[.!?;]\s+|\n))(?=(?:\(\d{1,2}\)\s+|\d{1,2}[.)]\s+|(?:point|reason|benefit|advantage|disadvantage|drawback|limitation|factor|method|way|option)\s*\d{1,2}\s*[:.-]\s+))/gi;
+
+  const segments: string[] = [];
+  for (const block of baseParagraphs) {
+    const subParts = block
+      .split(inlineSplitRegex)
+      .map((s) => s.trim())
+      .filter(Boolean);
+
+    const partsToProcess = subParts.length > 0 ? subParts : [block];
+    for (const part of partsToProcess) {
+      if (CONCLUSION_HEADING_START_REGEX.test(part)) {
+        segments.push(part);
+      } else {
+        const cleaned = part.replace(POINT_LABEL_PREFIX_REGEX, "").trim();
+        if (cleaned) {
+          segments.push(cleaned);
+        }
+      }
+    }
+  }
+  return segments;
+}
+
+/**
+ * Returns true if segment text duplicates any previously credited segment
+ * (normalized Jaccard token similarity > 0.70, or every sentence matches a prior sentence > 0.70).
+ */
+export function isSegmentDuplicateOfAny(segText: string, priorSegments: string[]): boolean {
+  const trimmed = segText.trim();
+  if (!trimmed || priorSegments.length === 0) return false;
+
+  const curSents = trimmed
+    .split(/(?<=[.!?])\s+|[;\n]+/)
+    .map((s) => s.trim())
+    .filter((s) => s.length >= 4);
+
+  for (const prev of priorSegments) {
+    const prevTrimmed = prev.trim();
+    if (!prevTrimmed) continue;
+    if (computeSentenceJaccardSimilarity(trimmed, prevTrimmed) > 0.7) {
+      return true;
+    }
+    const prevSents = prevTrimmed
+      .split(/(?<=[.!?])\s+|[;\n]+/)
+      .map((s) => s.trim())
+      .filter((s) => s.length >= 4);
+    if (
+      curSents.length > 0 &&
+      prevSents.length > 0 &&
+      curSents.every((cs) => prevSents.some((ps) => computeSentenceJaccardSimilarity(cs, ps) > 0.7))
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /**
  * Extracts strictly the final paragraph for AO4 Evaluation checks.
  * Never allows Paragraph 1 balancing/evaluation terms (e.g. "however") to leak into AO4.
@@ -1563,7 +1638,7 @@ export function isPureVagueFillerAnswer(answer: string): boolean {
   const lower = answer.toLowerCase().trim();
   if (!lower) return true;
   const words = lower.replace(/[^a-z0-9\s]/g, " ").split(/\s+/).filter(Boolean);
-  if (words.length < 5) return true;
+  if (words.length === 0) return true;
 
   const VAGUE_EXTRA = new Set([
     "save", "saves", "saving", "saved", "happy", "happier", "good", "bad", "nice",
@@ -1581,11 +1656,13 @@ export function isPureVagueFillerAnswer(answer: string): boolean {
       !VAGUE_EXTRA.has(w)
   );
 
-  // Accept valid economic paraphrases like "buying large quantities lowers cost per item"
-  // ("buying", "large", "quantities", "item" = 4 specific words)
+  // Accept valid economic/business concepts and concise 2-4 word syllabus points
   if (specificWords.length >= 2) return false;
+  if (words.length <= 4 && specificWords.length >= 1 && countSyllabusTerms(lower) >= 1) {
+    return false;
+  }
 
-  // Reject if no specific mechanism/action vocabulary is present
+  // Reject vague filler with no specific mechanism/concept vocabulary
   return true;
 }
 
@@ -2245,12 +2322,13 @@ export async function evaluateStudentEssay(
   const effectiveAppWords = appDetection.activeKeywords;
 
   // 0. Check for genuine >=85% full reproduction of the official Cambridge model answer
-  // Paper 1 8-mark responses with fewer than 2 paragraphs cannot bypass the strict 3/8 single-paragraph cap.
+  // Multi-point / multi-paragraph questions (4m, 6m, 8m) with fewer than 2 segments cannot bypass per-segment caps.
   const isPaper1EightMark = marks === 8 && rubric.ao4Max > 0;
-  const rawParagraphCount = splitEssayParagraphs(answer).length;
+  const responseSegments = splitResponsePoints(answer);
+  const rawParagraphCount = responseSegments.length;
   const isModelMatch =
     checkIsExactOrSubstantialModelAnswer(answer, modelAnswer) &&
-    !(isPaper1EightMark && rawParagraphCount < 2);
+    !(marks >= 4 && rawParagraphCount < 2);
   if (isModelMatch && marks > 0) {
     const fullRuleEnforcement: RuleEnforcementResult = {
       appWordsRequired: effectiveAppWords || [],
@@ -2357,34 +2435,123 @@ export async function evaluateStudentEssay(
     );
   }
 
-  // Strict Paper 1 Part (d) 8-mark Paragraph-Isolated Scoring Helper:
-  // Body Paragraph 1 (max 3: 1 K + 1 App + 1 An)
-  // Body Paragraph 2 (max 3: 1 K + 1 App + 1 An, distinct from Paragraph 1 with Jaccard <= 0.70)
-  // Conclusion Paragraph (max 2: AO4 Eval) -> Total max = 3 + 3 + 2 = 8 marks
-  const computePaper1EightMarkIsolated = (checklist?: QwenChecklistResult) => {
-    const paragraphs = splitEssayParagraphs(answer);
-    const qwenAo1Raw = checklist
-      ? [checklist.ao1_point1, checklist.ao1_point2, checklist.ao1_point3].filter(Boolean).length
-      : 0;
-
-    const isConclusionParagraph = (p: string, isLastOfThreePlus: boolean): boolean => {
-      const trimmed = p.trim();
-      if (!trimmed) return false;
-      const startsWithConclusion =
-        /^(?:recommendation|conclusion|in conclusion|to conclude|to sum up|in summary|overall|on balance|ultimately|i recommend|we recommend|therefore,\s*i\s+recommend|to evaluate|in evaluation)\b/i.test(
-          trimmed
-        );
-      if (startsWithConclusion) return true;
-      if (!isLastOfThreePlus) return false;
-      const startsLikeBodyContinuation =
-        /^(?:secondly|second|another|furthermore|in addition|moreover|point\s*2|advantage\s*2|disadvantage\s*2|on the other hand|however|alternatively)\b/i.test(
-          trimmed
-        );
-      if (startsLikeBodyContinuation) return false;
-      return /\b(overall|in conclusion|to conclude|on balance|recommend|should choose|should use|should select|best option|better option|best choice|better choice|preferable|advantages outweigh|benefits outweigh)\b/i.test(
+  // Strict Paper 1 Per-Segment Isolated Scoring Engines (2m, 4m, 6m, 8m)
+  // Zero cross-paragraph spillover + strict Jaccard > 0.70 duplicate rejection.
+  const isConclusionSegment = (p: string, isLastOfThreePlus: boolean): boolean => {
+    const trimmed = p.trim();
+    if (!trimmed) return false;
+    const startsWithConclusion =
+      /^(?:recommendation|conclusion|in conclusion|to conclude|to sum up|in summary|overall|on balance|ultimately|i recommend|we recommend|therefore,\s*i\s+recommend|to evaluate|in evaluation)\b/i.test(
         trimmed
       );
-    };
+    if (startsWithConclusion) return true;
+    if (!isLastOfThreePlus) return false;
+    const startsLikeBodyContinuation =
+      /^(?:secondly|second|another|furthermore|in addition|moreover|point\s*2|advantage\s*2|disadvantage\s*2|on the other hand|however|alternatively)\b/i.test(
+        trimmed
+      );
+    if (startsLikeBodyContinuation) return false;
+    return /\b(overall|in conclusion|to conclude|on balance|recommend|should choose|should use|should select|best option|better option|best choice|better choice|preferable|advantages outweigh|benefits outweigh)\b/i.test(
+      trimmed
+    );
+  };
+
+  const evaluateIsolatedSegment = (
+    segText: string,
+    priorSegments: string[],
+    qwenAllowsK: boolean,
+    opts: { minWordsK?: number; minWordsApp?: number; minWordsAn?: number } = {}
+  ): {
+    k: 0 | 1;
+    app: 0 | 1;
+    an: 0 | 1;
+    total: number;
+    isDuplicate: boolean;
+    foundAppWords: string[];
+  } => {
+    const trimmed = segText.trim();
+    if (!trimmed) {
+      return { k: 0, app: 0, an: 0, total: 0, isDuplicate: false, foundAppWords: [] };
+    }
+
+    if (isSegmentDuplicateOfAny(trimmed, priorSegments)) {
+      return { k: 0, app: 0, an: 0, total: 0, isDuplicate: true, foundAppWords: [] };
+    }
+
+    const segWords = trimmed.split(/\s+/).filter(Boolean).length;
+    const segVague = isPureVagueFillerAnswer(trimmed);
+    const minWordsK = opts.minWordsK ?? 5;
+    const minWordsApp = opts.minWordsApp ?? 6;
+    const minWordsAn = opts.minWordsAn ?? 10;
+
+    // AO1 [K] (max 1 per segment)
+    let k: 0 | 1 = 0;
+    if (!segVague && segWords >= minWordsK) {
+      const pKnowledge = checkKnowledgePointMatches(trimmed, knowledgePoints, modelAnswer);
+      const pTerms = countSyllabusTerms(trimmed.toLowerCase());
+      const pCalc = checkCalculationAccuracy(trimmed, input.questionPrompt, input.caseContext, modelAnswer);
+      const detK = pCalc.isCalculation
+        ? pCalc.matchedOutputs >= 1 || pCalc.hasWorking
+        : pKnowledge.matchedCount >= 1 || pKnowledge.domainOverlapCount >= 1 || pTerms >= 1;
+      const llmK = qwenAllowsK && segWords >= minWordsK;
+      if (detK || llmK) k = 1;
+    }
+
+    // AO2 [App] (max 1 per segment, strictly isolated to this segment)
+    let app: 0 | 1 = 0;
+    let foundAppWords: string[] = [];
+    if (k === 1 && rubric.ao2Max > 0) {
+      if (requiresApp) {
+        const pApp = detectCaseContext(trimmed, ao2ContextSet);
+        foundAppWords = pApp.foundWords;
+        if (pApp.foundWords.length >= 1 && segWords >= minWordsApp) {
+          app = 1;
+        }
+      } else if (segWords >= minWordsApp + 2) {
+        app = 1;
+      }
+    }
+
+    // AO3 [An] (max 1 per segment, strictly isolated to this segment)
+    let an: 0 | 1 = 0;
+    if (k === 1 && rubric.ao3Max > 0) {
+      const pGuard = hasAo3CausalConnectiveAndMechanism(trimmed);
+      const pCausal = scanCausalAnalysis(trimmed);
+      const p2Scan = scanPaper2CausalChains(trimmed);
+      const hasCausalStep =
+        p2Scan.validatedChains >= 1 ||
+        p2Scan.singleStepReasons >= 1 ||
+        pCausal.strongChains >= 1 ||
+        pCausal.basicReasons >= 1;
+      if (pGuard.passed && hasCausalStep && segWords >= minWordsAn) {
+        an = 1;
+      }
+    }
+
+    return { k, app, an, total: k + app + an, isDuplicate: false, foundAppWords };
+  };
+
+  type SegmentBreakdownMeta = {
+    p1: { k: 0 | 1; app: 0 | 1; an: 0 | 1; total: number; isDuplicateOfP1: boolean; foundAppWords: string[] };
+    p2: { k: 0 | 1; app: 0 | 1; an: 0 | 1; total: number; isDuplicateOfP1: boolean; foundAppWords: string[] };
+    hasBodyPara2: boolean;
+    hasConclusionPara: boolean;
+    summaryLine: string;
+  };
+
+  const formatTags = (res: { k: 0 | 1; app: 0 | 1; an: 0 | 1 }) => {
+    const tags: string[] = [];
+    if (res.k) tags.push("K");
+    if (res.app) tags.push("App");
+    if (res.an) tags.push("An");
+    return tags.join(" + ");
+  };
+
+  const computePaper1EightMarkIsolated = (checklist?: QwenChecklistResult) => {
+    const paragraphs = responseSegments;
+    const qwenAo1Raw = checklist
+      ? [checklist.ao1_point1, checklist.ao1_point2, checklist.ao1_point3, checklist.ao1_point4].filter(Boolean).length
+      : 0;
 
     let bodyPara1 = "";
     let bodyPara2 = "";
@@ -2393,7 +2560,7 @@ export async function evaluateStudentEssay(
     if (paragraphs.length === 1) {
       bodyPara1 = paragraphs[0];
     } else if (paragraphs.length === 2) {
-      if (isConclusionParagraph(paragraphs[1], false)) {
+      if (isConclusionSegment(paragraphs[1], false)) {
         bodyPara1 = paragraphs[0];
         conclusionPara = paragraphs[1];
       } else {
@@ -2402,7 +2569,7 @@ export async function evaluateStudentEssay(
       }
     } else if (paragraphs.length >= 3) {
       const lastPara = paragraphs[paragraphs.length - 1];
-      if (isConclusionParagraph(lastPara, true)) {
+      if (isConclusionSegment(lastPara, true)) {
         conclusionPara = lastPara;
         bodyPara1 = paragraphs[0];
         bodyPara2 = paragraphs[1];
@@ -2412,100 +2579,19 @@ export async function evaluateStudentEssay(
       }
     }
 
-    const scoreBodyParagraph = (
-      paraText: string,
-      prevParaText: string | null,
-      qwenAllowsK: boolean
-    ): {
-      k: 0 | 1;
-      app: 0 | 1;
-      an: 0 | 1;
-      total: number;
-      isDuplicateOfP1: boolean;
-      foundAppWords: string[];
-    } => {
-      const trimmed = paraText.trim();
-      if (!trimmed) {
-        return { k: 0, app: 0, an: 0, total: 0, isDuplicateOfP1: false, foundAppWords: [] };
-      }
+    const p1Raw = evaluateIsolatedSegment(bodyPara1, [], qwenAo1Raw >= 1, {
+      minWordsK: 6,
+      minWordsApp: 8,
+      minWordsAn: 12,
+    });
+    const p2Raw = evaluateIsolatedSegment(bodyPara2, bodyPara1 ? [bodyPara1] : [], qwenAo1Raw >= 2, {
+      minWordsK: 6,
+      minWordsApp: 8,
+      minWordsAn: 12,
+    });
 
-      const paraWords = trimmed.split(/\s+/).filter(Boolean).length;
-      const paraVague = isPureVagueFillerAnswer(trimmed);
-
-      let isDuplicateOfP1 = false;
-      if (prevParaText && prevParaText.trim()) {
-        const paraJaccard = computeSentenceJaccardSimilarity(trimmed, prevParaText);
-        const prevSents = prevParaText
-          .split(/(?<=[.!?])\s+|[;\n]+/)
-          .map((s) => s.trim())
-          .filter((s) => s.length >= 4);
-        const curSents = trimmed
-          .split(/(?<=[.!?])\s+|[;\n]+/)
-          .map((s) => s.trim())
-          .filter((s) => s.length >= 4);
-        const allSentsDuplicate =
-          curSents.length > 0 &&
-          prevSents.length > 0 &&
-          curSents.every((cs) => prevSents.some((ps) => computeSentenceJaccardSimilarity(cs, ps) > 0.7));
-        if (paraJaccard > 0.7 || allSentsDuplicate) {
-          isDuplicateOfP1 = true;
-        }
-      }
-
-      if (isDuplicateOfP1) {
-        return { k: 0, app: 0, an: 0, total: 0, isDuplicateOfP1: true, foundAppWords: [] };
-      }
-
-      // Per-paragraph AO1 [K] (max 1)
-      let k: 0 | 1 = 0;
-      if (!paraVague && paraWords >= 6) {
-        const pKnowledge = checkKnowledgePointMatches(trimmed, knowledgePoints, modelAnswer);
-        const pTerms = countSyllabusTerms(trimmed.toLowerCase());
-        const pCalc = checkCalculationAccuracy(trimmed, input.questionPrompt, input.caseContext, modelAnswer);
-        const detK = pCalc.isCalculation
-          ? pCalc.matchedOutputs >= 1 || pCalc.hasWorking
-          : paraWords >= 8 &&
-            (pKnowledge.matchedCount >= 1 || pKnowledge.domainOverlapCount >= 1 || pTerms >= 1);
-        const llmK = qwenAllowsK && paraWords >= 6;
-        if (detK || llmK) k = 1;
-      }
-
-      // Per-paragraph AO2 [App] (max 1, strictly isolated to this paragraph)
-      let app: 0 | 1 = 0;
-      let foundAppWords: string[] = [];
-      if (k === 1 && rubric.ao2Max > 0) {
-        if (requiresApp) {
-          const pApp = detectCaseContext(trimmed, ao2ContextSet);
-          foundAppWords = pApp.foundWords;
-          if (pApp.foundWords.length >= 1 && paraWords >= 8) {
-            app = 1;
-          }
-        } else if (paraWords >= 10) {
-          app = 1;
-        }
-      }
-
-      // Per-paragraph AO3 [An] (max 1, strictly isolated to this paragraph)
-      let an: 0 | 1 = 0;
-      if (k === 1 && rubric.ao3Max > 0) {
-        const pGuard = hasAo3CausalConnectiveAndMechanism(trimmed);
-        const pCausal = scanCausalAnalysis(trimmed);
-        const p2Scan = scanPaper2CausalChains(trimmed);
-        const hasCausalStep =
-          p2Scan.validatedChains >= 1 ||
-          p2Scan.singleStepReasons >= 1 ||
-          pCausal.strongChains >= 1 ||
-          pCausal.basicReasons >= 1;
-        if (pGuard.passed && hasCausalStep && paraWords >= 12) {
-          an = 1;
-        }
-      }
-
-      return { k, app, an, total: k + app + an, isDuplicateOfP1: false, foundAppWords };
-    };
-
-    const p1 = scoreBodyParagraph(bodyPara1, null, qwenAo1Raw >= 1);
-    const p2 = scoreBodyParagraph(bodyPara2, bodyPara1, qwenAo1Raw >= 2);
+    const p1 = { ...p1Raw, isDuplicateOfP1: false };
+    const p2 = { ...p2Raw, isDuplicateOfP1: p2Raw.isDuplicate };
 
     const ao1Score = Math.min(rubric.ao1Max, p1.k + p2.k);
     const ao2Score = Math.min(rubric.ao2Max, p1.app + p2.app);
@@ -2526,24 +2612,16 @@ export async function evaluateStudentEssay(
       ao4Score = Math.min(rubric.ao4Max, ao4Result.score);
     }
 
-    const formatBodyTags = (res: { k: 0 | 1; app: 0 | 1; an: 0 | 1 }) => {
-      const tags: string[] = [];
-      if (res.k) tags.push("K");
-      if (res.app) tags.push("App");
-      if (res.an) tags.push("An");
-      return tags.join(" + ");
-    };
-
     const p1Note =
       p1.total > 0
-        ? `Paragraph 1: ${p1.total}/3 [${formatBodyTags(p1)}]`
+        ? `Paragraph 1: ${p1.total}/3 [${formatTags(p1)}]`
         : "Paragraph 1: 0/3 (missing syllabus point/context/analysis)";
     const p2Note = !bodyPara2.trim()
       ? "Paragraph 2: 0/3 (missing second paragraph/point)"
       : p2.isDuplicateOfP1
       ? "Paragraph 2: 0/3 (repeated point from Paragraph 1)"
       : p2.total > 0
-      ? `Paragraph 2: ${p2.total}/3 [${formatBodyTags(p2)}]`
+      ? `Paragraph 2: ${p2.total}/3 [${formatTags(p2)}]`
       : "Paragraph 2: 0/3 (missing second distinct point)";
     const concNote = !conclusionPara.trim()
       ? "Conclusion: 0/2 (missing evaluation)"
@@ -2566,199 +2644,289 @@ export async function evaluateStudentEssay(
         hasBodyPara2: Boolean(bodyPara2.trim()),
         hasConclusionPara: Boolean(conclusionPara.trim()),
         summaryLine: paragraphSummaryLine,
-      },
+      } as SegmentBreakdownMeta,
     };
   };
 
-  // Computes Paper 1 AO1-AO4 scores combining calibrated Qwen checklist (paraphrase-aware)
-  // with deterministic AO2 case matching, AO3 connective+mechanism guardrail, and deterministic AO4.
+  // Strict Paper 1 2-mark, 4-mark, 6-mark, and 8-mark Scoring Engine
   const computeCalibratedPaper1Scores = (checklist?: QwenChecklistResult) => {
     if (isPaper1EightMark) {
       return computePaper1EightMarkIsolated(checklist);
     }
 
+    const qwenAo1Raw = checklist
+      ? [checklist.ao1_point1, checklist.ao1_point2, checklist.ao1_point3, checklist.ao1_point4].filter(Boolean).length
+      : 0;
+
+    // --- Paper 1 2-Mark Questions (1 + 1 = 2 AO1) ---
+    if (marks <= 2) {
+      const seg1 = responseSegments[0] || "";
+      const seg2 = responseSegments[1] || "";
+      const requiresTwoSeparatePoints = /\b(?:identify|state|list|give|name|outline|explain)\s+(?:two|2)\b/i.test(
+        input.questionPrompt
+      );
+
+      if (calcCheck.isCalculation) {
+        const ao1Score =
+          calcCheck.expectedOutputs > 0
+            ? calcCheck.matchedOutputs >= calcCheck.expectedOutputs
+              ? Math.min(rubric.ao1Max, 2)
+              : calcCheck.matchedOutputs >= 1 || calcCheck.hasWorking
+              ? 1
+              : 0
+            : calcCheck.hasWorking
+            ? 1
+            : 0;
+        const p1 = { k: (ao1Score >= 1 ? 1 : 0) as 0 | 1, app: 0 as 0 | 1, an: 0 as 0 | 1, total: ao1Score >= 1 ? 1 : 0, isDuplicateOfP1: false, foundAppWords: [] as string[] };
+        const p2 = { k: (ao1Score >= 2 ? 1 : 0) as 0 | 1, app: 0 as 0 | 1, an: 0 as 0 | 1, total: ao1Score >= 2 ? 1 : 0, isDuplicateOfP1: false, foundAppWords: [] as string[] };
+        return {
+          finalAo1: ao1Score,
+          finalAo2: 0,
+          finalAo3: 0,
+          finalAo4: 0,
+          ao4Result: null,
+          paragraphBreakdown: {
+            p1,
+            p2,
+            hasBodyPara2: ao1Score >= 2,
+            hasConclusionPara: false,
+            summaryLine: `Point 1 (Working/Formula): ${p1.k}/1 · Point 2 (Result): ${p2.k}/1 → Total: ${ao1Score}/2`,
+          } as SegmentBreakdownMeta,
+        };
+      }
+
+      // Single-sentence Definition ("Define..." / "What is meant by...") vs Multi-point ("Identify two...")
+      if (responseSegments.length <= 1 && !requiresTwoSeparatePoints) {
+        const p1Raw = evaluateIsolatedSegment(seg1, [], qwenAo1Raw >= 1, { minWordsK: 3 });
+        const hasTwoDefinitionComponents =
+          !vagueFillerOnly &&
+          p1Raw.k === 1 &&
+          ((knowledgeEval.isFullMatch && wordCount >= 7) ||
+            knowledgeEval.matchedCount >= 2 ||
+            (knowledgeEval.matchedCount >= 1 && knowledgeEval.domainOverlapCount >= 2 && wordCount >= 8) ||
+            (knowledgeEval.domainOverlapCount >= 2 && syllabusTermCount >= 2 && wordCount >= 10) ||
+            (qwenAo1Raw >= 2 && wordCount >= 7));
+        const ao1Score = hasTwoDefinitionComponents ? 2 : p1Raw.k;
+        const p1 = { k: p1Raw.k, app: 0 as 0 | 1, an: 0 as 0 | 1, total: p1Raw.k, isDuplicateOfP1: false, foundAppWords: [] as string[] };
+        const p2 = {
+          k: (ao1Score === 2 ? 1 : 0) as 0 | 1,
+          app: 0 as 0 | 1,
+          an: 0 as 0 | 1,
+          total: ao1Score === 2 ? 1 : 0,
+          isDuplicateOfP1: false,
+          foundAppWords: [] as string[],
+        };
+        const summaryLine =
+          ao1Score === 2
+            ? "Point 1: 1/1 [K] · Point 2: 1/1 [K] → Total: 2/2"
+            : ao1Score === 1
+            ? "Point 1: 1/1 [K] · Point 2: 0/1 (missing second distinct point/component) → Total: 1/2"
+            : "Point 1: 0/1 · Point 2: 0/1 → Total: 0/2";
+        return {
+          finalAo1: ao1Score,
+          finalAo2: 0,
+          finalAo3: 0,
+          finalAo4: 0,
+          ao4Result: null,
+          paragraphBreakdown: {
+            p1,
+            p2,
+            hasBodyPara2: ao1Score === 2,
+            hasConclusionPara: false,
+            summaryLine,
+          } as SegmentBreakdownMeta,
+        };
+      }
+
+      const p1Raw = evaluateIsolatedSegment(seg1, [], qwenAo1Raw >= 1, { minWordsK: 2 });
+      const p2Raw = evaluateIsolatedSegment(seg2, seg1 ? [seg1] : [], qwenAo1Raw >= 2, { minWordsK: 2 });
+      const p1 = { k: p1Raw.k, app: 0 as 0 | 1, an: 0 as 0 | 1, total: p1Raw.k, isDuplicateOfP1: false, foundAppWords: [] as string[] };
+      const p2 = { k: p2Raw.k, app: 0 as 0 | 1, an: 0 as 0 | 1, total: p2Raw.k, isDuplicateOfP1: p2Raw.isDuplicate, foundAppWords: [] as string[] };
+      const ao1Score = Math.min(rubric.ao1Max, p1.k + p2.k);
+      const p1Note = p1.k > 0 ? "Point 1: 1/1 [K]" : "Point 1: 0/1 (missing knowledge point)";
+      const p2Note = !seg2.trim()
+        ? "Point 2: 0/1 (missing second distinct point)"
+        : p2.isDuplicateOfP1
+        ? "Point 2: 0/1 (repeated point from Point 1)"
+        : p2.k > 0
+        ? "Point 2: 1/1 [K]"
+        : "Point 2: 0/1 (missing valid second knowledge point)";
+
+      return {
+        finalAo1: ao1Score,
+        finalAo2: 0,
+        finalAo3: 0,
+        finalAo4: 0,
+        ao4Result: null,
+        paragraphBreakdown: {
+          p1,
+          p2,
+          hasBodyPara2: Boolean(seg2.trim()),
+          hasConclusionPara: false,
+          summaryLine: `${p1Note} · ${p2Note} → Total: ${ao1Score}/2`,
+        } as SegmentBreakdownMeta,
+      };
+    }
+
+    // --- Paper 1 4-Mark Questions (2 + 2 = 4: 1 K + 1 App per point) ---
+    if (marks === 4) {
+      const seg1 = responseSegments[0] || "";
+      const seg2 = responseSegments[1] || "";
+      const p1Raw = evaluateIsolatedSegment(seg1, [], qwenAo1Raw >= 1, { minWordsK: 4, minWordsApp: 5 });
+      const p2Raw = evaluateIsolatedSegment(seg2, seg1 ? [seg1] : [], qwenAo1Raw >= 2, { minWordsK: 4, minWordsApp: 5 });
+
+      const p1 = { k: p1Raw.k, app: p1Raw.app, an: 0 as 0 | 1, total: p1Raw.k + p1Raw.app, isDuplicateOfP1: false, foundAppWords: p1Raw.foundAppWords };
+      const p2 = { k: p2Raw.k, app: p2Raw.app, an: 0 as 0 | 1, total: p2Raw.k + p2Raw.app, isDuplicateOfP1: p2Raw.isDuplicate, foundAppWords: p2Raw.foundAppWords };
+
+      const ao1Score = Math.min(rubric.ao1Max, p1.k + p2.k);
+      const ao2Score = Math.min(rubric.ao2Max, p1.app + p2.app);
+      const totalScore = ao1Score + ao2Score;
+
+      const formatFourMarkNote = (label: string, seg: string, res: typeof p1, isDup: boolean) => {
+        if (!seg.trim()) return `${label}: 0/2 (missing second point)`;
+        if (isDup) return `${label}: 0/2 (repeated point from Point 1)`;
+        if (res.total === 2) return `${label}: 2/2 [K + App]`;
+        if (res.k === 1 && res.app === 0) return `${label}: 1/2 [K — missing App]`;
+        return `${label}: 0/2 (missing syllabus point)`;
+      };
+
+      const summaryLine = `${formatFourMarkNote("Point 1", seg1, p1, false)} · ${formatFourMarkNote(
+        "Point 2",
+        seg2,
+        p2,
+        p2.isDuplicateOfP1
+      )} → Total: ${totalScore}/4`;
+
+      return {
+        finalAo1: ao1Score,
+        finalAo2: ao2Score,
+        finalAo3: 0,
+        finalAo4: 0,
+        ao4Result: null,
+        paragraphBreakdown: {
+          p1,
+          p2,
+          hasBodyPara2: Boolean(seg2.trim()),
+          hasConclusionPara: false,
+          summaryLine,
+        } as SegmentBreakdownMeta,
+      };
+    }
+
+    // --- Paper 1 6-Mark Questions (3 + 3 = 6: 1 K + 1 App + 1 An per paragraph) ---
+    if (marks === 6) {
+      const seg1 = responseSegments[0] || "";
+      const seg2 = responseSegments[1] || "";
+      const p1Raw = evaluateIsolatedSegment(seg1, [], qwenAo1Raw >= 1, {
+        minWordsK: 5,
+        minWordsApp: 7,
+        minWordsAn: 10,
+      });
+      const p2Raw = evaluateIsolatedSegment(seg2, seg1 ? [seg1] : [], qwenAo1Raw >= 2, {
+        minWordsK: 5,
+        minWordsApp: 7,
+        minWordsAn: 10,
+      });
+
+      const p1 = { ...p1Raw, isDuplicateOfP1: false };
+      const p2 = { ...p2Raw, isDuplicateOfP1: p2Raw.isDuplicate };
+
+      const ao1Score = Math.min(rubric.ao1Max, p1.k + p2.k);
+      const ao2Score = Math.min(rubric.ao2Max, p1.app + p2.app);
+      const ao3Score = Math.min(rubric.ao3Max, p1.an + p2.an);
+      const totalScore = ao1Score + ao2Score + ao3Score;
+
+      const formatSixMarkNote = (label: string, seg: string, res: typeof p1, isDup: boolean) => {
+        if (!seg.trim()) return `${label}: 0/3 (missing second paragraph/point)`;
+        if (isDup) return `${label}: 0/3 (repeated point from Paragraph 1)`;
+        if (res.total === 3) return `${label}: 3/3 [K + App + An]`;
+        if (res.total > 0) {
+          const missing: string[] = [];
+          if (!res.app) missing.push("App");
+          if (!res.an) missing.push("An");
+          return `${label}: ${res.total}/3 [${formatTags(res)}${
+            missing.length ? ` — missing ${missing.join(" & ")}` : ""
+          }]`;
+        }
+        return `${label}: 0/3 (missing syllabus point)`;
+      };
+
+      const summaryLine = `${formatSixMarkNote("Paragraph 1", seg1, p1, false)} · ${formatSixMarkNote(
+        "Paragraph 2",
+        seg2,
+        p2,
+        p2.isDuplicateOfP1
+      )} → Total: ${totalScore}/6`;
+
+      return {
+        finalAo1: ao1Score,
+        finalAo2: ao2Score,
+        finalAo3: ao3Score,
+        finalAo4: 0,
+        ao4Result: null,
+        paragraphBreakdown: {
+          p1,
+          p2,
+          hasBodyPara2: Boolean(seg2.trim()),
+          hasConclusionPara: false,
+          summaryLine,
+        } as SegmentBreakdownMeta,
+      };
+    }
+
+    // Fallback for any non-standard mark tier (e.g. 12m invoked via PracticeStudio)
     const hasMarkSchemeHit = knowledgeEval.matchedCount >= 1 || knowledgeEval.domainOverlapCount >= 2;
     const promptLower = input.questionPrompt.toLowerCase();
     const nonPromptAppWords = appScan.foundWords.filter(
       (w) => /\d/.test(w) || !promptLower.includes(w.toLowerCase())
     );
-
-    const qwenAo1Raw = checklist
-      ? [checklist.ao1_point1, checklist.ao1_point2, checklist.ao1_point3].filter(Boolean).length
-      : 0;
     const qwenAo3Raw = checklist
-      ? [checklist.ao3_chain1, checklist.ao3_chain2, checklist.ao3_chain3].filter(Boolean).length
+      ? [checklist.ao3_chain1, checklist.ao3_chain2, checklist.ao3_chain3, checklist.ao3_chain4].filter(Boolean).length
       : 0;
 
-    // --- AO1 (Knowledge, max 2) ---
     let ao1Score = 0;
-    if (rubric.ao1Max > 0) {
-      if (calcCheck.isCalculation) {
-        if (calcCheck.expectedOutputs > 0) {
-          ao1Score =
-            calcCheck.matchedOutputs >= calcCheck.expectedOutputs
-              ? rubric.ao1Max
-              : calcCheck.matchedOutputs >= 1 || calcCheck.hasWorking
-              ? Math.max(1, Math.min(rubric.ao1Max, Math.round(rubric.ao1Max * 0.5)))
-              : 0;
-        } else {
-          ao1Score = calcCheck.hasWorking ? Math.max(1, Math.round(rubric.ao1Max * 0.5)) : 0;
-        }
-      } else if (vagueFillerOnly) {
-        ao1Score = 0;
-      } else {
-        // Deterministic baseline floor/target
-        let detAo1 = 0;
-        if (marks <= 2) {
-          if (
-            (knowledgeEval.isFullMatch && wordCount >= 7) ||
-            (knowledgeEval.matchedCount >= 1 && knowledgeEval.domainOverlapCount >= 2 && wordCount >= 8) ||
-            (knowledgeEval.domainOverlapCount >= 2 && syllabusTermCount >= 2 && wordCount >= 10)
-          ) {
-            detAo1 = rubric.ao1Max;
-          } else if (
-            hasMarkSchemeHit ||
-            (knowledgeEval.domainOverlapCount >= 1 && wordCount >= 5) ||
-            (syllabusTermCount >= 1 && wordCount >= 5)
-          ) {
-            detAo1 = Math.min(rubric.ao1Max, Math.max(1, Math.round(rubric.ao1Max * 0.5)));
-          }
-        } else {
-          const minWordsFullAo1 = marks >= 8 ? 30 : marks >= 6 ? 24 : 15;
-          if (
-            knowledgeEval.matchedCount >= 2 ||
-            (knowledgeEval.isFullMatch && wordCount >= minWordsFullAo1) ||
-            (knowledgeEval.matchedCount >= 1 &&
-              knowledgeEval.domainOverlapCount >= 4 &&
-              syllabusTermCount >= 2 &&
-              wordCount >= minWordsFullAo1) ||
-            (syllabusTermCount >= 3 && wordCount >= minWordsFullAo1)
-          ) {
-            detAo1 = rubric.ao1Max;
-          } else if (
-            (hasMarkSchemeHit && wordCount >= 8) ||
-            (syllabusTermCount >= 2 && wordCount >= 10) ||
-            (knowledgeEval.domainOverlapCount >= 1 && syllabusTermCount >= 1 && wordCount >= 10)
-          ) {
-            detAo1 = Math.min(rubric.ao1Max, Math.max(1, Math.round(rubric.ao1Max * 0.5)));
-          }
-        }
-
-        // Paraphrase-friendly Qwen checklist integration (capped by length & anti-double-counting)
-        let llmAo1 = 0;
-        if (checklist) {
-          if (marks <= 2) {
-            llmAo1 =
-              qwenAo1Raw >= 2 && wordCount >= 7
-                ? rubric.ao1Max
-                : qwenAo1Raw >= 1 && wordCount >= 5
-                ? Math.min(rubric.ao1Max, 1)
-                : 0;
-          } else {
-            llmAo1 =
-              qwenAo1Raw >= 2 && wordCount >= 14 && dedup.uniqueSentences.length >= 2
-                ? rubric.ao1Max
-                : qwenAo1Raw >= 1 && wordCount >= 6
-                ? Math.min(rubric.ao1Max, 1)
-                : 0;
-          }
-        }
-
-        ao1Score = Math.min(rubric.ao1Max, Math.max(detAo1, llmAo1));
-        if (singleRepeatedPointCap) {
-          ao1Score = Math.min(ao1Score, 1);
-        }
-      }
+    if (rubric.ao1Max > 0 && !vagueFillerOnly) {
+      const detAo1 =
+        knowledgeEval.matchedCount >= 2 || (knowledgeEval.isFullMatch && wordCount >= 30)
+          ? rubric.ao1Max
+          : hasMarkSchemeHit && wordCount >= 10
+          ? 1
+          : 0;
+      const llmAo1 = checklist && qwenAo1Raw >= 2 && wordCount >= 14 ? rubric.ao1Max : qwenAo1Raw >= 1 ? 1 : 0;
+      ao1Score = Math.min(rubric.ao1Max, Math.max(detAo1, llmAo1));
+      if (singleRepeatedPointCap) ao1Score = Math.min(ao1Score, 1);
     }
-
     const onTopic = ao1Score > 0;
-
-    // --- AO2 (Application, max 2 on Paper 1, max 3 on 12m) ---
     let ao2Score = 0;
     if (rubric.ao2Max > 0 && onTopic && !ao2CappedToZero) {
-      if (requiresApp) {
-        const minWordsFullAo2 = marks >= 8 ? 32 : marks >= 6 ? 26 : 18;
-        if (rubric.ao2Max >= 3 && nonPromptAppWords.length >= 3 && wordCount >= 45) {
-          ao2Score = rubric.ao2Max;
-        } else if (nonPromptAppWords.length >= 2 && wordCount >= minWordsFullAo2) {
-          ao2Score = Math.min(rubric.ao2Max, 2);
-        } else if (appScan.foundWords.length >= 1 && wordCount >= 10) {
-          ao2Score = Math.min(rubric.ao2Max, 1);
-        }
-      } else {
-        ao2Score = wordCount >= 24 ? rubric.ao2Max : wordCount >= 12 ? 1 : 0;
-      }
+      ao2Score =
+        nonPromptAppWords.length >= 3 && wordCount >= 45
+          ? rubric.ao2Max
+          : nonPromptAppWords.length >= 2 && wordCount >= 24
+          ? Math.min(rubric.ao2Max, 2)
+          : appScan.foundWords.length >= 1
+          ? 1
+          : 0;
     }
-
-    // --- AO3 (Analysis, max 2 on Paper 1, max 4 on 12m) — guarded by causal connective + business mechanism ---
     let ao3Score = 0;
     if (rubric.ao3Max > 0 && onTopic && ao3Guardrail.passed) {
       const twoStep = paper2CausalScan.validatedChains;
       const singleStep = paper2CausalScan.singleStepReasons;
-
-      if (rubric.ao3Max >= 4) {
-        const optionParas = paper2CausalScan.paragraphDetails.filter((p) => !p.isConclusionLike);
-        const optionParasForCheck = optionParas.length >= 2 ? optionParas : paper2CausalScan.paragraphDetails;
-        const allOptionParasTwoSidedChains =
-          optionParasForCheck.length >= 2 &&
-          optionParasForCheck.every(
-            (p) => p.hasTwoSidedContrast && p.proHasCausal && p.conHasCausal && p.validatedChains >= 1
-          );
-        const optValidated = optionParasForCheck.reduce((s, p) => s + p.validatedChains, 0);
-        const optSingle = optionParasForCheck.reduce((s, p) => s + p.singleStepReasons, 0);
-        const optParaWithAnalysis = optionParasForCheck.filter(
-          (p) => p.validatedChains > 0 || p.singleStepReasons > 0
-        ).length;
-        const finalHasMitigation = detectMitigationOrContingency(extractFinalParagraph(answer));
-
-        if (allOptionParasTwoSidedChains && finalHasMitigation && wordCount >= 60) {
-          ao3Score = 4;
-        } else if (
-          ((optSingle >= 4 && optParaWithAnalysis >= 2) ||
-            (optValidated >= 1 && (optSingle >= 1 || optParaWithAnalysis >= 2 || qwenAo3Raw >= 2)) ||
-            (twoStep >= 1 && wordCount >= 45)) &&
-          wordCount >= 42
-        ) {
-          ao3Score = 3;
-        } else if (twoStep >= 1 || singleStep >= 2 || (qwenAo3Raw >= 1 && singleStep >= 1)) {
-          ao3Score = 2;
-        } else if (singleStep >= 1 || causalScan.basicReasons >= 1) {
-          ao3Score = 1;
-        }
-      } else {
-        const minWordsFullAo3 = marks >= 8 ? 32 : 28;
-        const totalReasoningSignals =
-          Math.max(twoStep, causalScan.strongChains) * 2 +
-          Math.max(singleStep, causalScan.basicReasons);
-        const detFullAo3 =
-          (twoStep >= 1 ||
-            singleStep >= 3 ||
-            causalScan.strongChains >= 2 ||
-            (causalScan.strongChains >= 1 && causalScan.basicReasons >= 2)) &&
-          wordCount >= minWordsFullAo3;
-        const llmFullAo3 =
-          qwenAo3Raw >= 2 &&
-          wordCount >= minWordsFullAo3 &&
-          dedup.uniqueSentences.length >= 2 &&
-          causalScan.strongChains + causalScan.basicReasons + singleStep + twoStep >= 2;
-
-        if (detFullAo3 || llmFullAo3) {
-          ao3Score = rubric.ao3Max;
-        } else if (totalReasoningSignals >= 1 || qwenAo3Raw >= 1) {
-          if (wordCount >= 14) {
-            ao3Score = Math.min(rubric.ao3Max, 1);
-          }
-        }
-      }
+      ao3Score =
+        twoStep >= 2 || qwenAo3Raw >= 4
+          ? rubric.ao3Max
+          : twoStep >= 1 || singleStep >= 3
+          ? Math.min(rubric.ao3Max, 3)
+          : singleStep >= 1
+          ? Math.min(rubric.ao3Max, 2)
+          : 0;
     }
-
-    // --- AO4 (Evaluation, max 2 on Paper 1 8m, max 3 on 12m) — Deterministic Regex + Context ---
     let ao4Result: DeterministicAo4Result | null = null;
     let ao4Score = 0;
     if (rubric.ao4Max > 0 && onTopic && wordCount >= 28) {
       ao4Result = evaluateDeterministicAo4({
         answer,
-        marks: marks >= 12 ? 12 : 8,
+        marks: 12,
         ao2Score,
         ao3Score,
         effectiveAppWords,
@@ -2773,13 +2941,7 @@ export async function evaluateStudentEssay(
       finalAo3: ao3Score,
       finalAo4: ao4Score,
       ao4Result,
-      paragraphBreakdown: null as null | {
-        p1: { k: 0 | 1; app: 0 | 1; an: 0 | 1; total: number; isDuplicateOfP1: boolean; foundAppWords: string[] };
-        p2: { k: 0 | 1; app: 0 | 1; an: 0 | 1; total: number; isDuplicateOfP1: boolean; foundAppWords: string[] };
-        hasBodyPara2: boolean;
-        hasConclusionPara: boolean;
-        summaryLine: string;
-      },
+      paragraphBreakdown: null as SegmentBreakdownMeta | null,
     };
   };
 
@@ -2879,11 +3041,19 @@ export async function evaluateStudentEssay(
 
       if (paragraphBreakdown && !paragraphBreakdown.hasBodyPara2) {
         improvements.push(
-          "Write a separate Body Paragraph 2 with a second distinct point, case application, and causal analysis (each body paragraph is capped at 3/3: 1 K + 1 App + 1 An)."
+          marks === 2
+            ? "Add a second distinct point in a new sentence/line for the second knowledge mark."
+            : marks === 4
+            ? "Write a separate Point 2 with a distinct concept and case application (each point is capped at 2/2: 1 K + 1 App)."
+            : marks === 6
+            ? "Write a separate Paragraph 2 with a distinct concept, case application, and causal analysis (each paragraph is capped at 3/3)."
+            : "Write a separate Body Paragraph 2 with a second distinct point, case application, and causal analysis (each body paragraph is capped at 3/3: 1 K + 1 App + 1 An)."
         );
       } else if (paragraphBreakdown && paragraphBreakdown.p2.isDuplicateOfP1) {
         improvements.push(
-          "Body Paragraph 2 repeated Paragraph 1; introduce a distinct second point for up to +3 marks."
+          marks <= 4
+            ? "Point 2 repeated Point 1; introduce a distinct second point."
+            : "Body Paragraph 2 repeated Paragraph 1; introduce a distinct second point for up to +3 marks."
         );
       }
       if (rubric.ao1Max > 0 && finalAo1 < rubric.ao1Max) {
@@ -3034,11 +3204,19 @@ export async function evaluateStudentEssay(
 
   if (paragraphBreakdown && !paragraphBreakdown.hasBodyPara2) {
     improvements.push(
-      "Write a separate Body Paragraph 2 with a second distinct point, case application, and causal analysis (each body paragraph is capped at 3/3: 1 K + 1 App + 1 An)."
+      marks === 2
+        ? "Add a second distinct point in a new sentence/line for the second knowledge mark."
+        : marks === 4
+        ? "Write a separate Point 2 with a distinct concept and case application (each point is capped at 2/2: 1 K + 1 App)."
+        : marks === 6
+        ? "Write a separate Paragraph 2 with a distinct concept, case application, and causal analysis (each paragraph is capped at 3/3)."
+        : "Write a separate Body Paragraph 2 with a second distinct point, case application, and causal analysis (each body paragraph is capped at 3/3: 1 K + 1 App + 1 An)."
     );
   } else if (paragraphBreakdown && paragraphBreakdown.p2.isDuplicateOfP1) {
     improvements.push(
-      "Body Paragraph 2 repeated Paragraph 1; introduce a distinct second point for up to +3 marks."
+      marks <= 4
+        ? "Point 2 repeated Point 1; introduce a distinct second point."
+        : "Body Paragraph 2 repeated Paragraph 1; introduce a distinct second point for up to +3 marks."
     );
   }
   if (rubric.ao1Max > 0 && finalAo1 < rubric.ao1Max) {
@@ -3248,7 +3426,11 @@ export async function evaluatePaper2Answer(
   }
 
   // Exact or >=85% reproduction of official model answer
-  const isModelMatch = checkIsExactOrSubstantialModelAnswer(answer, modelAnswer);
+  // Paper 2 8-mark responses with fewer than 4 segments still follow the strict 4 x 2 = 8 point structure
+  const p2Segments = splitResponsePoints(answer);
+  const isModelMatch =
+    checkIsExactOrSubstantialModelAnswer(answer, modelAnswer) &&
+    !(markValue === 8 && p2Segments.length < 4);
   if (isModelMatch) {
     const levelName = markValue === 12 ? "Level 3 (9–12 marks)" : "Level 3 (7–8 marks)";
     return {
@@ -3288,14 +3470,270 @@ export async function evaluatePaper2Answer(
     JSON.stringify(markScheme || {})
   );
 
-  // Calibrated Cambridge 0264 / 0450 Level-of-Response Band Engine
+  // Calibrated Cambridge 0264 / 0450 Paper 2 Engine:
+  // - 8-mark Part (a): strict 4 x 2 = 8 per-paragraph isolated model (0 spillover, > 0.70 Jaccard dup guard)
+  // - 12-mark Part (b): strict Level 1 / Level 2 / Level 3 with per-segment deduplication & AO4 final-paragraph gating
   const computePaper2Scores = (checklist?: QwenChecklistResult) => {
     const qwenAo1Raw = checklist
-      ? [checklist.ao1_point1, checklist.ao1_point2, checklist.ao1_point3].filter(Boolean).length
+      ? [checklist.ao1_point1, checklist.ao1_point2, checklist.ao1_point3, checklist.ao1_point4].filter(Boolean).length
       : 0;
     const qwenAo3Raw = checklist
-      ? [checklist.ao3_chain1, checklist.ao3_chain2, checklist.ao3_chain3].filter(Boolean).length
+      ? [checklist.ao3_chain1, checklist.ao3_chain2, checklist.ao3_chain3, checklist.ao3_chain4].filter(Boolean).length
       : 0;
+
+    // =========================================================================
+    // PAPER 2 PART (a) — 8 MARKS (4 x 2 = 8 Per-Paragraph Isolated Model)
+    // =========================================================================
+    if (markValue === 8) {
+      type P2EightSlot = {
+        slotLabel: string;
+        score: 0 | 1 | 2;
+        hasK: boolean;
+        hasApp: boolean;
+        hasAn: boolean;
+        isDuplicate: boolean;
+        isEmpty: boolean;
+        foundAppWords: string[];
+      };
+
+      const slots: P2EightSlot[] = [];
+      const seenSegments: string[] = [];
+      let creditedKCount = 0;
+      let creditedAnCount = 0;
+
+      for (let i = 0; i < 4; i++) {
+        const slotLabel = `P${i + 1}`;
+        const segText = (p2Segments[i] || "").trim();
+        if (!segText) {
+          slots.push({
+            slotLabel,
+            score: 0,
+            hasK: false,
+            hasApp: false,
+            hasAn: false,
+            isDuplicate: false,
+            isEmpty: true,
+            foundAppWords: [],
+          });
+          continue;
+        }
+
+        if (isSegmentDuplicateOfAny(segText, seenSegments)) {
+          slots.push({
+            slotLabel,
+            score: 0,
+            hasK: false,
+            hasApp: false,
+            hasAn: false,
+            isDuplicate: true,
+            isEmpty: false,
+            foundAppWords: [],
+          });
+          continue;
+        }
+        seenSegments.push(segText);
+
+        const segWords = segText.split(/\s+/).filter(Boolean).length;
+        const segVague = isPureVagueFillerAnswer(segText);
+
+        // Knowledge (isolated to this paragraph)
+        let hasK = false;
+        if (!segVague && segWords >= 5) {
+          const pKnowledge = checkKnowledgePointMatches(segText, msKps, modelAnswer);
+          const pTerms = countSyllabusTerms(segText.toLowerCase());
+          const pCalc = checkCalculationAccuracy(
+            segText,
+            questionText,
+            caseMainStem,
+            modelAnswer,
+            JSON.stringify(markScheme || {})
+          );
+          const detK = pCalc.isCalculation
+            ? pCalc.matchedOutputs >= 1 || pCalc.hasWorking
+            : pKnowledge.matchedCount >= 1 || pKnowledge.domainOverlapCount >= 1 || pTerms >= 1;
+          const llmK = qwenAo1Raw > creditedKCount && segWords >= 5;
+          hasK = detK || llmK;
+        }
+
+        // Application (isolated to this paragraph — zero spillover)
+        let hasApp = false;
+        let foundAppWords: string[] = [];
+        if (hasK) {
+          if (effectiveAppWords.length > 0) {
+            const pApp = detectCaseContext(segText, {
+              validAppWords,
+              caseContext: caseMainStem,
+              ao2Max,
+            });
+            foundAppWords = pApp.foundWords;
+            hasApp = pApp.foundWords.length >= 1 && segWords >= 6;
+          } else {
+            hasApp = segWords >= 8;
+          }
+        }
+
+        // Analysis (isolated to this paragraph — causal connective + business mechanism)
+        let hasAn = false;
+        if (hasK) {
+          const pGuard = hasAo3CausalConnectiveAndMechanism(segText);
+          const p2SegScan = scanPaper2CausalChains(segText);
+          const segCausal = scanCausalAnalysis(segText);
+          const hasCausalSignal =
+            p2SegScan.validatedChains >= 1 ||
+            p2SegScan.singleStepReasons >= 1 ||
+            segCausal.strongChains >= 1 ||
+            segCausal.basicReasons >= 1 ||
+            (qwenAo3Raw > creditedAnCount && segWords >= 12);
+          hasAn = pGuard.passed && hasCausalSignal && segWords >= 10;
+        }
+
+        if (hasK) creditedKCount++;
+        if (hasAn) creditedAnCount++;
+
+        const slotScore: 0 | 1 | 2 = hasK && hasApp && hasAn ? 2 : hasK ? 1 : 0;
+        slots.push({
+          slotLabel,
+          score: slotScore,
+          hasK,
+          hasApp,
+          hasAn,
+          isDuplicate: false,
+          isEmpty: false,
+          foundAppWords,
+        });
+      }
+
+      const totalScore = Math.min(8, slots.reduce((sum, s) => sum + s.score, 0));
+
+      // Clean AO allocation:
+      // - 2/2 paragraphs -> +0.5 AO1, +0.5 AO2, +1 AO3
+      // - 1/2 paragraphs -> +1.0 allocated in two 0.5 increments (AO1 if < 2, else AO2 if < 2, else AO3)
+      // Guarantees ao1Score + ao2Score + ao3Score === totalScore (0..8) and respects maxes (2, 2, 4).
+      let ao1Score = 0;
+      let ao2Score = 0;
+      let ao3Score = 0;
+
+      const addHalfUnit = (prefer?: "ao1" | "ao2" | "ao3") => {
+        if (prefer === "ao3" && ao3Score + 0.5 <= 4) {
+          ao3Score += 0.5;
+          return;
+        }
+        if (prefer === "ao2" && ao2Score + 0.5 <= 2) {
+          ao2Score += 0.5;
+          return;
+        }
+        if (ao1Score + 0.5 <= 2) {
+          ao1Score += 0.5;
+        } else if (ao2Score + 0.5 <= 2) {
+          ao2Score += 0.5;
+        } else if (ao3Score + 0.5 <= 4) {
+          ao3Score += 0.5;
+        }
+      };
+
+      for (const slot of slots) {
+        if (slot.score === 2) {
+          addHalfUnit("ao1");
+          addHalfUnit("ao2");
+          addHalfUnit("ao3");
+          addHalfUnit("ao3");
+        }
+      }
+      for (const slot of slots) {
+        if (slot.score === 1) {
+          addHalfUnit("ao1");
+          if (slot.hasAn && !slot.hasApp && ao1Score >= 2) {
+            addHalfUnit("ao3");
+          } else {
+            addHalfUnit(slot.hasApp && ao1Score >= 2 ? "ao2" : "ao1");
+          }
+        }
+      }
+
+      // Format per-paragraph notes cleanly: P1: 2/2 [K+App+An] · P2: 2/2 [K+App+An] · P3: 1/2 [K only — missing App & An] · P4: 0/2 → Total: 5/8
+      const slotNotes = slots.map((s) => {
+        if (s.isEmpty) return `${s.slotLabel}: 0/2`;
+        if (s.isDuplicate) return `${s.slotLabel}: 0/2 (duplicate point)`;
+        if (s.score === 2) return `${s.slotLabel}: 2/2 [K+App+An]`;
+        if (s.score === 1) {
+          if (!s.hasApp && !s.hasAn) return `${s.slotLabel}: 1/2 [K only — missing App & An]`;
+          if (!s.hasApp) return `${s.slotLabel}: 1/2 [K+An — missing App]`;
+          return `${s.slotLabel}: 1/2 [K+App — missing An]`;
+        }
+        return `${s.slotLabel}: 0/2`;
+      });
+
+      const segmentBreakdownLine = `${slotNotes.join(" · ")} → Total: ${totalScore}/8`;
+      const levelBand =
+        totalScore >= 7
+          ? "Level 3 (7–8 marks)"
+          : totalScore >= 4
+          ? "Level 2 (4–6 marks)"
+          : totalScore >= 1
+          ? "Level 1 (1–3 marks)"
+          : "Level 0 (0 marks)";
+      const bandTitle =
+        totalScore >= 7
+          ? "Developed Contextual Analysis"
+          : totalScore >= 4
+          ? "Applied Explanation"
+          : totalScore >= 1
+          ? "Limited Identification"
+          : "No Creditworthy Points";
+      const levelDescription =
+        totalScore === 8
+          ? "All four paragraphs contain syllabus knowledge, case application, and causal analysis (4 × 2 = 8)."
+          : totalScore >= 7
+          ? "Strong 4-paragraph contextual analysis across distinct points."
+          : totalScore >= 4
+          ? "Explains points in context across paragraphs, but some paragraphs lack full [K+App+An] or a 4th point."
+          : "Limited points or missing case application/causal analysis in paragraphs.";
+
+      const incompleteSlots = slots.filter((s) => s.score < 2).map((s) => s.slotLabel);
+      const requirementToLevel3 =
+        totalScore < 8
+          ? `Write up to 4 distinct paragraphs, each with Knowledge + Case App + Causal Analysis (${incompleteSlots.join(", ")} incomplete).`
+          : "Full 4 × 2 = 8 standard achieved.";
+
+      return {
+        ao1Score,
+        ao2Score,
+        ao3Score,
+        ao4Score: 0,
+        ao4Result: null as DeterministicAo4Result | null,
+        totalScore,
+        levelBand,
+        levelLabelShort: `Level ${totalScore >= 7 ? "3" : totalScore >= 4 ? "2" : totalScore >= 1 ? "1" : "0"}: ${totalScore}/8 — ${bandTitle}`,
+        levelDescription,
+        requirementToLevel3,
+        segmentBreakdownLine,
+      };
+    }
+
+    // =========================================================================
+    // PAPER 2 PART (b) — 12 MARKS (Level 1 / Level 2 / Level 3)
+    // =========================================================================
+    // Deduplicate option paragraphs before computing AO1/AO2/AO3 so repeated paragraphs add 0 marks
+    const dedupOptionParagraphs: string[] = [];
+    const duplicateIndices = new Set<number>();
+    p2Segments.forEach((seg, idx) => {
+      if (isSegmentDuplicateOfAny(seg, dedupOptionParagraphs)) {
+        duplicateIndices.add(idx);
+      } else {
+        dedupOptionParagraphs.push(seg);
+      }
+    });
+    const deduplicatedEssayText = dedupOptionParagraphs.join("\n\n") || answer;
+    const dedupCausalScan = scanPaper2CausalChains(deduplicatedEssayText);
+    const dedupAppDetection = detectCaseContext(deduplicatedEssayText, {
+      validAppWords,
+      caseContext: caseMainStem,
+      ao2Max,
+    });
+    const dedupWords = deduplicatedEssayText.split(/\s+/).filter(Boolean).length;
+    const dedupTextForAo1 = deduplicatedEssayText;
+    const dedupKnowledgeEval = checkKnowledgePointMatches(dedupTextForAo1, msKps, modelAnswer);
+    const dedupSyllabusTerms = countSyllabusTerms(dedupTextForAo1.toLowerCase());
 
     // --- AO1 (max 2) ---
     let ao1Score = 0;
@@ -3309,15 +3747,15 @@ export async function evaluatePaper2Answer(
     } else if (!vagueFillerOnly) {
       let detAo1 = 0;
       if (
-        p2WordCount >= 30 &&
-        (knowledgeEval.isFullMatch ||
-          (knowledgeEval.domainOverlapCount >= 4 && syllabusTermCount >= 2) ||
-          (syllabusTermCount >= 3 && knowledgeEval.domainOverlapCount >= 2))
+        dedupWords >= 30 &&
+        (dedupKnowledgeEval.isFullMatch ||
+          (dedupKnowledgeEval.domainOverlapCount >= 4 && dedupSyllabusTerms >= 2) ||
+          (dedupSyllabusTerms >= 3 && dedupKnowledgeEval.domainOverlapCount >= 2))
       ) {
         detAo1 = 2;
       } else if (
-        p2WordCount >= 12 &&
-        (knowledgeEval.matchedCount >= 1 || knowledgeEval.domainOverlapCount >= 2 || syllabusTermCount >= 2)
+        dedupWords >= 12 &&
+        (dedupKnowledgeEval.matchedCount >= 1 || dedupKnowledgeEval.domainOverlapCount >= 2 || dedupSyllabusTerms >= 2)
       ) {
         detAo1 = 1;
       }
@@ -3325,9 +3763,9 @@ export async function evaluatePaper2Answer(
       let llmAo1 = 0;
       if (checklist) {
         llmAo1 =
-          qwenAo1Raw >= 2 && p2WordCount >= 22 && dedup.uniqueSentences.length >= 2
+          qwenAo1Raw >= 2 && dedupWords >= 22 && dedup.uniqueSentences.length >= 2
             ? 2
-            : qwenAo1Raw >= 1 && p2WordCount >= 10
+            : qwenAo1Raw >= 1 && dedupWords >= 10
             ? 1
             : 0;
       }
@@ -3340,113 +3778,65 @@ export async function evaluatePaper2Answer(
 
     const onTopic = ao1Score > 0;
 
-    // --- AO2 (max 3 for 12m, max 2 for 8m; company names excluded) ---
+    // --- AO2 (max 3; company names excluded; isolated across unique segments) ---
     let ao2Score = 0;
-    if (onTopic && effectiveAppWords.length > 0 && appScan.passed) {
-      if (ao2Max >= 3 && appScan.foundWords.length >= 3 && p2WordCount >= 40) {
+    if (onTopic && effectiveAppWords.length > 0 && dedupAppDetection.passed) {
+      if (ao2Max >= 3 && dedupAppDetection.foundWords.length >= 3 && dedupWords >= 40) {
         ao2Score = 3;
-      } else if (appScan.foundWords.length >= 2 && p2WordCount >= 28) {
+      } else if (dedupAppDetection.foundWords.length >= 2 && dedupWords >= 28) {
         ao2Score = Math.min(ao2Max, 2);
       } else {
         ao2Score = 1;
       }
     } else if (onTopic && effectiveAppWords.length === 0) {
-      ao2Score = p2WordCount >= 45 ? ao2Max : 1;
+      ao2Score = dedupWords >= 45 ? ao2Max : 1;
     }
 
     // --- AO3 (max 4) — Causal Connective + Business Mechanism + Top-Band Calibration ---
     let ao3Score = 0;
     if (onTopic && ao3Guardrail.passed) {
-      const twoStep = paper2CausalScan.validatedChains;
-      const singleStep = paper2CausalScan.singleStepReasons;
+      const twoStep = dedupCausalScan.validatedChains;
+      const singleStep = dedupCausalScan.singleStepReasons;
 
-      if (markValue === 12) {
-        const optionParas = paper2CausalScan.paragraphDetails.filter((p) => !p.isConclusionLike);
-        const optionParasForCheck =
-          optionParas.length >= 2 ? optionParas : paper2CausalScan.paragraphDetails;
-        const allOptionParasTwoSidedChains =
-          optionParasForCheck.length >= 2 &&
-          optionParasForCheck.every(
-            (p) => p.hasTwoSidedContrast && p.proHasCausal && p.conHasCausal && p.validatedChains >= 1
-          );
-        const optValidated = optionParasForCheck.reduce((s, p) => s + p.validatedChains, 0);
-        const optSingle = optionParasForCheck.reduce((s, p) => s + p.singleStepReasons, 0);
-        const optParaWithAnalysis = optionParasForCheck.filter(
-          (p) => p.validatedChains > 0 || p.singleStepReasons > 0
-        ).length;
-        const finalHasMitigation = detectMitigationOrContingency(extractFinalParagraph(answer));
+      const optionParas = dedupCausalScan.paragraphDetails.filter((p) => !p.isConclusionLike);
+      const optionParasForCheck =
+        optionParas.length >= 2 ? optionParas : dedupCausalScan.paragraphDetails;
+      const allOptionParasTwoSidedChains =
+        optionParasForCheck.length >= 2 &&
+        optionParasForCheck.every(
+          (p) => p.hasTwoSidedContrast && p.proHasCausal && p.conHasCausal && p.validatedChains >= 1
+        );
+      const optValidated = optionParasForCheck.reduce((s, p) => s + p.validatedChains, 0);
+      const optSingle = optionParasForCheck.reduce((s, p) => s + p.singleStepReasons, 0);
+      const optParaWithAnalysis = optionParasForCheck.filter(
+        (p) => p.validatedChains > 0 || p.singleStepReasons > 0
+      ).length;
+      const finalHasMitigation = detectMitigationOrContingency(extractFinalParagraph(answer));
 
-        if (allOptionParasTwoSidedChains && finalHasMitigation && p2WordCount >= 65) {
-          ao3Score = 4;
-        } else if (
-          ((optSingle >= 4 && optParaWithAnalysis >= 2) ||
-            (optValidated >= 1 && (optSingle >= 1 || optParaWithAnalysis >= 2 || qwenAo3Raw >= 2)) ||
-            (twoStep >= 1 && (singleStep >= 1 || paper2CausalScan.paragraphsWithAnalysis >= 2))) &&
-          p2WordCount >= 45
-        ) {
-          ao3Score = 3;
-        } else if (
-          (twoStep >= 1 && p2WordCount >= 28) ||
-          (singleStep >= 2 && p2WordCount >= 30) ||
-          (qwenAo3Raw >= 1 && p2WordCount >= 30 && singleStep >= 1)
-        ) {
-          ao3Score = 2;
-        } else if ((singleStep >= 1 || causalScan.basicReasons >= 1) && p2WordCount >= 18) {
-          ao3Score = 1;
-        }
-      } else {
-        // 8-mark Part (a): two explained contextual points
-        // - 3/4 (7/8): two distinct factors applied with causal chains (mechanism -> operational effect)
-        // - 4/4 (8/8): BOTH factors contain multi-step chains tracing action -> operational mechanism -> explicit bottom-line impact grounded in case figures
-        const strong = Math.max(twoStep, causalScan.strongChains);
-        const reason = Math.max(singleStep, causalScan.basicReasons);
-
-        const paraCaseMatch = (text: string): boolean => {
-          const hasNumericFigure =
-            /(?:\$\s*\d[\d,.]*(?:k|m|million)?|\b\d+(?:\.\d+)?%|\b\d+(?:\.\d+)?:1\b|\b\d[\d,]*(?:\.\d+)?\s*(?:units?|bio-engineers?|engineers?|hours?|months?|years?|million|workers?|employees?|staff)\b)/i.test(
-              text
-            );
-          if (hasNumericFigure) return true;
-          if (effectiveAppWords.length === 0) return false;
-          return (
-            detectCaseContext(text, {
-              validAppWords,
-              caseContext: caseMainStem,
-              ao2Max,
-            }).foundWords.length >= 1
-          );
-        };
-
-        const fullBottomLineParagraphs = paper2CausalScan.paragraphDetails.filter(
-          (p) =>
-            p.validatedChains >= 1 &&
-            p.hasOperationalMechanism &&
-            p.hasBottomLineImpact &&
-            paraCaseMatch(p.text)
-        ).length;
-
-        if (fullBottomLineParagraphs >= 2 && twoStep >= 2 && p2WordCount >= 48) {
-          ao3Score = 4;
-        } else if (
-          ((twoStep >= 1 || singleStep >= 3 || strong >= 2) && p2WordCount >= 30) ||
-          (qwenAo3Raw >= 2 && p2WordCount >= 35 && (strong >= 1 || reason >= 2))
-        ) {
-          ao3Score = 3;
-        } else if (
-          ((reason >= 2 || strong >= 1) && p2WordCount >= 22) ||
-          (qwenAo3Raw >= 1 && p2WordCount >= 24)
-        ) {
-          ao3Score = 2;
-        } else if (p2WordCount >= 14 && (reason >= 1 || knowledgeEval.domainOverlapCount >= 2)) {
-          ao3Score = 1;
-        }
+      if (allOptionParasTwoSidedChains && finalHasMitigation && dedupWords >= 65) {
+        ao3Score = 4;
+      } else if (
+        ((optSingle >= 4 && optParaWithAnalysis >= 2) ||
+          (optValidated >= 1 && (optSingle >= 1 || optParaWithAnalysis >= 2 || qwenAo3Raw >= 2)) ||
+          (twoStep >= 1 && (singleStep >= 1 || dedupCausalScan.paragraphsWithAnalysis >= 2))) &&
+        dedupWords >= 45
+      ) {
+        ao3Score = 3;
+      } else if (
+        (twoStep >= 1 && dedupWords >= 28) ||
+        (singleStep >= 2 && dedupWords >= 30) ||
+        (qwenAo3Raw >= 1 && dedupWords >= 30 && singleStep >= 1)
+      ) {
+        ao3Score = 2;
+      } else if ((singleStep >= 1 || causalScan.basicReasons >= 1) && dedupWords >= 18) {
+        ao3Score = 1;
       }
     }
 
     // --- AO4 (max 3 for 12m only; deterministic final-paragraph evaluator) ---
     let ao4Result: DeterministicAo4Result | null = null;
     let ao4Score = 0;
-    if (markValue === 12 && onTopic && p2WordCount >= 28) {
+    if (onTopic && p2WordCount >= 28) {
       ao4Result = evaluateDeterministicAo4({
         answer,
         marks: 12,
@@ -3458,142 +3848,108 @@ export async function evaluatePaper2Answer(
       ao4Score = ao4Result.score;
     }
 
-    // --- Official Cambridge Level Band Gating ---
+    // --- Official Cambridge 12-mark Level Band Gating (AO1:2, AO2:3, AO3:4, AO4:3) ---
     let totalScore = 0;
     let levelBand = "";
     let bandTitle = "";
     let levelDescription = "";
     let requirementToLevel3 = "";
 
-    if (markValue === 12) {
-      // 12-mark Level 1 / Level 2 / Level 3 Gating (AO1:2, AO2:3, AO3:4, AO4:3):
-      if (ao3Score === 0 || ao2Score === 0 || ao1Score === 0 || ao3Score < 2) {
-        // Level 1 (1–4 marks — Limited / Descriptive)
-        ao4Score = 0;
-        const rawL1 = ao1Score + ao2Score + ao3Score;
-        totalScore = Math.min(4, Math.max(onTopic ? 1 : 0, rawL1));
-        if (ao1Score + ao2Score + ao3Score > totalScore) {
-          ao3Score = Math.max(0, totalScore - ao1Score - ao2Score);
-          if (ao1Score + ao2Score > totalScore) {
-            ao2Score = Math.max(0, totalScore - ao1Score);
-          }
+    if (ao3Score === 0 || ao2Score === 0 || ao1Score === 0 || ao3Score < 2) {
+      // Level 1 (1–4 marks — Limited / Descriptive)
+      ao4Score = 0;
+      const rawL1 = ao1Score + ao2Score + ao3Score;
+      totalScore = Math.min(4, Math.max(onTopic ? 1 : 0, rawL1));
+      if (ao1Score + ao2Score + ao3Score > totalScore) {
+        ao3Score = Math.max(0, totalScore - ao1Score - ao2Score);
+        if (ao1Score + ao2Score > totalScore) {
+          ao2Score = Math.max(0, totalScore - ao1Score);
         }
-        levelBand = "Level 1 (1–4 marks)";
-        bandTitle = "Limited / Descriptive";
-        levelDescription = "Basic syllabus statements with missing/limited case context or no developed causal chains.";
-        const missing: string[] = [];
-        if (ao2Score === 0) missing.push("apply concrete case facts/figures (AO2)");
-        if (ao3Score < 2) missing.push("develop 'because -> therefore' causal chains (AO3 >= 2 for Level 2, >= 3 for Level 3)");
-        missing.push("add a two-sided comparison and justified final recommendation in context (AO4 >= 2)");
-        requirementToLevel3 = `Requirement to Reach Level 3: ${missing.join("; ")}.`;
-      } else if (!(ao1Score >= 2 && ao2Score >= 2 && ao3Score >= 3 && ao4Score >= 2)) {
-        // Level 2 (5–8 marks — Developed Analysis in Context)
-        // Cap total at 8/12 maximum when any Level 3 criterion is missing (e.g. AO4 < 2 or AO3 < 3).
-        // Preserve AO4 >= 2 when AO3 >= 2 by trimming AO2 before touching AO4.
-        const rawL2 = ao1Score + ao2Score + ao3Score + ao4Score;
-        totalScore = Math.min(8, Math.max(5, rawL2));
-        if (ao1Score + ao2Score + ao3Score + ao4Score > 8) {
-          let excess = ao1Score + ao2Score + ao3Score + ao4Score - 8;
-          if (ao3Score >= 2 && ao4Score >= 2 && ao2Score > 2) {
-            const trimAo2 = Math.min(excess, ao2Score - 2);
-            ao2Score -= trimAo2;
-            excess -= trimAo2;
-          }
-          if (excess > 0 && ao3Score >= 3 && ao4Score === 0) {
-            const trimAo3 = Math.min(excess, ao3Score - 2);
-            ao3Score -= trimAo3;
-            excess -= trimAo3;
-          }
-          if (excess > 0) {
-            const minAo4 = ao3Score >= 2 && ao4Score >= 2 ? 2 : 0;
-            const trimAo4 = Math.min(excess, Math.max(0, ao4Score - minAo4));
-            ao4Score -= trimAo4;
-            excess -= trimAo4;
-          }
-          if (excess > 0) {
-            ao2Score = Math.max(1, ao2Score - excess);
-          }
-        }
-        levelBand = "Level 2 (5–8 marks)";
-        bandTitle = "Developed Analysis in Context";
-        levelDescription =
-          "Developed causal analysis applied to the case context, but missing full Level 3 supported evaluation or breadth.";
-        const missing: string[] = [];
-        if (ao1Score < 2) missing.push("cover 2 distinct syllabus concepts (AO1 = 2/2)");
-        if (ao2Score < 2) missing.push("apply 2+ distinct case details (AO2 >= 2/3)");
-        if (ao3Score < 3) missing.push("develop two-step causal chains across options (AO3 >= 3/4)");
-        if (ao4Score < 2) {
-          missing.push(
-            "add a two-sided comparison and a justified final recommendation with case figures (AO4 >= 2/3)"
-          );
-        }
-        requirementToLevel3 = `Requirement to Reach Level 3: ${missing.join("; ")}.`;
-      } else {
-        // Level 3 (9–12 marks — Supported Evaluation & Recommendation)
-        // AO1 (max 2) + AO2 (max 3) + AO3 (max 4) + AO4 (max 3) naturally yields 9–12.
-        const rawL3 = ao1Score + ao2Score + ao3Score + ao4Score;
-        totalScore = Math.min(12, Math.max(9, rawL3));
-        levelBand = "Level 3 (9–12 marks)";
-        bandTitle = "Supported Evaluation & Recommendation";
-        levelDescription =
-          ao4Score === 3
-            ? "Developed multi-option causal analysis in context with a justified recommendation explaining why the chosen option outweighs rejected alternatives."
-            : "Developed analysis in context with two-sided comparison and justified final recommendation.";
-        requirementToLevel3 =
-          totalScore < 12
-            ? "To reach 12/12: Ensure 3/3 AO2, 4/4 AO3 across options, and 3/3 AO4 weighing trade-offs and rejected alternatives with case figures."
-            : "Full Level 3 Cambridge standard achieved.";
       }
+      levelBand = "Level 1 (1–4 marks)";
+      bandTitle = "Limited / Descriptive";
+      levelDescription = "Basic syllabus statements with missing/limited case context or no developed causal chains.";
+      const missing: string[] = [];
+      if (ao2Score === 0) missing.push("apply concrete case facts/figures (AO2)");
+      if (ao3Score < 2) missing.push("develop 'because -> therefore' causal chains (AO3 >= 2 for Level 2, >= 3 for Level 3)");
+      missing.push("add a two-sided comparison and justified final recommendation in context (AO4 >= 2)");
+      requirementToLevel3 = `Requirement to Reach Level 3: ${missing.join("; ")}.`;
+    } else if (!(ao1Score >= 2 && ao2Score >= 2 && ao3Score >= 3 && ao4Score >= 2)) {
+      // Level 2 (5–8 marks — Developed Analysis in Context)
+      const rawL2 = ao1Score + ao2Score + ao3Score + ao4Score;
+      totalScore = Math.min(8, Math.max(5, rawL2));
+      if (ao1Score + ao2Score + ao3Score + ao4Score > 8) {
+        let excess = ao1Score + ao2Score + ao3Score + ao4Score - 8;
+        if (ao3Score >= 2 && ao4Score >= 2 && ao2Score > 2) {
+          const trimAo2 = Math.min(excess, ao2Score - 2);
+          ao2Score -= trimAo2;
+          excess -= trimAo2;
+        }
+        if (excess > 0 && ao3Score >= 3 && ao4Score === 0) {
+          const trimAo3 = Math.min(excess, ao3Score - 2);
+          ao3Score -= trimAo3;
+          excess -= trimAo3;
+        }
+        if (excess > 0) {
+          const minAo4 = ao3Score >= 2 && ao4Score >= 2 ? 2 : 0;
+          const trimAo4 = Math.min(excess, Math.max(0, ao4Score - minAo4));
+          ao4Score -= trimAo4;
+          excess -= trimAo4;
+        }
+        if (excess > 0) {
+          ao2Score = Math.max(1, ao2Score - excess);
+        }
+      }
+      levelBand = "Level 2 (5–8 marks)";
+      bandTitle = "Developed Analysis in Context";
+      levelDescription =
+        "Developed causal analysis applied to the case context, but missing full Level 3 supported evaluation or breadth.";
+      const missing: string[] = [];
+      if (ao1Score < 2) missing.push("cover 2 distinct syllabus concepts (AO1 = 2/2)");
+      if (ao2Score < 2) missing.push("apply 2+ distinct case details (AO2 >= 2/3)");
+      if (ao3Score < 3) missing.push("develop two-step causal chains across options (AO3 >= 3/4)");
+      if (ao4Score < 2) {
+        missing.push(
+          "add a two-sided comparison and a justified final recommendation with case figures (AO4 >= 2/3)"
+        );
+      }
+      requirementToLevel3 = `Requirement to Reach Level 3: ${missing.join("; ")}.`;
     } else {
-      // 8-mark Part (a) Level 1 / Level 2 / Level 3 Gating:
-      if (ao2Score === 0 || ao3Score === 0 || ao1Score === 0) {
-        // Level 1 (1–3 marks — Limited Identification)
-        const rawL1 = ao1Score + ao2Score + ao3Score;
-        totalScore = Math.min(3, Math.max(onTopic ? 1 : 0, rawL1));
-        if (ao1Score + ao2Score + ao3Score > totalScore) {
-          ao3Score = Math.max(0, totalScore - ao1Score - ao2Score);
-          if (ao1Score + ao2Score > totalScore) {
-            ao2Score = Math.max(0, totalScore - ao1Score);
-          }
-        }
-        levelBand = "Level 1 (1–3 marks)";
-        bandTitle = "Limited Identification";
-        levelDescription = "Simple identification with missing case context or no causal explanation.";
-        const missing: string[] = [];
-        if (ao2Score < 2) missing.push("integrate 2+ concrete case details (AO2 = 2/2)");
-        if (ao3Score < 3) missing.push("develop two-step 'because -> therefore' chains (AO3 >= 3/4)");
-        requirementToLevel3 = `Requirement to Reach Level 3: ${missing.join("; ")}.`;
-      } else if (!(ao1Score >= 2 && ao2Score >= 2 && ao3Score >= 3)) {
-        // Level 2 (4–6 marks — Applied Explanation)
-        const rawL2 = ao1Score + ao2Score + ao3Score;
-        totalScore = Math.min(6, Math.max(4, rawL2));
-        if (ao1Score + ao2Score + ao3Score > 6) {
-          ao3Score = Math.max(1, 6 - ao1Score - ao2Score);
-        }
-        levelBand = "Level 2 (4–6 marks)";
-        bandTitle = "Applied Explanation";
-        levelDescription = "Applied to the business context with some causal explanation.";
-        const missing: string[] = [];
-        if (ao1Score < 2) missing.push("state 2 distinct syllabus points (AO1 = 2/2)");
-        if (ao2Score < 2) missing.push("apply 2+ concrete case facts (AO2 = 2/2)");
-        if (ao3Score < 3) missing.push("extend causal reasoning on both points (AO3 >= 3/4)");
-        requirementToLevel3 = `Requirement to Reach Level 3: ${missing.join("; ")}.`;
-      } else {
-        // Level 3 (7–8 marks — Developed Contextual Analysis)
-        totalScore = Math.min(8, Math.max(7, ao1Score + ao2Score + ao3Score));
-        levelBand = "Level 3 (7–8 marks)";
-        bandTitle = "Developed Contextual Analysis";
-        levelDescription =
-          "Two clearly explained points with developed causal chains consistently applied to the case.";
-        requirementToLevel3 =
-          totalScore < 8
-            ? "To reach 8/8: Extend multi-step causal links on both points to achieve 4/4 AO3."
-            : "Full Level 3 Cambridge standard achieved.";
-      }
+      // Level 3 (9–12 marks — Supported Evaluation & Recommendation)
+      const rawL3 = ao1Score + ao2Score + ao3Score + ao4Score;
+      totalScore = Math.min(12, Math.max(9, rawL3));
+      levelBand = "Level 3 (9–12 marks)";
+      bandTitle = "Supported Evaluation & Recommendation";
+      levelDescription =
+        ao4Score === 3
+          ? "Developed multi-option causal analysis in context with a justified recommendation explaining why the chosen option outweighs rejected alternatives."
+          : "Developed analysis in context with two-sided comparison and justified final recommendation.";
+      requirementToLevel3 =
+        totalScore < 12
+          ? "To reach 12/12: Ensure 3/3 AO2, 4/4 AO3 across options, and 3/3 AO4 weighing trade-offs and rejected alternatives with case figures."
+          : "Full Level 3 Cambridge standard achieved.";
     }
 
     const levelNumberMatch = levelBand.match(/Level\s+(\d)/);
     const levelLabelShort = `Level ${levelNumberMatch ? levelNumberMatch[1] : "1"}: ${totalScore}/${markValue} — ${bandTitle}`;
+
+    // Build segment-by-segment overview for Paper 2 12-mark examinerNotes
+    const segmentSummaryTags = p2Segments.slice(0, 4).map((seg, idx) => {
+      if (duplicateIndices.has(idx)) return `P${idx + 1}: duplicate (0)`;
+      const isConc = idx === p2Segments.length - 1 && dedupCausalScan.paragraphDetails.some((d) => d.isConclusionLike && d.text.trim() === seg.trim());
+      if (isConc) return `Recommendation: ${ao4Score}/3 [Eval]`;
+      const hasAppInSeg =
+        effectiveAppWords.length === 0 ||
+        detectCaseContext(seg, { validAppWords, caseContext: caseMainStem, ao2Max }).foundWords.length >= 1;
+      const segScan = scanPaper2CausalChains(seg);
+      const hasAnInSeg = segScan.validatedChains >= 1 || segScan.singleStepReasons >= 1;
+      const tags = ["K"];
+      if (hasAppInSeg) tags.push("App");
+      if (hasAnInSeg) tags.push(segScan.validatedChains >= 1 ? "An(2-step)" : "An");
+      return `P${idx + 1}: [${tags.join("+")}]`;
+    });
+    const segmentBreakdownLine =
+      segmentSummaryTags.length > 0 ? `${segmentSummaryTags.join(" · ")} → Total: ${totalScore}/12` : "";
 
     return {
       ao1Score,
@@ -3606,6 +3962,7 @@ export async function evaluatePaper2Answer(
       levelLabelShort,
       levelDescription,
       requirementToLevel3,
+      segmentBreakdownLine,
     };
   };
 
@@ -3626,13 +3983,14 @@ export async function evaluatePaper2Answer(
       levelLabelShort,
       levelDescription,
       requirementToLevel3,
+      segmentBreakdownLine,
     } = computed;
 
     const strengths: string[] = [];
     if (ao1Score >= 2) strengths.push(checklist?.strength || "Accurate identification of syllabus concepts.");
-    else if (ao1Score === 1) strengths.push(checklist?.strength || "Identified a relevant syllabus point.");
+    else if (ao1Score >= 1) strengths.push(checklist?.strength || "Identified a relevant syllabus point.");
     if (ao2Score >= 2) strengths.push(`Consistently applied case context (${appScan.foundWords.slice(0, 3).join(", ")}).`);
-    else if (ao2Score === 1) strengths.push(`Referenced case fact (${appScan.foundWords.slice(0, 2).join(", ")}).`);
+    else if (ao2Score >= 0.5) strengths.push(`Referenced case fact (${appScan.foundWords.slice(0, 2).join(", ")}).`);
     if (ao3Score >= 3) strengths.push("Developed cause-and-effect analytical chains.");
     else if (ao3Score >= 1) strengths.push("Included some causal reasoning.");
     if (markValue === 12 && ao4Score >= 2) strengths.push("Included reasoned evaluation and judgment.");
@@ -3641,7 +3999,10 @@ export async function evaluatePaper2Answer(
     const improvements: string[] = [];
     if (ao1Score < 2) {
       improvements.push(
-        checklist?.improvement || "Demonstrate two distinct Cambridge syllabus concepts aligned to the mark scheme."
+        checklist?.improvement ||
+          (markValue === 8
+            ? "Include up to 4 distinct paragraphs, each stating a clear Cambridge syllabus point."
+            : "Demonstrate two distinct Cambridge syllabus concepts aligned to the mark scheme.")
       );
     }
     if (ao2Score === 0) {
@@ -3649,15 +4010,21 @@ export async function evaluatePaper2Answer(
         `Include specific case facts/figures such as: ${effectiveAppWords.slice(0, 4).join(", ") || "figures from Appendices 1–3"} (company names alone do not score AO2).`
       );
     } else if (ao2Score < ao2Max) {
-      improvements.push(`Cite ${ao2Max >= 3 ? "3+" : "2+"} distinct figures or concrete facts from the case study & Appendices for full ${ao2Max}/${ao2Max} AO2.`);
-    }
-    if (ao3Score < 3) {
       improvements.push(
-        checklist?.improvement ||
-          "Build 'because -> therefore -> business impact' chains per point (impact on profit, cash flow, defects, or sales)."
+        markValue === 8
+          ? "Apply specific case figures/facts inside every paragraph so each earns full 2/2."
+          : `Cite ${ao2Max >= 3 ? "3+" : "2+"} distinct figures or concrete facts from the case study & Appendices for full ${ao2Max}/${ao2Max} AO2.`
       );
-    } else if (ao3Score < 4) {
-      improvements.push("Extend developed causal chains across all points for full 4/4 AO3.");
+    }
+    if (ao3Score < 4) {
+      improvements.push(
+        markValue === 8
+          ? "Include a clear 'because -> therefore -> business impact' chain inside every paragraph."
+          : ao3Score < 3
+          ? checklist?.improvement ||
+            "Build 'because -> therefore -> business impact' chains per point (impact on profit, cash flow, defects, or sales)."
+          : "Extend developed two-sided causal chains across all option paragraphs for full 4/4 AO3."
+      );
     }
     if (markValue === 12 && ao4Score < ao4Max) {
       improvements.push(
@@ -3670,7 +4037,10 @@ export async function evaluatePaper2Answer(
       ? `[${getActiveQwenConfig(webllmEngine.tier).shortLabel} Calibrated 0264 Examiner]`
       : "[Cambridge 0264 Calibrated Examiner]";
 
-    const examinerNotes = `${prefix} ${levelLabelShort}. ${requirementToLevel3}`;
+    const examinerNotes =
+      markValue === 8
+        ? `${prefix} ${segmentBreakdownLine}`
+        : `${prefix} ${levelLabelShort}. ${segmentBreakdownLine ? `${segmentBreakdownLine}. ` : ""}${requirementToLevel3}`;
 
     return {
       totalScore,

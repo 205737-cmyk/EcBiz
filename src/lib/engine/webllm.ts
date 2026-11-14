@@ -345,9 +345,11 @@ export interface QwenChecklistResult {
   ao1_point1: boolean;
   ao1_point2: boolean;
   ao1_point3: boolean;
+  ao1_point4: boolean;
   ao3_chain1: boolean;
   ao3_chain2: boolean;
   ao3_chain3: boolean;
+  ao3_chain4: boolean;
   strength: string;
   improvement: string;
 }
@@ -679,7 +681,7 @@ async function loadSpecificTier(
             engine: wrapper,
             systemPrompt: sys,
             userPrompt: usr,
-            maxNewTokens: max_tokens || 320,
+            maxNewTokens: max_tokens || 260,
           });
           return { choices: [{ message: { content } }] };
         },
@@ -943,9 +945,11 @@ Return strictly JSON:
   "ao1_point1": <boolean>,
   "ao1_point2": <boolean>,
   "ao1_point3": <boolean>,
+  "ao1_point4": <boolean>,
   "ao3_chain1": <boolean>,
   "ao3_chain2": <boolean>,
   "ao3_chain3": <boolean>,
+  "ao3_chain4": <boolean>,
   "strength": "<One specific mark-scheme concept the student explained well.>",
   "improvement": "<The exact missing mark-scheme point or 'because -> therefore' link needed.>"
 }`;
@@ -989,6 +993,7 @@ export function parseChecklistResponse(rawContent: string): QwenChecklistResult 
     ? toBool(parsed.ao1_point2)
     : Number(parsed.ao_scores?.AO1 ?? parsed.ao_scores?.ao1 ?? 0) >= 2;
   const ao1_point3 = hasChecklistKeys ? toBool(parsed.ao1_point3) : false;
+  const ao1_point4 = hasChecklistKeys ? toBool(parsed.ao1_point4) : false;
 
   const ao3_chain1 = hasChecklistKeys
     ? toBool(parsed.ao3_chain1)
@@ -999,6 +1004,9 @@ export function parseChecklistResponse(rawContent: string): QwenChecklistResult 
   const ao3_chain3 = hasChecklistKeys
     ? toBool(parsed.ao3_chain3)
     : Number(parsed.ao_scores?.AO3 ?? parsed.ao_scores?.ao3 ?? 0) >= 3;
+  const ao3_chain4 = hasChecklistKeys
+    ? toBool(parsed.ao3_chain4)
+    : Number(parsed.ao_scores?.AO3 ?? parsed.ao_scores?.ao3 ?? 0) >= 4;
 
   const strength =
     typeof parsed.strength === "string" && parsed.strength.trim()
@@ -1018,9 +1026,11 @@ export function parseChecklistResponse(rawContent: string): QwenChecklistResult 
     ao1_point1,
     ao1_point2,
     ao1_point3,
+    ao1_point4,
     ao3_chain1,
     ao3_chain2,
     ao3_chain3,
+    ao3_chain4,
     strength,
     improvement,
   };
@@ -1066,23 +1076,28 @@ export async function evaluateEssayWebLLM(
     const checklist = parseChecklistResponse(rawContent);
     const ao1Count = Math.min(
       2,
-      [checklist.ao1_point1, checklist.ao1_point2, checklist.ao1_point3].filter(Boolean).length
+      [checklist.ao1_point1, checklist.ao1_point2, checklist.ao1_point3, checklist.ao1_point4].filter(
+        Boolean
+      ).length
     );
-    const ao3Count = [checklist.ao3_chain1, checklist.ao3_chain2, checklist.ao3_chain3].filter(
-      Boolean
-    ).length;
+    const ao3Count = [
+      checklist.ao3_chain1,
+      checklist.ao3_chain2,
+      checklist.ao3_chain3,
+      checklist.ao3_chain4,
+    ].filter(Boolean).length;
 
     const mappedAo3 =
       maxMarks >= 12
-        ? ao3Count >= 3
+        ? ao3Count >= 4
           ? 4
-          : ao3Count === 2
+          : ao3Count >= 2
           ? 3
           : ao3Count === 1
           ? 2
           : 0
         : maxMarks === 8
-        ? Math.min(4, ao3Count * 2)
+        ? Math.min(4, ao3Count)
         : Math.min(2, ao3Count);
 
     const totalEstimate = Math.min(maxMarks, ao1Count + mappedAo3);

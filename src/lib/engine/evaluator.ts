@@ -86,65 +86,492 @@ function extractFallbackAppWords(caseContext: string): string[] {
   return Array.from(tokens).slice(0, 12);
 }
 
+export interface ActiveCaseContextSet {
+  validAppWords?: string[];
+  caseContext?: string;
+  ao2Max?: number;
+}
+
+export interface CaseContextMatch {
+  keyword: string;
+  matchedText: string;
+  start: number;
+  end: number;
+  isFallbackMatch?: boolean;
+}
+
+export interface CaseContextDetectionResult {
+  passed: boolean;
+  foundWords: string[];
+  spans: CaseContextMatch[];
+  activeKeywords: string[];
+}
+
+const LEFT_BOUND = "(?<![A-Za-z0-9_]|\\d,|\\d\\.)";
+const RIGHT_BOUND = "(?![A-Za-z0-9_]|,\\d|\\.\\d)";
+
+function escapeRegExp(str: string): string {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+const EXCLUDED_CONTEXT_ACRONYMS = new Set([
+  "PLC", "LTD", "LLP", "INC", "GDP", "ROI", "ROCE", "ARR", "NPV", "USP",
+  "TQM", "JIT", "HRM", "B2B", "B2C", "CEO", "CFO", "COO", "CSR", "SWOT",
+  "PEST", "USD", "EUR", "GBP", "IGCSE", "CIE", "USA", "UK", "EU", "UN",
+  "IT", "AI", "HR", "PR", "RD", "AO1", "AO2", "AO3", "AO4", "N/A",
+  "JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC",
+]);
+
+const GENERIC_ENTITY_STOPWORDS = new Set([
+  "Private Limited",
+  "Public Limited",
+  "Managing Director",
+  "Statement of Financial Position",
+  "Long-Term Bank",
+  "Short-Term Bank",
+  "Cash Flow",
+  "Market Research",
+  "Quality Control",
+  "Quality Assurance",
+]);
+
 /**
- * Website Code Rule 1: Application Keyword Scan
- * Evaluates valid_app_words against the candidate answer.
+ * Extracts concrete business-specific facts (currencies, percentages, ratios,
+ * quantified metrics, acronyms, and named businesses) from the case study stem & appendices.
  */
-export function scanApplicationKeywords(
-  answer: string,
-  validAppWords?: string[]
-): { passed: boolean; foundWords: string[] } {
-  if (!validAppWords || validAppWords.length === 0) {
-    return { passed: true, foundWords: [] };
+export function extractCaseContextFacts(caseContext?: string): string[] {
+  if (!caseContext || !caseContext.trim()) return [];
+  const facts: string[] = [];
+  const seenLower = new Set<string>();
+
+  const addFact = (raw: string) => {
+    const clean = raw.replace(/\s+/g, " ").trim();
+    if (!clean || clean.length < 2) return;
+    const key = clean.toLowerCase();
+    if (!seenLower.has(key)) {
+      seenLower.add(key);
+      facts.push(clean);
+    }
+  };
+
+  // 1. Currency & scaled numbers ($500,000, $1.1 million, $0.5m, $600.00)
+  const currencyMatches =
+    caseContext.match(/[$£€]\s*\d[\d,]*(?:\.\d+)?(?:\s*(?:million|billion|bn|m|k))?(?![A-Za-z0-9_])/gi) || [];
+  for (const m of currencyMatches) addFact(m);
+
+  // 2. Non-prefixed scaled numbers (e.g. "1.1 million")
+  const scaledMatches =
+    caseContext.match(/(?<![A-Za-z0-9_.$£€])\d[\d,]*(?:\.\d+)?\s*(?:million|billion)(?![A-Za-z0-9_])/gi) || [];
+  for (const m of scaledMatches) addFact(m);
+
+  // 3. Percentages & financial ratios (e.g. "4%", "3.5%", "3.17:1")
+  const pctMatches = caseContext.match(/(?<![A-Za-z0-9_.])\d+(?:\.\d+)?%/g) || [];
+  for (const m of pctMatches) addFact(m);
+
+  const ratioMatches = caseContext.match(/\b\d+(?:\.\d+)?:\d+(?:\.\d+)?\b/g) || [];
+  for (const m of ratioMatches) addFact(m);
+
+  // 4. Quantified staff / output / facility metrics (e.g. "30 bio-engineers", "50 assembly line technicians", "200 bioreactor units")
+  const quantifiedMatches =
+    caseContext.match(
+      /(?<![A-Za-z0-9_.])\d[\d,]*(?:\.\d+)?\s+(?:[a-z]+(?:-[a-z]+)?\s+){0,2}(?:bio-engineers|engineers|technicians|developers|workers|employees|staff|managers|directors|bioreactors|bioreactor\s+units|robots|units|vans|vehicles|cars|trucks|buses|cafes|coffee\s+shops|shops|stores|branches|restaurants|hotels|factories|plants|warehouses|machines|mines|ships|planes|customers|clients|orders|lines)\b/gi
+    ) || [];
+  for (const m of quantifiedMatches) addFact(m);
+
+  // 5. Business name paired with acronym: e.g. "BioCell Tech (BCT)"
+  const parenEntityRegex = /\b([A-Z][A-Za-z0-9&'-]*(?:\s+[A-Z][A-Za-z0-9&'-]*){0,3})\s*\(([A-Z]{2,6})\)/g;
+  let parenMatch: RegExpExecArray | null;
+  while ((parenMatch = parenEntityRegex.exec(caseContext)) !== null) {
+    const name = parenMatch[1].trim();
+    const acronym = parenMatch[2].trim();
+    if (!GENERIC_ENTITY_STOPWORDS.has(name) && name.length >= 3) {
+      addFact(name);
+    }
+    if (!EXCLUDED_CONTEXT_ACRONYMS.has(acronym)) {
+      addFact(acronym);
+    }
   }
 
-  const rawLower = answer.toLowerCase();
-  const normalizedText = normalizeForMatching(answer);
+  // 6. Standalone business acronyms (e.g. "BCT", "VR")
+  const acronymMatches = caseContext.match(/\b[A-Z]{2,6}\b/g) || [];
+  for (const a of acronymMatches) {
+    if (!EXCLUDED_CONTEXT_ACRONYMS.has(a)) {
+      addFact(a);
+    }
+  }
+
+  // 7. CamelCase brand names & multi-word company names (e.g. "SolarFleet", "SolarFleet Mobility", "EcoDrive Motors")
+  const companyPhraseMatches =
+    caseContext.match(
+      /\b[A-Z][A-Za-z0-9&'-]+(?:\s+[A-Z][A-Za-z0-9&'-]+){0,2}\s+(?:Motors|Mobility|Tech|Robotics|Group|Systems|Foods|Airlines|Logistics|Retail|Holdings|Solutions|Industries|Enterprises|Treats|Brew|Cafe|Coffee)\b/g
+    ) || [];
+  for (const p of companyPhraseMatches) {
+    if (!GENERIC_ENTITY_STOPWORDS.has(p.trim())) {
+      addFact(p);
+    }
+  }
+
+  const camelMatches = caseContext.match(/\b[A-Z][a-z]+[A-Z][A-Za-z0-9]*\b/g) || [];
+  for (const c of camelMatches) {
+    addFact(c);
+  }
+
+  return facts;
+}
+
+/**
+ * Computes a numeric signature for deduplicating stem facts against curated compound valid_app_words
+ * (e.g. "$1,700,000" vs "$1,700,000 expansion", "$1.1 million" vs "1.1 million", "4%" vs "4% defect rate").
+ */
+function getMetricDedupeSignature(phrase: string): string | null {
+  const lower = phrase.toLowerCase().trim();
+  const scaledMatch = lower.match(/(?:[$£€]\s*)?(\d[\d,]*(?:\.\d+)?)\s*(million|billion|bn|m|k)\b/);
+  if (scaledMatch) {
+    const num = scaledMatch[1].replace(/,/g, "");
+    const unit = scaledMatch[2].startsWith("m") ? "m" : scaledMatch[2].startsWith("b") ? "b" : scaledMatch[2];
+    const hasCurr = /[$£€]/.test(lower);
+    // Treat "$1.1 million" and "1.1 million" as the same signature, while keeping "$1,700,000" separate from "$1.7m"
+    return `${hasCurr && unit !== "m" ? "curr:" : "scaled:"}${num}${unit}`;
+  }
+  const currMatch = lower.match(/[$£€]\s*(\d[\d,]*(?:\.\d+)?)/);
+  if (currMatch) {
+    return `curr:${currMatch[1].replace(/,/g, "")}`;
+  }
+  const pctMatch = lower.match(/(\d+(?:\.\d+)?)%/);
+  if (pctMatch) {
+    return `pct:${pctMatch[1]}%`;
+  }
+  const unitNumMatch = lower.match(/\b(\d[\d,]*(?:\.\d+)?)\s+(?:[a-z-]+\s+){0,2}(?:units|bioreactors|technicians|engineers|bio-engineers|vans|cafes|shops|workers|employees|staff)\b/);
+  if (unitNumMatch) {
+    return `unitnum:${unitNumMatch[1].replace(/,/g, "")}`;
+  }
+  return null;
+}
+
+/**
+ * Resolves the single authoritative caseKeywords / contextPhrases list shared between
+ * the AO2 grading scanner and the live AOHighlightViewer.
+ */
+export function getActiveCaseContextKeywords(
+  activeSet?: ActiveCaseContextSet | string[]
+): string[] {
+  const normalized: ActiveCaseContextSet = Array.isArray(activeSet)
+    ? { validAppWords: activeSet }
+    : activeSet || {};
+
+  if (normalized.ao2Max === 0) {
+    return [];
+  }
+
+  const curated = (normalized.validAppWords || []).map((w) => w.trim()).filter(Boolean);
+  const extracted = extractCaseContextFacts(normalized.caseContext);
+
+  const result: string[] = [];
+  const seenLower = new Set<string>();
+  const seenSignatures = new Set<string>();
+
+  for (const kw of curated) {
+    const key = kw.toLowerCase();
+    if (!seenLower.has(key)) {
+      seenLower.add(key);
+      result.push(kw);
+      const sig = getMetricDedupeSignature(kw);
+      if (sig) seenSignatures.add(sig);
+    }
+  }
+
+  for (const fact of extracted) {
+    const key = fact.toLowerCase();
+    if (seenLower.has(key)) continue;
+    const sig = getMetricDedupeSignature(fact);
+    if (sig && seenSignatures.has(sig)) continue;
+    seenLower.add(key);
+    if (sig) seenSignatures.add(sig);
+    result.push(fact);
+  }
+
+  return result;
+}
+
+/**
+ * Builds a regex pattern for matching a case keyword/number cleanly inside student text,
+ * handling currency signs, commas, percentages, ratios, scaled units ("million"/"m"), and singular/plural stems.
+ */
+function buildCaseTokenPattern(token: string, allowOptionalLeadingCurrency = false): string {
+  const trimmed = token.trim();
+  const currPrefix = allowOptionalLeadingCurrency ? "(?:[$£€]\\s*)?" : "";
+
+  // Scaled currency/number (e.g. "$1.1 million", "1.1 million", "$0.5m", "$1.7m")
+  const scaledMatch = trimmed.match(/^([$£€])?\s*(\d[\d,]*(?:\.\d+)?)\s*(million|billion|bn|m|k)$/i);
+  if (scaledMatch) {
+    const hasCurr = Boolean(scaledMatch[1]) || allowOptionalLeadingCurrency;
+    const numPat = escapeRegExp(scaledMatch[2]).replace(/,/g, ",?");
+    const unitRaw = scaledMatch[3].toLowerCase();
+    const unitPat =
+      unitRaw === "million" || unitRaw === "m"
+        ? "(?:million|m)"
+        : unitRaw === "billion" || unitRaw === "bn"
+        ? "(?:billion|bn)"
+        : escapeRegExp(unitRaw);
+    return `${hasCurr ? "(?:[$£€]\\s*)?" : ""}${numPat}\\s*${unitPat}`;
+  }
+
+  // Currency number (e.g. "$500,000", "$1,700,000", "$600.00")
+  const currMatch = trimmed.match(/^[$£€]\s*(\d[\d,]*(?:\.\d+)?)$/);
+  if (currMatch) {
+    const rawDigits = currMatch[1];
+    const noTrailingZeros = rawDigits.replace(/\.00$/, "");
+    const numPat =
+      noTrailingZeros !== rawDigits
+        ? `${escapeRegExp(noTrailingZeros).replace(/,/g, ",?")}(?:\\.00)?`
+        : escapeRegExp(rawDigits).replace(/,/g, ",?");
+    return `(?:[$£€]\\s*)?${numPat}`;
+  }
+
+  // Percentage (e.g. "4%", "3.5%")
+  const pctMatch = trimmed.match(/^(\d+(?:\.\d+)?)%$/);
+  if (pctMatch) {
+    return `${escapeRegExp(pctMatch[1])}\\s*%`;
+  }
+
+  // Ratio (e.g. "3.17:1")
+  const ratioMatch = trimmed.match(/^(\d+(?:\.\d+)?):(\d+(?:\.\d+)?)$/);
+  if (ratioMatch) {
+    return `${escapeRegExp(ratioMatch[1])}\\s*:\\s*${escapeRegExp(ratioMatch[2])}`;
+  }
+
+  // Plain comma-formatted number (e.g. "500,000")
+  if (/^\d[\d,]*(?:\.\d+)?$/.test(trimmed)) {
+    return `${currPrefix}${escapeRegExp(trimmed).replace(/,/g, ",?")}`;
+  }
+
+  // Single alphabetic word >= 4 chars: allow singular/plural inflections safely
+  if (/^[A-Za-z-]+$/.test(trimmed) && trimmed.length >= 4) {
+    const lower = trimmed.toLowerCase();
+    if (lower.endsWith("ies") && trimmed.length >= 5) {
+      const base = escapeRegExp(trimmed.slice(0, -3));
+      return `${base}(?:y|ies)`;
+    }
+    if (lower.endsWith("y") && !/[aeiou]y$/i.test(lower) && trimmed.length >= 5) {
+      const base = escapeRegExp(trimmed.slice(0, -1));
+      return `${base}(?:y|ies)`;
+    }
+    if (lower.endsWith("s") && !lower.endsWith("ss") && trimmed.length >= 4) {
+      return `${escapeRegExp(trimmed.slice(0, -1))}s?`;
+    }
+    return `${escapeRegExp(trimmed)}(?:s|es)?`;
+  }
+
+  return escapeRegExp(trimmed);
+}
+
+function buildCasePhraseRegex(phrase: string): RegExp | null {
+  const parts = phrase.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return null;
+
+  // Preserve leading currency optionality for phrases like "1.1 million"
+  if (parts.length === 2 && /^\d[\d,.]*$/.test(parts[0]) && /^(?:million|billion)$/i.test(parts[1])) {
+    const pat = buildCaseTokenPattern(phrase, true);
+    return new RegExp(`${LEFT_BOUND}${pat}${RIGHT_BOUND}`, "gi");
+  }
+
+  const tokenPatterns = parts.map((part, idx) => {
+    // Allow optional currency before leading numbers in compound phrases if first token is numeric
+    const allowCurr = idx === 0 && /^\d/.test(part);
+    return buildCaseTokenPattern(part, allowCurr);
+  });
+
+  return new RegExp(`${LEFT_BOUND}${tokenPatterns.join("\\s+")}${RIGHT_BOUND}`, "gi");
+}
+
+function extractNumericCoresFromPhrase(phrase: string): string[] {
+  const cores: string[] = [];
+  const matches =
+    phrase.match(
+      /[$£€]\s*\d[\d,]*(?:\.\d+)?(?:\s*(?:million|billion|bn|m|k))?|\d+(?:\.\d+)?%|\b\d+(?:\.\d+)?:\d+(?:\.\d+)?\b|\b\d[\d,]*(?:\.\d+)?\s*(?:million|billion)\b/gi
+    ) || [];
+  for (const m of matches) {
+    const clean = m.trim();
+    if (clean) cores.push(clean);
+  }
+  return cores;
+}
+
+/**
+ * Shared AO2 Case Context Detector used identically by both the grading scanner
+ * and the live AOHighlightViewer across Paper 1 and Paper 2.
+ */
+export function detectCaseContext(
+  text: string,
+  activeSet?: ActiveCaseContextSet | string[]
+): CaseContextDetectionResult {
+  const activeKeywords = getActiveCaseContextKeywords(activeSet);
+  if (activeKeywords.length === 0) {
+    return { passed: true, foundWords: [], spans: [], activeKeywords: [] };
+  }
+  if (!text || !text.trim()) {
+    return { passed: false, foundWords: [], spans: [], activeKeywords };
+  }
+
+  const candidateSpans: CaseContextMatch[] = [];
+
+  for (const kw of activeKeywords) {
+    const fullRegex = buildCasePhraseRegex(kw);
+    let matchedFull = false;
+
+    if (fullRegex) {
+      let m: RegExpExecArray | null;
+      fullRegex.lastIndex = 0;
+      while ((m = fullRegex.exec(text)) !== null) {
+        if (m[0].length === 0) {
+          fullRegex.lastIndex++;
+          continue;
+        }
+        matchedFull = true;
+        candidateSpans.push({
+          keyword: kw,
+          matchedText: m[0],
+          start: m.index,
+          end: m.index + m[0].length,
+          isFallbackMatch: false,
+        });
+      }
+    }
+
+    if (matchedFull) continue;
+
+    // Fallback 1: Numeric / metric cores inside compound valid_app_words (e.g. "$1,700,000" from "$1,700,000 expansion", "4%" from "4% defect rate")
+    const cores = extractNumericCoresFromPhrase(kw);
+    let matchedCore = false;
+    for (const core of cores) {
+      const coreRegex = buildCasePhraseRegex(core);
+      if (!coreRegex) continue;
+      let m: RegExpExecArray | null;
+      coreRegex.lastIndex = 0;
+      while ((m = coreRegex.exec(text)) !== null) {
+        if (m[0].length === 0) {
+          coreRegex.lastIndex++;
+          continue;
+        }
+        matchedCore = true;
+        candidateSpans.push({
+          keyword: kw,
+          matchedText: m[0],
+          start: m.index,
+          end: m.index + m[0].length,
+          isFallbackMatch: true,
+        });
+      }
+    }
+
+    if (matchedCore) continue;
+
+    // Fallback 2: Multi-word phrase where all significant tokens (>= 4 chars, non-generic) appear in text
+    const rawTokens = kw.trim().split(/\s+/);
+    if (rawTokens.length >= 2) {
+      const sigTokens = rawTokens
+        .map((t) => t.replace(/^[^A-Za-z0-9$£€]+|[^A-Za-z0-9%]+$/g, ""))
+        .filter((t) => {
+          if (!t) return false;
+          if (/\d/.test(t)) return true;
+          return t.length >= 4 && !GENERIC_FILLER_WORDS.has(t.toLowerCase());
+        });
+
+      if (sigTokens.length >= 2) {
+        const tokenSpans: CaseContextMatch[] = [];
+        let allPresent = true;
+        for (const tok of sigTokens) {
+          const tokRegex = buildCasePhraseRegex(tok);
+          if (!tokRegex) {
+            allPresent = false;
+            break;
+          }
+          let m: RegExpExecArray | null;
+          let tokFound = false;
+          tokRegex.lastIndex = 0;
+          while ((m = tokRegex.exec(text)) !== null) {
+            if (m[0].length === 0) {
+              tokRegex.lastIndex++;
+              continue;
+            }
+            tokFound = true;
+            tokenSpans.push({
+              keyword: kw,
+              matchedText: m[0],
+              start: m.index,
+              end: m.index + m[0].length,
+              isFallbackMatch: true,
+            });
+          }
+          if (!tokFound) {
+            allPresent = false;
+            break;
+          }
+        }
+        if (allPresent) {
+          candidateSpans.push(...tokenSpans);
+        }
+      }
+    }
+  }
+
+  // Resolve overlapping spans: prefer exact (non-fallback) longer matches first, then earliest position
+  candidateSpans.sort((a, b) => {
+    const aFallback = a.isFallbackMatch ? 1 : 0;
+    const bFallback = b.isFallbackMatch ? 1 : 0;
+    if (aFallback !== bFallback) return aFallback - bFallback;
+    const lenDiff = (b.end - b.start) - (a.end - a.start);
+    if (lenDiff !== 0) return lenDiff;
+    return a.start - b.start;
+  });
+
+  const acceptedSpans: CaseContextMatch[] = [];
+  for (const s of candidateSpans) {
+    const overlaps = acceptedSpans.some((a) => s.start < a.end && s.end > a.start);
+    if (!overlaps) {
+      acceptedSpans.push(s);
+    }
+  }
+
+  // Sort final spans left-to-right for inline rendering
+  acceptedSpans.sort((a, b) => a.start - b.start);
+
+  // Build unique foundWords list synchronized 1:1 with winning spans
   const foundWords: string[] = [];
+  const seenFoundKeys = new Set<string>();
+  const seenSpanTexts = new Set<string>();
 
-  for (const rawKw of validAppWords) {
-    const kw = rawKw.trim();
-    if (!kw) continue;
-    const kwLower = kw.toLowerCase();
-    const kwNorm = normalizeForMatching(kw);
-
-    // 1. Direct or normalized substring match
-    if (rawLower.includes(kwLower) || normalizedText.includes(kwNorm)) {
-      foundWords.push(rawKw);
-      continue;
-    }
-
-    // 2. Numbers / monetary amounts (e.g. "$250,000", "250000", "4.20")
-    const digitsOnly = kw.replace(/[^0-9]/g, "");
-    if (digitsOnly.length >= 2) {
-      const answerDigits = answer.replace(/[^0-9]/g, "");
-      if (answerDigits.includes(digitsOnly) || rawLower.includes(digitsOnly)) {
-        foundWords.push(rawKw);
-        continue;
-      }
-    }
-
-    // 3. Multi-word phrase partial match (require at least 2 significant words or all non-trivial words)
-    const kwParts = kwNorm.split(/\s+/).filter((p) => p.length >= 3 && !GENERIC_FILLER_WORDS.has(p));
-    if (kwParts.length >= 2 && kwParts.every((p) => normalizedText.includes(p))) {
-      foundWords.push(rawKw);
-      continue;
-    }
-
-    // 4. Singular / plural stem matching for single words (>= 5 chars to avoid false hits)
-    if (!kwLower.includes(" ") && kwLower.length >= 5) {
-      const stem = kwLower.endsWith("s") ? kwLower.slice(0, -1) : kwLower;
-      const stemRegex = new RegExp(`\\b${stem.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`, "i");
-      if (stemRegex.test(rawLower)) {
-        foundWords.push(rawKw);
-        continue;
-      }
-    }
+  for (const s of acceptedSpans) {
+    const kwKey = s.keyword.toLowerCase();
+    const textKey = s.matchedText.trim().toLowerCase();
+    if (seenFoundKeys.has(kwKey) || seenSpanTexts.has(textKey)) continue;
+    seenFoundKeys.add(kwKey);
+    seenSpanTexts.add(textKey);
+    foundWords.push(s.isFallbackMatch && s.matchedText.trim().length >= 2 ? s.matchedText.trim() : s.keyword);
   }
 
   return {
     passed: foundWords.length > 0,
     foundWords,
+    spans: acceptedSpans,
+    activeKeywords,
+  };
+}
+
+/**
+ * Website Code Rule 1: Application Keyword Scan
+ * Evaluates active case keywords + context facts against the candidate answer via detectCaseContext.
+ */
+export function scanApplicationKeywords(
+  answer: string,
+  validAppWords?: string[],
+  caseContext?: string,
+  ao2Max?: number
+): { passed: boolean; foundWords: string[] } {
+  const detection = detectCaseContext(answer, { validAppWords, caseContext, ao2Max });
+  return {
+    passed: detection.passed,
+    foundWords: detection.foundWords,
   };
 }
 
@@ -644,12 +1071,14 @@ export async function evaluateStudentEssay(
     };
   }
 
-  // Resolve effective application keywords (explicit validAppWords OR extracted case facts)
-  const explicitAppWords =
-    input.validAppWords && input.validAppWords.length > 0 ? input.validAppWords : undefined;
-  const fallbackAppWords =
-    !explicitAppWords && rubric.ao2Max > 0 ? extractFallbackAppWords(input.caseContext) : [];
-  const effectiveAppWords = explicitAppWords || (fallbackAppWords.length > 0 ? fallbackAppWords : undefined);
+  // Resolve effective application keywords via shared detectCaseContext helper (curated validAppWords + caseContext facts)
+  const ao2ContextSet: ActiveCaseContextSet = {
+    validAppWords: input.validAppWords,
+    caseContext: input.caseContext,
+    ao2Max: rubric.ao2Max,
+  };
+  const appDetection = detectCaseContext(answer, ao2ContextSet);
+  const effectiveAppWords = appDetection.activeKeywords;
 
   // 0. Check for genuine >=85% full reproduction of the official Cambridge model answer
   const isModelMatch = checkIsExactOrSubstantialModelAnswer(answer, modelAnswer);
@@ -719,8 +1148,8 @@ export async function evaluateStudentEssay(
   const syllabusTermCount = countSyllabusTerms(lowerAnswer);
   const calcCheck = checkCalculationAccuracy(answer, input.questionPrompt, input.caseContext, modelAnswer);
 
-  const appScan = scanApplicationKeywords(answer, effectiveAppWords);
-  const requiresApp = Boolean(effectiveAppWords && effectiveAppWords.length > 0 && rubric.ao2Max > 0);
+  const appScan = { passed: appDetection.passed, foundWords: appDetection.foundWords };
+  const requiresApp = effectiveAppWords.length > 0 && rubric.ao2Max > 0;
   const ao2CappedToZero = requiresApp && !appScan.passed;
 
   const requiresEval = Boolean(rubric.ao4Max > 0);
@@ -736,7 +1165,7 @@ export async function evaluateStudentEssay(
   if (requiresApp) {
     if (ao2CappedToZero) {
       ruleNotes.push(
-        `[Application Rule] Capped to 0: None of the required context keywords (${effectiveAppWords!.slice(0, 5).join(", ")}) were detected in your response.`
+        `[Application Rule] Capped to 0: None of the required context keywords (${effectiveAppWords.slice(0, 5).join(", ")}) were detected in your response.`
       );
     } else {
       ruleNotes.push(
@@ -1331,16 +1760,21 @@ export async function evaluatePaper2Answer(
   const answer = studentAnswer.trim();
   const lowerAnswer = answer.toLowerCase();
 
-  const effectiveAppWords =
-    validAppWords && validAppWords.length > 0 ? validAppWords : extractFallbackAppWords(caseMainStem);
-  const appScan = scanApplicationKeywords(answer, effectiveAppWords);
+  const ao2Max = markValue === 12 ? 3 : 2;
+  const ao3Max = 4;
+  const ao4Max = markValue === 12 ? 3 : 0;
+
+  const appDetection = detectCaseContext(answer, {
+    validAppWords,
+    caseContext: caseMainStem,
+    ao2Max,
+  });
+  const effectiveAppWords = appDetection.activeKeywords;
+  const appScan = { passed: appDetection.passed, foundWords: appDetection.foundWords };
   const evalScan = scanEvaluationKeywords(answer);
   const causalScan = scanCausalAnalysis(answer);
 
   const p2WordCount = answer ? answer.split(/\s+/).length : 0;
-  const ao2Max = markValue === 12 ? 3 : 2;
-  const ao3Max = 4;
-  const ao4Max = markValue === 12 ? 3 : 0;
 
   if (p2WordCount < 10) {
     return {

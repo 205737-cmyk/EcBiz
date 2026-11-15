@@ -806,12 +806,10 @@ export function Header({
               <Cpu className="w-3.5 h-3.5 shrink-0" />
               <span className="font-mono text-[11px] font-bold whitespace-nowrap">
                 {qwenStatus.isLoading
-                  ? `Qwen ${qwenStatus.activeTier === "2b" ? "2B" : "0.8B"} (${qwenStatus.progressPercent}%)`
+                  ? `Qwen 3.5 0.8B (${qwenStatus.progressPercent}%)`
                   : qwenStatus.isReady
                     ? qwenStatus.activeLabel
-                    : qwenStatus.activeTier === "2b"
-                      ? "Qwen 3.5 2B"
-                      : "Qwen 3.5 0.8B Lite"}
+                    : "Qwen 3.5 0.8B"}
               </span>
               {qwenStatus.isReady && (
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
@@ -838,8 +836,8 @@ export function Header({
                     Device Profile: {qwenStatus.deviceInfo.reason}
                   </div>
                   <div className="text-[10px] text-[#78716C] dark:text-neutral-400">
-                    Recommended: {QWEN_MODELS[qwenStatus.recommendedTier].shortLabel}
-                    {qwenStatus.isReady ? ` · Active: ${qwenStatus.activeLabel}` : ""}
+                    {QWEN_MODELS["0.8b"].shortLabel}
+                    {qwenStatus.isReady ? ` · Active: ${qwenStatus.activeLabel}` : " · Not loaded"}
                   </div>
                 </div>
 
@@ -850,37 +848,32 @@ export function Header({
                 )}
 
                 <div className="space-y-1">
-                  {(["2b", "0.8b"] as QwenModelTier[]).map((tier) => {
-                    const cfg = QWEN_MODELS[tier];
-                    const isSelected = qwenStatus.activeTier === tier;
-                    return (
-                      <button
-                        key={tier}
-                        type="button"
-                        role="menuitemradio"
-                        aria-checked={isSelected}
-                        onClick={() => handleSelectQwenTier(tier)}
-                        className={`w-full text-left px-2.5 py-2 rounded-xl border flex items-center justify-between gap-2 transition-colors cursor-pointer ${
-                          isSelected
-                            ? "border-emerald-500/40 dark:border-emerald-700 bg-emerald-50/70 dark:bg-emerald-950/50"
-                            : "border-transparent hover:bg-white dark:hover:bg-neutral-900"
-                        }`}
-                      >
-                        <div className="min-w-0">
-                          <div className="text-xs font-bold text-[#1C1917] dark:text-white flex items-center gap-1.5">
-                            <span>{cfg.label}</span>
-                          </div>
-                          <div className="text-[10px] text-[#78716C] dark:text-neutral-400 font-mono">
-                            {tier === "2b" ? "Desktop >=6GB RAM · " : "iOS / <6GB Fast · "}
-                            {cfg.approxDownloadSize}
-                          </div>
-                        </div>
-                        <span className="shrink-0 text-[10px] font-mono font-bold text-emerald-700 dark:text-emerald-400">
-                          {isSelected ? (qwenStatus.isReady ? "Active" : "Selected") : "Switch"}
-                        </span>
-                      </button>
-                    );
-                  })}
+                  <button
+                    type="button"
+                    onClick={() => handleSelectQwenTier("0.8b")}
+                    disabled={qwenStatus.isReady || qwenStatus.isLoading}
+                    className={`w-full text-left px-2.5 py-2 rounded-xl border flex items-center justify-between gap-2 transition-colors ${
+                      qwenStatus.isReady
+                        ? "border-emerald-500/40 dark:border-emerald-700 bg-emerald-50/70 dark:bg-emerald-950/50 cursor-default"
+                        : "border-transparent hover:bg-white dark:hover:bg-neutral-900 cursor-pointer"
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold text-[#1C1917] dark:text-white flex items-center gap-1.5">
+                        <span>{QWEN_MODELS["0.8b"].label}</span>
+                      </div>
+                      <div className="text-[10px] text-[#78716C] dark:text-neutral-400 font-mono">
+                        Desktop, laptop and mobile · {QWEN_MODELS["0.8b"].approxDownloadSize}
+                      </div>
+                    </div>
+                    <span className="shrink-0 text-[10px] font-mono font-bold text-emerald-700 dark:text-emerald-400">
+                      {qwenStatus.isReady
+                        ? "Active"
+                        : qwenStatus.isLoading
+                          ? `${qwenStatus.progressPercent}%`
+                          : "Load"}
+                    </span>
+                  </button>
                 </div>
               </div>
             )}
@@ -1114,24 +1107,23 @@ export function Header({
                 </span>
               )}
             </div>
-            <div className="grid grid-cols-2 gap-1.5">
-              {(["2b", "0.8b"] as QwenModelTier[]).map((tier) => {
-                const isSelected = qwenStatus.activeTier === tier;
-                return (
-                  <button
-                    key={tier}
-                    type="button"
-                    onClick={() => handleSelectQwenTier(tier)}
-                    className={`px-2 py-1.5 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
-                      isSelected
-                        ? "bg-[#203e32] text-white border-[#203e32] dark:bg-emerald-800 dark:border-emerald-700"
-                        : "bg-white dark:bg-neutral-900 text-neutral-700 dark:text-neutral-300 border-[#D6D3D1] dark:border-neutral-700"
-                    }`}
-                  >
-                    {tier === "2b" ? "Qwen 3.5 2B" : "Qwen 3.5 0.8B Lite"}
-                  </button>
-                );
-              })}
+            <div>
+              <button
+                type="button"
+                onClick={() => handleSelectQwenTier("0.8b")}
+                disabled={qwenStatus.isReady || qwenStatus.isLoading}
+                className={`w-full px-2 py-1.5 rounded-lg text-[11px] font-bold border transition-colors ${
+                  qwenStatus.isReady
+                    ? "bg-[#203e32] text-white border-[#203e32] dark:bg-emerald-800 dark:border-emerald-700"
+                    : "bg-white dark:bg-neutral-900 text-neutral-700 dark:text-neutral-300 border-[#D6D3D1] dark:border-neutral-700 cursor-pointer"
+                }`}
+              >
+                {qwenStatus.isReady
+                  ? "Qwen 3.5 0.8B Active"
+                  : qwenStatus.isLoading
+                    ? `Loading Qwen 3.5 0.8B (${qwenStatus.progressPercent}%)`
+                    : "Load Qwen 3.5 0.8B"}
+              </button>
             </div>
           </div>
 

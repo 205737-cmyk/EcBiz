@@ -302,7 +302,7 @@ export default function App() {
             />
           )}
 
-          {/* TAB 2: Dedicated Paper 2 Practice Studio (100 Case Studies, Appendices 1-3, Qwen 3.5 2B / 0.8B Lite) */}
+          {/* TAB 2: Dedicated Paper 2 Practice Studio (100 Case Studies, Appendices 1-3, Qwen 3.5 0.8B) */}
           {businessTab === "paper2" && (
             <Paper2PracticeView onOpenStudySpace={handleOpenStudySpace} />
           )}

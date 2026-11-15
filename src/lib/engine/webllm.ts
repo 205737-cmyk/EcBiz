@@ -2,14 +2,13 @@
  * Local In-Browser Transformers.js (WebGPU) AI Assessment Engine
  * Cambridge IGCSE Business (0264) — Anti-Halo Paragraph Isolation Grader
  * Uses AutoModelForCausalLM (text-only Qwen3_5ForCausalLM, skipping vision_encoder ~350MB)
- * Runs Qwen 3.5 2B (q4f16) on capable desktop/Mac devices and Qwen 3.5 0.8B (q4f16)
- * automatically on iOS Safari / low-memory (<6GB) devices or upon WebGPU OOM fallback.
+ * Runs the single Qwen 3.5 0.8B (q4f16) text decoder on every capable device.
  */
 
 import type { GradingQuestionType, ParagraphAuditItem } from "../types";
 
-export type QwenModelTier = "2b" | "0.8b";
-export type QwenTierPreference = "auto" | "2b" | "0.8b";
+export type QwenModelTier = "0.8b";
+export type QwenTierPreference = "auto" | "0.8b";
 
 export interface QwenModelConfig {
   tier: QwenModelTier;
@@ -22,28 +21,19 @@ export interface QwenModelConfig {
 }
 
 export const QWEN_MODELS: Record<QwenModelTier, QwenModelConfig> = {
-  "2b": {
-    tier: "2b",
-    id: "onnx-community/Qwen3.5-2B-ONNX",
-    label: "Qwen 3.5 2B (High Accuracy)",
-    shortLabel: "Qwen 3.5 2B",
-    activeLabel: "Qwen 3.5 2B Active",
-    footerLabel: "Qwen 3.5 2B AI",
-    approxDownloadSize: "~1.3 GB",
-  },
   "0.8b": {
     tier: "0.8b",
     id: "onnx-community/Qwen3.5-0.8B-ONNX",
-    label: "Qwen 3.5 0.8B (Fast / Lite)",
-    shortLabel: "Qwen 3.5 0.8B Lite",
-    activeLabel: "Qwen 3.5 0.8B Lite Active",
-    footerLabel: "Qwen 3.5 0.8B Lite AI",
+    label: "Qwen 3.5 0.8B (Local WebGPU)",
+    shortLabel: "Qwen 3.5 0.8B",
+    activeLabel: "Qwen 3.5 0.8B Active",
+    footerLabel: "Qwen 3.5 0.8B AI",
     approxDownloadSize: "~560 MB",
   },
 };
 
-export const SELECTED_MODEL = QWEN_MODELS["2b"].id;
-export const QWEN_MODEL_LABEL = "Qwen 3.5 2B (Local WebGPU)";
+export const SELECTED_MODEL = QWEN_MODELS["0.8b"].id;
+export const QWEN_MODEL_LABEL = "Qwen 3.5 0.8B (Local WebGPU)";
 
 export interface DeviceTierInfo {
   deviceMemoryGB: number;
@@ -61,7 +51,7 @@ export function getDeviceTierInfo(): DeviceTierInfo {
       isIOSMobile: false,
       isMacDesktopSafari: false,
       isLowMemory: false,
-      recommendedTier: "2b",
+      recommendedTier: "0.8b",
       reason: "Desktop WebGPU environment",
     };
   }
@@ -99,7 +89,7 @@ export function getDeviceTierInfo(): DeviceTierInfo {
       isMacDesktopSafari,
       isLowMemory: true,
       recommendedTier: "0.8b",
-      reason: `Device RAM (${deviceMemoryGB} GB < 6 GB threshold)`,
+      reason: `Device RAM (${deviceMemoryGB} GB)`,
     };
   }
 
@@ -108,7 +98,7 @@ export function getDeviceTierInfo(): DeviceTierInfo {
     isIOSMobile: false,
     isMacDesktopSafari,
     isLowMemory: false,
-    recommendedTier: "2b",
+    recommendedTier: "0.8b",
     reason: isMacDesktopSafari
       ? "macOS Safari Desktop WebGPU"
       : `Desktop WebGPU (${deviceMemoryGB} GB RAM)`,
@@ -116,27 +106,30 @@ export function getDeviceTierInfo(): DeviceTierInfo {
 }
 
 const PREF_STORAGE_KEY = "ecbiz_qwen_preferred_tier";
-// Versioned cache keys so legacy WebLLM Qwen2.5 flags don't trigger unintended 1.3GB auto-downloads
+// Versioned cache keys so legacy WebLLM Qwen2.5 flags don't trigger unintended auto-downloads
 const CACHE_STORAGE_KEY = "ecbiz_qwen35_cached_v2";
 const CACHE_TIER_KEY = "ecbiz_qwen35_cached_tier_v2";
 
 export function getPreferredQwenTier(): QwenTierPreference {
   if (typeof window === "undefined") return "auto";
   const saved = localStorage.getItem(PREF_STORAGE_KEY);
-  if (saved === "2b" || saved === "0.8b" || saved === "auto") return saved;
+  // Legacy "2b" preferences silently collapse to the single 0.8B tier.
+  if (saved === "0.8b") return saved;
   return "auto";
 }
 
 export function resolveTargetQwenTier(overrideTier?: QwenModelTier): QwenModelTier {
   if (overrideTier) return overrideTier;
-  const pref = getPreferredQwenTier();
-  if (pref === "2b" || pref === "0.8b") return pref;
-  return getDeviceTierInfo().recommendedTier;
+  return "0.8b";
 }
 
 export function isQwenCachedLocally(): boolean {
   if (typeof window === "undefined") return false;
-  return localStorage.getItem(CACHE_STORAGE_KEY) === "true";
+  if (localStorage.getItem(CACHE_STORAGE_KEY) !== "true") return false;
+  const savedTier = localStorage.getItem(CACHE_TIER_KEY);
+  // Ignore a legacy cache entry from the removed 2B tier so we never trigger a
+  // silent re-download: only the 0.8B weights are considered cached.
+  return !savedTier || savedTier === "0.8b";
 }
 
 export function setQwenCachedLocally(isCached: boolean, tier?: QwenModelTier): void {
@@ -148,11 +141,7 @@ export function setQwenCachedLocally(isCached: boolean, tier?: QwenModelTier): v
 }
 
 export function getCachedQwenTier(): QwenModelTier {
-  if (typeof window !== "undefined") {
-    const saved = localStorage.getItem(CACHE_TIER_KEY);
-    if (saved === "2b" || saved === "0.8b") return saved;
-  }
-  return resolveTargetQwenTier();
+  return "0.8b";
 }
 
 export interface WebLLMStatus {
@@ -471,24 +460,6 @@ export function formatRulePreScanForPrompt(preScan?: RulePreScanContext): string
   ].join("\n");
 }
 
-function isWebGPUOrMemoryError(err: unknown): boolean {
-  const msg =
-    (err instanceof Error ? `${err.name} ${err.message}` : String(err || "")).toLowerCase();
-  return (
-    msg.includes("oom") ||
-    msg.includes("out of memory") ||
-    msg.includes("outofmemory") ||
-    msg.includes("memory") ||
-    msg.includes("buffer") ||
-    msg.includes("allocation") ||
-    msg.includes("webgpu") ||
-    msg.includes("gpu") ||
-    msg.includes("device lost") ||
-    msg.includes("abort") ||
-    msg.includes("wasm")
-  );
-}
-
 export async function disposeWebLLMEngine(): Promise<void> {
   if (engineInstance) {
     try {
@@ -740,11 +711,8 @@ async function loadSpecificTier(
 }
 
 /**
- * Initializes the in-browser Qwen 3.5 WebGPU model using smart device tiering.
- * - Desktop Chrome / Edge / macOS Safari (>= 6GB RAM): Qwen 3.5 2B (q4f16)
- * - iOS Safari or < 6GB RAM: Qwen 3.5 0.8B Lite (q4f16)
- * - On WebGPU buffer / OutOfMemory errors during 2B init, cleans memory and
- *   automatically falls back to Qwen 3.5 0.8B Lite seamlessly.
+ * Initializes the in-browser Qwen 3.5 0.8B WebGPU model.
+ * A single tier is used on every device, so there is no model fallback path.
  */
 export async function initializeWebLLM(
   onProgress?: WebLLMProgressCallback,
@@ -828,68 +796,6 @@ export async function initializeWebLLM(
     } catch (primaryErr: any) {
       if (myEpoch !== initEpoch) {
         throw primaryErr;
-      }
-
-      if (targetTier === "2b") {
-        const reason = isWebGPUOrMemoryError(primaryErr)
-          ? "WebGPU OutOfMemory / buffer limit encountered while loading Qwen 3.5 2B; automatically switched to Qwen 3.5 0.8B Lite."
-          : `Qwen 3.5 2B failed to initialize (${primaryErr?.message || "WebGPU error"}); automatically fell back to Qwen 3.5 0.8B Lite.`;
-
-        console.warn(reason, primaryErr);
-        await disposeWebLLMEngine();
-
-        emitStatus({
-          isSupported: true,
-          isLoading: true,
-          isReady: false,
-          progressPercent: 10,
-          progressText: "2B hit GPU/memory limit — switching seamlessly to Qwen 3.5 0.8B Lite...",
-          error: null,
-          activeTier: "0.8b",
-          activeModelId: QWEN_MODELS["0.8b"].id,
-          activeLabel: QWEN_MODELS["0.8b"].activeLabel,
-          fallbackReason: reason,
-        });
-        if (onProgress) onProgress(currentStatus);
-
-        try {
-          const fallbackEngine = await loadSpecificTier("0.8b", myEpoch, reason, onProgress);
-          if (myEpoch !== initEpoch) {
-            await fallbackEngine.dispose();
-            throw new WebLLMEvaluationError("Superseded by newer tier selection.");
-          }
-          engineInstance = fallbackEngine;
-          setQwenCachedLocally(true, "0.8b");
-
-          const readyFallback = emitStatus({
-            isSupported: true,
-            isLoading: false,
-            isReady: true,
-            progressPercent: 100,
-            progressText: "Qwen 3.5 0.8B Lite Active (Auto-Fallback)",
-            error: null,
-            activeTier: "0.8b",
-            activeModelId: fallbackEngine.modelId,
-            activeLabel: fallbackEngine.activeLabel,
-            fallbackReason: reason,
-          });
-          if (onProgress) onProgress(readyFallback);
-          return fallbackEngine;
-        } catch (fallbackErr: any) {
-          await disposeWebLLMEngine();
-          const failMsg = fallbackErr?.message || "Failed to initialize fallback Qwen 3.5 0.8B model";
-          const errStatus = emitStatus({
-            isSupported: true,
-            isLoading: false,
-            isReady: false,
-            progressText: "WebGPU model failed — Instant CIE Examiner ready.",
-            progressPercent: 0,
-            error: failMsg,
-            fallbackReason: reason,
-          });
-          if (onProgress) onProgress(errStatus);
-          throw new WebLLMEvaluationError(failMsg, fallbackErr);
-        }
       }
 
       await disposeWebLLMEngine();
@@ -1394,7 +1300,7 @@ export function parseChecklistResponse(rawContent: string): QwenChecklistResult 
 }
 
 /**
- * Evaluates candidate answer using local Qwen 3.5 (2B or 0.8B Lite) via @huggingface/transformers WebGPU.
+ * Evaluates candidate answer using the local Qwen 3.5 0.8B model via @huggingface/transformers WebGPU.
  * Enforces Cambridge IGCSE Business (0264) Anti-Halo Paragraph Isolation JSON output at temperature 0.0,
  * and computes Paper 1 totals strictly via `sum(p.subtotal)` in TypeScript.
  */

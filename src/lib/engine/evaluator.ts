@@ -3821,7 +3821,7 @@ export async function evaluateStudentEssay(
 
   const p1QuestionType: GradingQuestionType = resolveGradingQuestionType(marks, 1);
 
-  // 2. AI Anti-Halo Paragraph Audit Pass (Qwen 3.5 2B / 0.8B via WebGPU if loaded)
+  // 2. AI Anti-Halo Paragraph Audit Pass (Qwen 3.5 0.8B via WebGPU if loaded)
   if (webllmEngine) {
     try {
       const markSchemeBullets: string[] = [];
@@ -4210,7 +4210,7 @@ function formatPaper2MarkSchemeBullets(markScheme: any): string {
 }
 
 /**
- * Calibrated Cambridge IGCSE Business (0264) Paper 2 Examiner (Local Qwen 3.5 2B / 0.8B Lite + Anti-Halo Paragraph Isolation)
+ * Calibrated Cambridge IGCSE Business (0264) Paper 2 Examiner (Local Qwen 3.5 0.8B + Anti-Halo Paragraph Isolation)
  * - 8-mark Part (a): Separate Paragraph Audit -> Level 1 (1–3), Level 2 (4–6), Level 3 (7–8)
  * - 12-mark Part (b): 3 Option Paragraphs + 1 Conclusion Paragraph -> Level 1 (1–4), Level 2 (5–8), Level 3 (9–12)
  */
@@ -5286,7 +5286,7 @@ export async function evaluatePaper2Answer(
     };
   };
 
-  // 1. Try Qwen 3.5 (2B / 0.8B Lite) Local AI Anti-Halo Paragraph Audit if engine available
+  // 1. Try the Local Qwen 3.5 0.8B AI Anti-Halo Paragraph Audit if engine available
   if (webllmEngine) {
     try {
       const userPrompt = buildParagraphAuditUserPrompt({

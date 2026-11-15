@@ -66,10 +66,10 @@ Exhibiting at trade fairs showcases bioreactor prototypes to pharma buyers, incr
 Recommendation
 BCT should choose Direct technical interviews with bioprocess directors. While interviews take longer, confirming specifications prevents failure before spending $1,700,000, whereas trade fairs are too expensive given $0.1m cash and $0.5m overdraft and rival websites lack client order feedback.`;
 
-function createMockWebLLMEngine(tier: "0.8b" | "2b", jsonPayload: Record<string, unknown>) {
+function createMockWebLLMEngine(tier: "0.8b", jsonPayload: Record<string, unknown>) {
   return {
     tier,
-    modelId: tier === "2b" ? "onnx-community/Qwen3.5-2B-ONNX" : "onnx-community/Qwen3.5-0.8B-ONNX",
+    modelId: "onnx-community/Qwen3.5-0.8B-ONNX",
     chat: {
       completions: {
         create: async () => ({
@@ -183,8 +183,8 @@ async function runTests() {
   assert.ok(res08B.level.includes("Level 3"), `0.8B path expected Level 3, got ${res08B.level}`);
   assert.equal(res08B.totalScore, 10, `0.8B path expected 10/12, got ${res08B.totalScore}`);
 
-  // 4. Qwen 3.5 2B Anti-Halo paragraphs[] path
-  const mock2B = createMockWebLLMEngine("2b", {
+  // 4. Full-credit Qwen 3.5 0.8B Anti-Halo paragraphs[] path
+  const mockFullCredit = createMockWebLLMEngine("0.8b", {
     question_type: "paper2_12m_b",
     paragraphs: [
       {
@@ -235,7 +235,7 @@ async function runTests() {
     level_recommendation: "Level 3",
     overall_critique: "Analyzed all three market research methods in BCT context.",
   });
-  const res2B = await evaluatePaper2Answer({
+  const resFullCredit = await evaluatePaper2Answer({
     questionNumber: "1(b)",
     questionText: BCT_1B_QUESTION,
     markValue: 12,
@@ -244,16 +244,16 @@ async function runTests() {
     validAppWords: BCT_1B_VALID_APP_WORDS,
     studentAnswer: BCT_4_PARA_ESSAY_CROSS_SENTENCE,
     caseMainStem: BCT_CASE_STEM,
-    webllmEngine: mock2B,
+    webllmEngine: mockFullCredit,
   });
-  console.log("2B path BCT result:", {
-    total: res2B.totalScore,
-    level: res2B.level,
-    ao3: res2B.aoBreakdown.ao3.score,
-    ao4: res2B.aoBreakdown.ao4?.score,
+  console.log("Full-credit 0.8B path BCT result:", {
+    total: resFullCredit.totalScore,
+    level: resFullCredit.level,
+    ao3: resFullCredit.aoBreakdown.ao3.score,
+    ao4: resFullCredit.aoBreakdown.ao4?.score,
   });
-  assert.ok(res2B.level.includes("Level 3"), `2B path expected Level 3, got ${res2B.level}`);
-  assert.equal(res2B.totalScore, 10, `2B path expected 10/12 without mitigation, got ${res2B.totalScore}`);
+  assert.ok(resFullCredit.level.includes("Level 3"), `Full-credit 0.8B path expected Level 3, got ${resFullCredit.level}`);
+  assert.equal(resFullCredit.totalScore, 10, `Full-credit 0.8B path expected 10/12 without mitigation, got ${resFullCredit.totalScore}`);
 
   // 4b. Top-Band Paper 2 12-mark calibration:
   // Adding contextual mitigation in Recommendation unlocks AO4 = 3/3 -> 11/12 when option chains are single-step
@@ -998,7 +998,7 @@ Furthermore, venture capitalists bring valuable expertise and business contacts.
   assert.equal(legacyCompat.ao3_chain2, false);
 
   // 13c. evaluateEssayWebLLM computes Paper 1 marks strictly via sum(p.subtotal)
-  const mockArithmeticBug = createMockWebLLMEngine("2b", {
+  const mockArithmeticBug = createMockWebLLMEngine("0.8b", {
     question_type: "paper1_8m",
     total_score: 8,
     paragraphs: [
@@ -1052,7 +1052,7 @@ Furthermore, venture capitalists bring valuable expertise and business contacts.
   );
 
   // 13d. Anti-Halo Clamping in evaluateStudentEssay: even if Qwen suffers halo effect and awards P2 App+An for a generic sentence, evaluator clamps P2 to K-only (1/3)
-  const haloInfectedAiEngine = createMockWebLLMEngine("2b", {
+  const haloInfectedAiEngine = createMockWebLLMEngine("0.8b", {
     question_type: "paper1_8m",
     paragraphs: [
       {

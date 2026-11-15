@@ -221,7 +221,7 @@ export function Paper2PracticeView({
     return `${m}:${s < 10 ? "0" : ""}${s}`;
   };
 
-  // Handler to start loading Qwen 3.5 (2B or automatic 0.8B Lite fallback)
+  // Handler to start loading the local Qwen 3.5 0.8B model
   const handleDownloadQwenModel = async () => {
     try {
       setShowDownloadPromptModal(false);
@@ -1557,7 +1557,9 @@ export function Paper2PracticeView({
                   </div>
                 </div>
 
-                {/* AO Breakdown Grid */}
+                {/* AO Breakdown Grid — point-marked questions only.
+                    12-mark questions are Levels-based, so AO sub-score cards are not shown. */}
+                {!isTwelveMarkQuestion && (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div className="p-3 rounded-xl bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800">
                     <div className="flex items-center justify-between text-xs font-bold text-neutral-800 dark:text-neutral-200 mb-1">
@@ -1637,6 +1639,7 @@ export function Paper2PracticeView({
                     </div>
                   )}
                 </div>
+                )}
 
                 {/* Anti-Halo Paragraph Audit Breakdown */}
                 {currentEval.paragraphAudits && currentEval.paragraphAudits.length > 0 && (
@@ -1853,7 +1856,7 @@ export function Paper2PracticeView({
 
             <div className="p-3.5 rounded-xl bg-[#FAF9F6] dark:bg-neutral-800/50 border border-neutral-200 dark:border-neutral-700 text-xs text-neutral-700 dark:text-neutral-300 space-y-2">
               <p>
-                Paper 2 Senior Examiner uses local in-browser <strong>{QWEN_MODELS[webllmStatus.activeTier].label}</strong> (automatically selected for {webllmStatus.deviceInfo.reason}) to mark your answers against Cambridge 0264 mark schemes.
+                Paper 2 Senior Examiner uses the local in-browser <strong>{QWEN_MODELS["0.8b"].label}</strong> model to mark your answers against Cambridge 0264 mark schemes.
               </p>
               <div className="flex items-center gap-2 text-emerald-700 dark:text-emerald-400 font-medium">
                 <Check className="w-4 h-4 shrink-0" />

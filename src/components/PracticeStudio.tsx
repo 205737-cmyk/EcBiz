@@ -505,7 +505,7 @@ export function PracticeStudio({
   const [timerSeconds, setTimerSeconds] = useState<number>(0);
   const [timerRunning, setTimerRunning] = useState<boolean>(false);
 
-  // Engine: Instant CIE Examiner vs Local Qwen 3.5 (2B Desktop / 0.8B Lite Fallback)
+  // Engine: Instant CIE Examiner vs Local Qwen 3.5 0.8B
   const [aiEngineType, setAiEngineType] = useState<"instant" | "webllm">(() =>
     getLoadedQwenEngine() ? "webllm" : "instant"
   );
@@ -552,7 +552,7 @@ export function PracticeStudio({
     return () => clearInterval(interval);
   }, [timerRunning]);
 
-  // Load Local Qwen (2B or 0.8B Lite based on device tier / header preference) in background
+  // Load the Local Qwen 3.5 0.8B model in the background
   const handleLoadWebLLM = async () => {
     try {
       const cfg = QWEN_MODELS[webllmStatus.activeTier];
@@ -1955,7 +1955,7 @@ export function PracticeStudio({
 
               <span className="px-3 py-1.5 rounded-xl bg-[#FAF9F6] dark:bg-black border border-[#E7E5E4] dark:border-neutral-700 text-xs font-mono font-bold text-[#0F2042] dark:text-white">
                 {evaluationResult.isAiEvaluated
-                  ? `${QWEN_MODELS[webllmEngine?.tier === "0.8b" || webllmStatus.activeTier === "0.8b" ? "0.8b" : "2b"].shortLabel} WebGPU + Rules`
+                  ? `${QWEN_MODELS["0.8b"].shortLabel} WebGPU + Rules`
                   : "Website Rules + CIE Examiner"}
               </span>
             </div>

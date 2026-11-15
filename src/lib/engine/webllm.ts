@@ -997,9 +997,29 @@ export const CAMBRIDGE_0264_SYSTEM_PROMPT = [
   "- Case study Application (`app_score`) or Analysis (`an_score`) or Evaluation (`eval_score`) in Paragraph 1 CANNOT carry over to Paragraph 2, Paragraph 3, or the Conclusion.",
   "- If Paragraph 2 or Paragraph 3 is a short generic sentence lacking its own case context or cause-and-effect chain INSIDE `isolated_quote`, it MUST score 0 for `app_score` and/or `an_score`.",
   "- Name-dropping ONLY the company name without concrete case facts, products, figures, or circumstances does NOT count as Application (`app_score: 0`).",
-  "- Repeating an earlier point or repeating Paragraph 1 in a later paragraph or Conclusion MUST score 0 across all criteria (`subtotal: 0`).",
   "- Reject vague filler ('saves money', 'makes more profit', 'happy customers' with no specific business mechanism).",
-  "- Accept valid student paraphrases of mark-scheme knowledge points (`k_score: 1`) when genuinely present in that quote.",
+  "",
+  "CRITICAL RULE 3 — KNOWLEDGE (K) GENEROSITY:",
+  "- Award `k_score: 1` IMMEDIATELY for ANY valid Cambridge 0264 syllabus point, benefit, drawback, purpose, method, or concept present in the quote.",
+  "- A short single sentence is enough. Do NOT require textbook-exact phrasing, a full definition, or multiple sentences.",
+  "- Example: \"Another benefit is continuity of existence\" MUST score `k_score: 1` because continuity of existence is a valid Cambridge 0264 benefit/concept.",
+  "- Only award `k_score: 0` when the quote contains no valid 0264 business idea at all (pure vague filler, off-topic text, or an empty claim).",
+  "",
+  "CRITICAL RULE 4 — STRICT ANALYSIS (An) / NO YAPPING CREDIT:",
+  "- Award `an_score: 1` ONLY when the quote contains a clear logical cause-and-effect chain explaining an ACTUAL BUSINESS CONSEQUENCE: cash flow, costs, risk, efficiency, productivity, profit, revenue, survival, or decision-making.",
+  "- The chain must explain WHAT happens and WHY it matters to the business (e.g. 'bulk buying lowers unit costs, therefore profit margins rise').",
+  "- Long paragraphs, connective words ('because', 'therefore', 'which leads to') and repeated case-study facts are NOT analysis on their own.",
+  "- If the quote merely restates the knowledge point in different words, or summarises case-study facts without explaining the business impact, award `an_score: 0`.",
+  "- When in doubt about whether a real business consequence has been explained, award `an_score: 0`.",
+  "",
+  "CRITICAL RULE 5 — ANTI-REPETITION LEDGER (applies to K, App and An):",
+  "- Before marking, track every syllabus point and every case-study detail (e.g. \"$500,000\", \"assembly factory\") already credited in earlier paragraphs.",
+  "- If a later paragraph repeats a syllabus point already credited: award `k_score: 0`, `app_score: 0` and `an_score: 0` for that paragraph.",
+  "- If a later paragraph reuses a case-study fact/figure already credited for Application in an earlier paragraph: award `app_score: 0`.",
+  "- Every `app_score: 1` MUST come from a fresh, previously uncredited case-study detail inside that paragraph.",
+  "- Paraphrasing a repeated point does NOT make it a new point; repetition earns zero even when the wording changes.",
+  "- In `critique`, explicitly state when a mark was withheld for repetition or because there is no business consequence.",
+  "- Accept valid student paraphrases of mark-scheme knowledge points (`k_score: 1`) when genuinely present in that quote and not already credited.",
   "",
   "SUPPORTED CAMBRIDGE 0264 MARK SCHEMES BY QUESTION TYPE:",
   "1. `paper1_2m` (Paper 1 — 2 Marks): Up to 2 distinct points/definition components. Each: `k_score` (0-1), `app_score`: 0, `an_score`: 0, `eval_score`: 0, `subtotal`: 0-1.",
@@ -1035,13 +1055,13 @@ function describeRubricForQuestionType(questionType: GradingQuestionType): strin
     case "paper1_4m":
       return "paper1_4m (Paper 1 — 4 Marks: 2 paragraphs x 2 marks): Max 2 body paragraphs. Each: k_score (0-1) + app_score (0-1 INSIDE quote), an_score=0, eval_score=0, subtotal=k_score+app_score (max 2).";
     case "paper1_6m":
-      return "paper1_6m (Paper 1 — 6 Marks: 2 paragraphs x 3 marks): Max 2 body paragraphs. Each: k_score (0-1) + app_score (0-1 INSIDE quote) + an_score (0-1 INSIDE quote), eval_score=0, subtotal=k_score+app_score+an_score (max 3).";
+      return "paper1_6m (Paper 1 — 6 Marks: 2 paragraphs x 3 marks): Max 2 body paragraphs. Each: k_score (0-1, ANY valid 0264 point) + app_score (0-1, FRESH case detail INSIDE quote) + an_score (0-1, ONLY a clear cause-and-effect chain explaining a real business consequence INSIDE quote; restatement = 0), eval_score=0, subtotal=k_score+app_score+an_score (max 3).";
     case "paper1_8m":
-      return "paper1_8m (Paper 1 — 8 Marks: 3 paragraphs = 3 + 3 + 2): P1 & P2 (role='option', max 3 each): k_score(0-1)+app_score(0-1)+an_score(0-1). P3 (role='conclusion', max 2): k_score=0, app_score=0, an_score=0, eval_score(0-2: 1 for clear decision + 1 for justified comparison vs rejected option in case context INSIDE P3; repeating P1 gets 0).";
+      return "paper1_8m (Paper 1 — 8 Marks: 3 paragraphs = 3 + 3 + 2): P1 & P2 (role='option', max 3 each): k_score(0-1, ANY valid 0264 point)+app_score(0-1, FRESH case detail)+an_score(0-1, ONLY a clear cause-and-effect chain explaining a real business consequence; restatement = 0). P3 (role='conclusion', max 2): k_score=0, app_score=0, an_score=0, eval_score(0-2: 1 for clear decision + 1 for justified comparison vs rejected option in case context INSIDE P3; repeating P1 gets 0).";
     case "paper2_8m_a":
-      return "paper2_8m_a (Paper 2 — 8-Mark Part (a) -> Level 1-3): Audit EVERY paragraph individually: k_score(0-1), app_score(0-1), an_score(0-1), eval_score=0, subtotal=k+app+an. Evaluate Level 3 (2+ strong K+App+detailed An), Level 2 (K+App+basic An or mixed), or Level 1 (generic/weak App & An).";
+      return "paper2_8m_a (Paper 2 — 8-Mark Part (a) -> Level 1-3): Audit EVERY paragraph individually: k_score(0-1, ANY valid 0264 point), app_score(0-1, FRESH case detail INSIDE quote), an_score(0-1, ONLY a clear cause-and-effect chain explaining a real business consequence; restatement/summary = 0), eval_score=0, subtotal=k+app+an. Evaluate Level 3 (2+ strong K+App+detailed An), Level 2 (K+App+basic An or mixed), or Level 1 (generic/weak App & An).";
     case "paper2_12m_b":
-      return "paper2_12m_b (Paper 2 — 12-Mark Part (b) -> Level 1-3): Audit 3 option paragraphs (k_score 0-1, app_score 0-1, an_score 0-1, eval_score=0) + 1 final conclusion paragraph (role='conclusion', k=0, app=0, an=0, eval_score 0-3 weighing trade-offs/comparing options in context without repeating earlier points).";
+      return "paper2_12m_b (Paper 2 — 12-Mark Part (b) -> Level 1-3): Audit 3 option paragraphs (k_score 0-1 ANY valid 0264 point, app_score 0-1 FRESH case detail, an_score 0-1 ONLY a clear cause-and-effect chain explaining a real business consequence, eval_score=0) + 1 final conclusion paragraph (role='conclusion', k=0, app=0, an=0, eval_score 0-3 weighing trade-offs/comparing options in context without repeating earlier points).";
   }
 }
 
@@ -1073,10 +1093,16 @@ export function buildParagraphAuditUserPrompt(opts: {
   return `QUESTION TYPE: ${describeRubricForQuestionType(opts.questionType)}
 QUESTION (${opts.markValue} marks): ${cleanQuestion}${contextSection}${appKeywordsLine}
 
+NON-NEGOTIABLE MARKING RULES (apply to EVERY paragraph independently):
+1. K GENEROSITY: Award k_score 1 IMMEDIATELY for ANY valid Cambridge 0264 syllabus point, benefit, drawback, purpose, method, or concept in the quote. A short single sentence is enough; textbook-exact phrasing is NOT required. Only k_score 0 when there is no valid 0264 business idea at all.
+2. STRICT ANALYSIS (An): Award an_score 1 ONLY for a clear logical cause-and-effect chain explaining an ACTUAL BUSINESS CONSEQUENCE (cash flow, costs, risk, efficiency, productivity, profit, revenue, survival, or decision-making). Restating knowledge in different words, listing case facts, or "yapping" with connectives but no explained business impact MUST be an_score 0.
+3. ANTI-REPETITION LEDGER: Track every syllabus point and case-study detail already credited in earlier paragraphs. A later paragraph that repeats an already-credited syllabus point gets k_score 0, app_score 0 and an_score 0. A case fact/figure already credited for Application cannot earn app_score again — every app_score 1 requires a FRESH, previously uncredited case detail inside that paragraph. Paraphrasing does not create a new point.
+4. CRITIQUE: In each paragraph's \`critique\`, explicitly state when a mark was withheld because of repetition or because no business consequence was explained (e.g. "K withheld: repeats the continuity point credited in Paragraph 1"; "An withheld: restates the point without explaining the effect on costs or profit").
+
 MARK SCHEME CRITERIA:
 ${opts.markSchemeText}
 
-STUDENT ANSWER (Split into paragraphs first and evaluate each \`isolated_quote\` in a COMPLETE VACUUM — ZERO carry-over across paragraphs):
+STUDENT ANSWER (Split into paragraphs first and evaluate each \`isolated_quote\` in a COMPLETE VACUUM — ZERO carry-over across paragraphs, then apply the anti-repetition ledger):
 ${opts.studentAnswer}
 
 Return STRICT JSON matching this exact structure (NO \`total_score\` field):
@@ -1092,7 +1118,7 @@ Return STRICT JSON matching this exact structure (NO \`total_score\` field):
       "an_score": 0,
       "eval_score": 0,
       "subtotal": 0,
-      "critique": "<specific vacuum critique of THIS paragraph only>"
+      "critique": "<specific vacuum critique of THIS paragraph only, naming any withheld mark for repetition or missing business consequence>"
     }
   ]${requiresEvalRecommendation ? `,
   "level_recommendation": "Level 1 | Level 2 | Level 3"` : ""},

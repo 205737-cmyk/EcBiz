@@ -8,6 +8,8 @@ import {
   isPureVagueFillerAnswer,
   deduplicateRepeatedSentences,
   splitResponsePoints,
+  hasClearBusinessConsequenceChain,
+  looksLikeValidCambridgeKnowledgePoint,
 } from "../src/lib/engine/evaluator";
 import {
   extractJsonObjectString,
@@ -1137,6 +1139,60 @@ BCT should choose Direct technical interviews because confirming specifications 
     studentAnswer: "Test answer",
   });
   assert.ok(compatPrompt.includes("paragraphs"), "Compat prompt builder must emit paragraphs schema");
+
+  // 14. Regression: grading-bug fixes (generous K, strict An, anti-repetition).
+  // 14a. ANY valid 0264 concept earns K immediately, even a short single sentence.
+  assert.equal(
+    looksLikeValidCambridgeKnowledgePoint("Another benefit is continuity of existence"),
+    true,
+    "Short single-sentence 0264 benefit must earn K"
+  );
+  assert.equal(
+    looksLikeValidCambridgeKnowledgePoint("It helps the business"),
+    false,
+    "Pure vague filler must not earn K"
+  );
+
+  // 14b. An requires a real business consequence, not connective "yapping".
+  const yappingAn = hasClearBusinessConsequenceChain(
+    "Venture capital is a source of finance. This means it is a benefit because it is good for the business and therefore it is an advantage."
+  );
+  assert.equal(yappingAn.passed, false, "Restatement without a business consequence must not earn An");
+  const realAn = hasClearBusinessConsequenceChain(
+    "Bulk buying lowers unit costs, therefore profit margins rise."
+  );
+  assert.equal(realAn.passed, true, "Clear cause-and-effect chain with a business consequence must earn An");
+
+  // 14c. Repeated syllabus point in a later paragraph earns K:0/App:0/An:0.
+  const repeatedPointRes = await evaluateStudentEssay({
+    questionTitle: "Paper 1 Q4(d) (8 marks)",
+    questionPrompt: "Do you think BCT should use venture capital rather than a bank loan? Justify your answer.",
+    caseContext: BCT_CASE_STEM,
+    marks: 8,
+    rubric: p1EightRubric,
+    studentAnswer: `Venture capital provides equity funding without mandatory monthly interest charges. Since BCT already faces $40,000 monthly fixed overheads, avoiding debt repayments preserves working capital and protects profit margins.
+
+A further benefit of venture capital is that it provides equity capital with no mandatory interest charges. This avoids debt repayments and therefore preserves working capital and protects profit margins.
+
+Overall, I recommend venture capital because avoiding interest on the $1,700,000 loan protects cash flow even though control is diluted.`,
+    validAppWords: ["$1,700,000", "$40,000", "200 bioreactor units"],
+    modelAnswer: "Model",
+  });
+  assert.equal(
+    repeatedPointRes.paragraphAudits?.[1]?.subtotal,
+    0,
+    "Paraphrased repeat of Paragraph 1 must score 0 for K, App and An"
+  );
+  assert.equal(
+    repeatedPointRes.paragraphAudits?.[1]?.is_duplicate,
+    true,
+    "Paraphrased repeat must be flagged as a duplicate point"
+  );
+  assert.match(
+    repeatedPointRes.paragraphAudits?.[1]?.critique ?? "",
+    /repeat|already credited|Anti-Repetition/i,
+    "Critique must explicitly explain the withheld repetition mark"
+  );
 
   console.log("ALL GRADING REGRESSION TESTS PASSED!");
 }

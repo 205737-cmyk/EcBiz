@@ -2097,6 +2097,7 @@ export function checkKnowledgePointMatches(
   modelAnswer?: string
 ): {
   matchedCount: number;
+  matchedPoints: string[];
   totalPoints: number;
   domainOverlapCount: number;
   domainOverlapRatio: number;
@@ -2111,6 +2112,7 @@ export function checkKnowledgePointMatches(
       .filter((w) => w.length >= 3)
   );
   let matchedCount = 0;
+  const matchedPoints: string[] = [];
 
   // Helper to check if a word or its singular/plural root is in student's answer
   const hasConceptWord = (w: string): boolean => {
@@ -2155,6 +2157,7 @@ export function checkKnowledgePointMatches(
 
       if (isMatched) {
         matchedCount++;
+        matchedPoints.push(kp);
       }
     }
   }
@@ -2190,6 +2193,7 @@ export function checkKnowledgePointMatches(
 
   return {
     matchedCount,
+    matchedPoints,
     totalPoints: validKps.length,
     domainOverlapCount,
     domainOverlapRatio,
@@ -2281,6 +2285,373 @@ function countSyllabusTerms(lowerText: string): number {
     if (lowerText.includes(term)) count++;
   }
   return count;
+}
+
+/**
+ * Broad Cambridge IGCSE Business (0264) concept lexicon.
+ * Used to credit valid syllabus points even when the candidate writes a short
+ * single-sentence paraphrase instead of textbook-exact wording.
+ */
+const CAMBRIDGE_KNOWLEDGE_CONCEPTS: string[] = Array.from(
+  new Set([
+    ...BUSINESS_SYLLABUS_TERMS,
+    "continuity", "continuity of existence", "existence", "survival", "going concern",
+    "limited liability", "unlimited liability", "legal personality", "separate legal identity",
+    "ownership", "owner control", "control", "independence", "autonomy", "privacy",
+    "peace of mind", "financial security", "security", "flexibility", "diversification",
+    "risk sharing", "shared risk", "spread risk", "expertise", "experience", "specialisation",
+    "specialization", "division of labour", "division of labor", "opportunity cost",
+    "added value", "stakeholder", "shareholder", "dividend", "retained profit",
+    "working capital", "cash flow", "cashflow", "liquidity", "profit margin",
+    "gross profit", "net profit", "break-even", "breakeven", "margin of safety",
+    "fixed cost", "fixed costs", "variable cost", "variable costs", "unit cost", "unit costs",
+    "average cost", "economies of scale", "diseconomies of scale", "supply chain",
+    "logistics", "market research", "primary research", "secondary research",
+    "market segmentation", "marketing mix", "product life cycle", "branding", "brand image",
+    "promotion", "distribution", "e-commerce", "recruitment", "selection", "training",
+    "motivation", "remuneration", "job satisfaction", "job rotation", "job enrichment",
+    "delegation", "leadership", "autocratic", "democratic", "laissez-faire", "trade union",
+    "industrial action", "production", "batch production", "flow production",
+    "job production", "lean production", "quality control", "quality assurance",
+    "stock control", "automation", "capacity utilisation", "location", "offshoring",
+    "outsourcing", "globalisation", "globalization", "exchange rate", "inflation",
+    "interest rate", "tax", "tariff", "quota", "recession", "ethics", "ethical",
+    "sustainability", "sustainable", "corporate social responsibility", "stakeholder conflict",
+    "business plan", "cash flow forecast", "break-even chart", "source of finance",
+    "internal finance", "external finance", "loan", "overdraft", "trade credit", "leasing",
+    "hire purchase", "venture capital", "share issue", "crowdfunding", "microfinance",
+    "grant", "subsidy", "partnership", "sole trader", "private limited company",
+    "public limited company", "franchise", "joint venture", "merger", "takeover",
+    "organic growth", "external growth", "vertical integration", "horizontal integration",
+    "conglomerate", "customer base", "customer loyalty", "repeat purchase", "sales leads",
+    "demand", "supply", "output", "productivity", "efficiency", "capacity", "quality",
+    "reputation", "goodwill", "competitiveness", "competitive advantage", "market share",
+  ])
+);
+
+const GENERAL_MECHANISM_TERMS = [
+  "debt", "repayment", "repayments", "debt repayments", "borrowing", "borrowings", "loan",
+  "loans", "interest", "equity", "funding", "investment", "investments", "capital",
+  "connections", "commercial connections", "contacts", "manufacturers", "suppliers",
+  "supply contracts", "contracts", "marketing", "advertising", "promotion", "exhibiting",
+  "exhibitions", "trade fairs", "trade fair", "prototypes", "diverting", "diverts",
+  "divert", "recruitment", "recruiting", "training", "automation", "technology",
+  "machinery", "interviews", "interviewing", "research", "website", "websites",
+  "quality", "specifications", "engineers", "bio-engineers", "staff", "employees",
+  "workers", "managers", "management", "customer service", "delivery", "deliveries",
+  "production", "stock", "inventory", "materials", "component", "components",
+  "batch production", "flow production", "job production", "outsourcing", "offshoring",
+];
+
+const LIGHT_ACTION_WORDS = new Set([
+  "make", "makes", "making", "made", "get", "gets", "getting", "got", "give", "gives",
+  "giving", "given", "take", "takes", "taking", "taken", "have", "has", "having", "had",
+  "do", "does", "doing", "did", "be", "is", "are", "was", "were", "been", "being",
+  "can", "could", "will", "would", "may", "might", "should", "must", "more", "less",
+  "very", "really", "also", "then", "than", "that", "this", "these", "those", "which",
+  "increase", "increases", "increased", "increasing", "reduce", "reduces", "reduced",
+  "reducing", "lower", "lowers", "lowered", "lowering", "raise", "raises", "raised",
+  "raising", "improve", "improves", "improved", "improving", "boost", "boosts", "boosted",
+  "boosting", "create", "creates", "created", "creating", "generate", "generates",
+  "generated", "generating", "lead", "leads", "leading", "led", "result", "results",
+  "resulted", "resulting", "cause", "causes", "caused", "causing", "allow", "allows",
+  "allowed", "allowing", "enable", "enables", "enabled", "enabling", "ensure", "ensures",
+  "ensured", "ensuring", "help", "helps", "helped", "helping", "provide", "provides",
+  "provided", "providing", "offer", "offers", "offered", "offering", "keep", "keeps",
+  "keeping", "kept", "retain", "retains", "retained", "retaining", "earn", "earns",
+  "earned", "earning", "receive", "receives", "received", "receiving", "pay", "pays",
+  "paid", "paying", "sell", "sells", "selling", "sold", "produce", "produces", "produced",
+  "producing", "employ", "employs", "employed", "employing", "would", "could", "should",
+  "they", "their", "them", "there", "with", "from", "into", "over", "under", "about",
+  "when", "where", "what", "while", "because", "therefore", "since", "thus", "hence",
+]);
+
+const BUSINESS_CONSEQUENCE_TERMS: string[] = [
+  // Cash flow / liquidity
+  "cash flow", "cashflow", "cash inflow", "cash inflows", "cash reserve", "cash reserves",
+  "cash balance", "cash position", "working capital", "liquidity", "liquid assets",
+  "overdraft", "insolvency", "bankruptcy",
+  // Costs
+  "cost", "costs", "unit cost", "unit costs", "average cost", "fixed cost", "fixed costs",
+  "variable cost", "variable costs", "overheads", "fixed overheads", "expenses",
+  "expenditure", "interest payments", "interest charges", "interest costs", "wastage",
+  // Risk
+  "risk", "risks", "uncertainty", "failure", "liability", "legal action", "lost customers",
+  "lost sales", "reputational damage",
+  // Efficiency
+  "efficiency", "productivity", "output", "capacity", "capacity utilisation", "wastage",
+  "delay", "delays", "bottleneck", "downtime", "absenteeism", "time-consuming",
+  "takes time", "takes longer",
+  // Profit / revenue
+  "profit", "profits", "profitability", "profit margin", "profit margins", "gross profit",
+  "net profit", "operating profit", "revenue", "sales", "sales revenue", "sales volume",
+  "turnover", "margin", "sales leads", "leads", "orders",
+  // Decision-making / strategic choice
+  "decision", "decisions", "decision-making", "choose", "chooses", "choice", "strategy",
+  "strategic", "plan", "plans", "planning", "negotiation", "negotiate", "control",
+  "flexibility",
+];
+
+const BUSINESS_CONSEQUENCE_REGEXES = BUSINESS_CONSEQUENCE_TERMS.map((term) => ({
+  term,
+  regex: new RegExp(`\\b${escapeRegExp(term).replace(/\s+/g, "\\s+")}\\b`, "i"),
+}));
+
+function hasBusinessTerm(lowerText: string, term: string): boolean {
+  return new RegExp(`\\b${escapeRegExp(term).replace(/\s+/g, "\\s+")}\\b`, "i").test(lowerText);
+}
+
+function collectBusinessConsequenceHits(lowerText: string): string[] {
+  return BUSINESS_CONSEQUENCE_REGEXES.filter((entry) => entry.regex.test(lowerText)).map(
+    (entry) => entry.term
+  );
+}
+
+const STRICT_CAUSAL_LINK_REGEXES: RegExp[] = [
+  /\b(?:because|since|as|due\s+to|owing\s+to)\b/i,
+  /\b(?:therefore|thus|hence|consequently|as\s+a\s+result|which\s+leads?\s+to|leading\s+to|this\s+leads?\s+to|results?\s+in|resulting\s+in|which\s+means(?:\s+that)?|this\s+means(?:\s+that)?|meaning\s+that|thereby|so\s+that|in\s+turn)\b/i,
+  /\b(?:leads?\s+to|causes?|causing|reduces?|reducing|increases?|increasing|lowers?|lowering|raises?|raising|improves?|improving|boosts?|boosting|prevents?|preventing|avoids?|avoiding|protects?|protecting|preserves?|preserving|covers?|covering|worsens?|worsening|drives?|driving|squeezes?|squeezing|damages?|damaging|harms?|harming|delays?|delaying|erodes?|eroding|attracts?|attracting|retains?|retaining|hurts?|hurting|cuts?|cutting|stimulates?|stimulating|strains?|straining|secures?|securing|saves?|saving|secures?|securing)\b/i,
+];
+
+function hasStrictCausalLink(text: string): boolean {
+  return STRICT_CAUSAL_LINK_REGEXES.some((regex) => regex.test(text));
+}
+
+type BusinessConsequenceCheck = {
+  passed: boolean;
+  reason: "ok" | "no-causal-link" | "no-business-consequence" | "restatement-only";
+  consequence?: string;
+};
+
+/**
+ * Cambridge 0264 strict AO3 gate.
+ * An:1 is ONLY awarded when there is a clear cause-and-effect chain whose consequence is a real
+ * business outcome (cash flow, costs, risk, efficiency, profit, or decision-making).
+ * Merely repeating the knowledge point with connectives ("because", "therefore") is rejected.
+ */
+export function hasClearBusinessConsequenceChain(text: string): BusinessConsequenceCheck {
+  const trimmed = text.trim();
+  if (!trimmed) return { passed: false, reason: "no-causal-link" };
+
+  const lower = trimmed.toLowerCase();
+  const sentences = trimmed
+    .split(/(?<=[.!?])\s+|[;\n]+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  const allConsequenceHits = collectBusinessConsequenceHits(lower);
+  const nonCausalSentences = sentences.filter((s) => !hasStrictCausalLink(s.toLowerCase()));
+
+  for (const sentence of sentences) {
+    const sentenceLower = sentence.toLowerCase();
+    if (!hasStrictCausalLink(sentenceLower)) continue;
+
+    const consequenceHits = collectBusinessConsequenceHits(sentenceLower);
+    if (consequenceHits.length === 0) continue;
+
+    // Reject a sentence that only restates a consequence already stated as knowledge.
+    const novelConsequences = consequenceHits.filter(
+      (term) => !nonCausalSentences.some((s) => hasBusinessTerm(s.toLowerCase(), term))
+    );
+    if (novelConsequences.length === 0) continue;
+
+    const mechanismHits = Array.from(
+      new Set([
+        ...P2_OPERATIONAL_MECHANISMS,
+        ...P2_BUSINESS_IMPACTS,
+        ...CAMBRIDGE_KNOWLEDGE_CONCEPTS,
+        ...GENERAL_MECHANISM_TERMS,
+      ])
+    ).filter(
+      (term) =>
+        hasBusinessTerm(sentenceLower, term) &&
+        !consequenceHits.some((hit) => hit.toLowerCase() === term.toLowerCase())
+    );
+
+    if (mechanismHits.length >= 1 || consequenceHits.length >= 2) {
+      return { passed: true, reason: "ok", consequence: novelConsequences[0] || consequenceHits[0] };
+    }
+  }
+
+  // Cross-sentence chain fallback: still requires a genuine business consequence somewhere.
+  const crossSentenceScan = scanPaper2CausalChains(trimmed);
+  if (crossSentenceScan.validatedChains >= 1 && allConsequenceHits.length > 0) {
+    return { passed: true, reason: "ok", consequence: allConsequenceHits[0] };
+  }
+
+  if (!hasStrictCausalLink(lower)) return { passed: false, reason: "no-causal-link" };
+  if (allConsequenceHits.length === 0) return { passed: false, reason: "no-business-consequence" };
+  return { passed: false, reason: "restatement-only" };
+}
+
+/**
+ * Cambridge 0264 Knowledge (AO1) generosity gate.
+ * ANY valid syllabus point, benefit, drawback or concept is credited immediately, even when it is
+ * written as a short single sentence without textbook-exact phrasing.
+ */
+export function looksLikeValidCambridgeKnowledgePoint(text: string): boolean {
+  const trimmed = text.trim();
+  if (!trimmed) return false;
+  if (isPureVagueFillerAnswer(trimmed)) return false;
+
+  const lower = trimmed.toLowerCase();
+
+  // 1. Any recognised 0264 concept/term (including very short points such as "Continuity of existence").
+  if (CAMBRIDGE_KNOWLEDGE_CONCEPTS.some((term) => hasBusinessTerm(lower, term))) {
+    return true;
+  }
+
+  const words = lower.replace(/[^a-z0-9\s]/g, " ").split(/\s+/).filter(Boolean);
+  const contentWords = words.filter(
+    (w) =>
+      w.length >= 4 &&
+      !GENERIC_FILLER_WORDS.has(w) &&
+      !GENERIC_CASE_CONTEXT_WORDS.has(w) &&
+      !LIGHT_ACTION_WORDS.has(w)
+  );
+  if (contentWords.length === 0) return false;
+
+  // 2. Any Cambridge "point frame": benefit / advantage / drawback / reason / purpose / role ...
+  const pointFrame =
+    /\b(?:benefit|benefits|advantage|advantages|drawback|drawbacks|disadvantage|disadvantages|reason|reasons|purpose|aim|objective|importance|role|function|feature|characteristic|method|way|type|example|effect|impact|result|definition|meaning)\b/i;
+  if (pointFrame.test(lower) && contentWords.length >= 1) return true;
+
+  // 3. A definitional or explanatory statement containing a genuine business idea.
+  const definitional =
+    /\b(?:is|are|means|refers\s+to|involves|consists\s+of|includes|allows|enables|provides|offers|gives|creates|generates|leads\s+to|results\s+in|helps|prevents|reduces|increases|improves|keeps|owns|controls|shares|retains|earns|receives|pays|sells|produces|employs)\b/i;
+  if (definitional.test(lower) && contentWords.length >= 2) return true;
+
+  return false;
+}
+
+export interface KnowledgeCreditLedger {
+  signatures: Set<string>[];
+  matchedPoints: Set<string>;
+  conceptSets: Set<string>[];
+}
+
+export function createKnowledgeCreditLedger(): KnowledgeCreditLedger {
+  return { signatures: [], matchedPoints: new Set<string>(), conceptSets: [] };
+}
+
+function normalizeKnowledgeKey(value: string): string {
+  return value
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/**
+ * Builds a stable concept signature for a paragraph so paraphrased repeats of the same
+ * syllabus point can be detected even when the wording changes.
+ */
+export function extractKnowledgeSignature(text: string): Set<string> {
+  const lower = text.toLowerCase();
+  const concepts = CAMBRIDGE_KNOWLEDGE_CONCEPTS.filter((term) => hasBusinessTerm(lower, term));
+  const signature = new Set<string>(concepts);
+
+  if (signature.size >= 2) return signature;
+
+  const contentWords = lower
+    .replace(/[^a-z\s]/g, " ")
+    .split(/\s+/)
+    .filter(Boolean)
+    .filter(
+      (w) =>
+        w.length >= 4 &&
+        !GENERIC_FILLER_WORDS.has(w) &&
+        !GENERIC_CASE_CONTEXT_WORDS.has(w) &&
+        !LIGHT_ACTION_WORDS.has(w)
+    );
+
+  for (const word of contentWords.slice(0, 12)) signature.add(word);
+  return signature;
+}
+
+function isKnowledgeSignatureAlreadyCredited(
+  signature: Set<string>,
+  priorSignatures: Set<string>[]
+): boolean {
+  if (signature.size === 0) return false;
+
+  for (const prior of priorSignatures) {
+    if (prior.size === 0) continue;
+    const shared = [...signature].filter((term) => prior.has(term));
+    if (shared.length === 0) continue;
+
+    if (shared.length >= 2) {
+      const union = new Set([...signature, ...prior]).size;
+      if (shared.length / union >= 0.5) return true;
+    }
+
+    // A very short single-concept point repeated verbatim counts as a repeat.
+    if (signature.size === 1 && prior.size <= 2 && shared.length === 1) return true;
+  }
+
+  return false;
+}
+
+/**
+ * Syllabus concepts present in a paragraph. Used by the anti-repetition ledger to decide
+ * whether a later paragraph introduces a genuinely new point or merely paraphrases one
+ * already credited.
+ */
+function extractConceptSet(text: string): Set<string> {
+  const lower = text.toLowerCase();
+  return new Set(CAMBRIDGE_KNOWLEDGE_CONCEPTS.filter((term) => hasBusinessTerm(lower, term)));
+}
+
+/**
+ * Anti-repetition gate for K/App/An.
+ * A paragraph repeats an earlier point when:
+ *  - its knowledge signature strongly overlaps an earlier paragraph; or
+ *  - every syllabus concept it uses was already credited AND the loose mark-scheme hit is
+ *    also already credited (i.e. it only paraphrases the earlier point).
+ * If the paragraph introduces at least one new syllabus concept it is a new point and is allowed.
+ */
+function isKnowledgePointRepeated(
+  signature: Set<string>,
+  conceptSet: Set<string>,
+  matchedKeys: string[],
+  ledger: KnowledgeCreditLedger
+): boolean {
+  if (isKnowledgeSignatureAlreadyCredited(signature, ledger.signatures)) return true;
+  if (conceptSet.size === 0) return false;
+
+  const priorConcepts = new Set<string>();
+  for (const prior of ledger.conceptSets) {
+    for (const concept of prior) priorConcepts.add(concept);
+  }
+
+  const introducesNewConcept = [...conceptSet].some((concept) => !priorConcepts.has(concept));
+  if (introducesNewConcept) return false;
+
+  const reusesCreditedPoint =
+    matchedKeys.length === 0 || matchedKeys.every((key) => ledger.matchedPoints.has(key));
+  return reusesCreditedPoint;
+}
+
+function recordKnowledgeCredit(
+  ledger: KnowledgeCreditLedger,
+  signature: Set<string> | null,
+  conceptSet: Set<string>,
+  matchedKeys: string[]
+): void {
+  if (signature) ledger.signatures.push(signature);
+  if (conceptSet.size > 0) ledger.conceptSets.push(conceptSet);
+  for (const key of matchedKeys) ledger.matchedPoints.add(key);
+}
+
+/**
+ * Filters the case-study details credited in a paragraph down to the ones that have not
+ * already earned Application in an earlier paragraph.
+ */
+function findFreshAppDetails(foundWords: string[], credited: Set<string>): string[] {
+  return foundWords.filter((word) => {
+    const key = normalizeKnowledgeKey(word);
+    return key.length > 0 && !credited.has(key);
+  });
 }
 
 /**
@@ -2474,26 +2845,46 @@ export async function evaluateStudentEssay(
     );
   };
 
-  const evaluateIsolatedSegment = (
-    segText: string,
-    priorSegments: string[],
-    qwenAllowsK: boolean,
-    opts: { minWordsK?: number; minWordsApp?: number; minWordsAn?: number } = {}
-  ): {
+  type IsolatedSegmentResult = {
     k: 0 | 1;
     app: 0 | 1;
     an: 0 | 1;
     total: number;
     isDuplicate: boolean;
     foundAppWords: string[];
-  } => {
+    knowledgeRepetition?: boolean;
+    appRepetition?: boolean;
+    noBusinessConsequence?: boolean;
+    analysisReason?: BusinessConsequenceCheck["reason"];
+  };
+
+  const evaluateIsolatedSegment = (
+    segText: string,
+    priorSegments: string[],
+    qwenAllowsK: boolean,
+    opts: {
+      minWordsK?: number;
+      minWordsApp?: number;
+      minWordsAn?: number;
+      knowledgeLedger?: KnowledgeCreditLedger;
+      appDetailLedger?: Set<string>;
+    } = {}
+  ): IsolatedSegmentResult => {
     const trimmed = segText.trim();
     if (!trimmed) {
       return { k: 0, app: 0, an: 0, total: 0, isDuplicate: false, foundAppWords: [] };
     }
 
     if (isSegmentDuplicateOfAny(trimmed, priorSegments)) {
-      return { k: 0, app: 0, an: 0, total: 0, isDuplicate: true, foundAppWords: [] };
+      return {
+        k: 0,
+        app: 0,
+        an: 0,
+        total: 0,
+        isDuplicate: true,
+        knowledgeRepetition: true,
+        foundAppWords: [],
+      };
     }
 
     const segWords = trimmed.split(/\s+/).filter(Boolean).length;
@@ -2501,39 +2892,103 @@ export async function evaluateStudentEssay(
     const minWordsK = opts.minWordsK ?? 5;
     const minWordsApp = opts.minWordsApp ?? 6;
     const minWordsAn = opts.minWordsAn ?? 10;
+    const ledger = opts.knowledgeLedger;
+    const appLedger = opts.appDetailLedger;
+    const kWordFloor = Math.min(minWordsK, 4);
 
-    // AO1 [K] (max 1 per segment)
+    // AO1 [K] (max 1 per segment) — generous: ANY valid 0264 concept/point earns K:1,
+    // even a short single-sentence paraphrase without textbook-exact wording.
     let k: 0 | 1 = 0;
-    if (!segVague && segWords >= minWordsK) {
+    let knowledgeSignature: Set<string> | null = null;
+    let knowledgeConceptSet: Set<string> | null = null;
+    let matchedKnowledgeKeys: string[] = [];
+    if (!segVague && segWords >= kWordFloor) {
       const pKnowledge = checkKnowledgePointMatches(trimmed, knowledgePoints, modelAnswer);
       const pTerms = countSyllabusTerms(trimmed.toLowerCase());
       const pCalc = checkCalculationAccuracy(trimmed, input.questionPrompt, input.caseContext, modelAnswer);
+      const validPoint = looksLikeValidCambridgeKnowledgePoint(trimmed);
       const detK = pCalc.isCalculation
         ? pCalc.matchedOutputs >= 1 || pCalc.hasWorking
-        : pKnowledge.matchedCount >= 1 || pKnowledge.domainOverlapCount >= 1 || pTerms >= 1;
-      const llmK = qwenAllowsK && segWords >= minWordsK;
+        : pKnowledge.matchedCount >= 1 ||
+          pKnowledge.domainOverlapCount >= 1 ||
+          pTerms >= 1 ||
+          validPoint;
+      const llmK = qwenAllowsK && segWords >= 2;
       if (detK || llmK) k = 1;
+
+      knowledgeSignature = extractKnowledgeSignature(trimmed);
+      knowledgeConceptSet = extractConceptSet(trimmed);
+      matchedKnowledgeKeys = pKnowledge.matchedPoints
+        .map((point) => normalizeKnowledgeKey(point))
+        .filter(Boolean);
     }
 
-    // AO2 [App] (max 1 per segment, strictly isolated to this segment)
+    // Anti-Repetition: a repeated syllabus point earns K:0, App:0, An:0 for that paragraph.
+    if (k === 1 && ledger) {
+      const repeated =
+        knowledgeSignature !== null &&
+        knowledgeConceptSet !== null &&
+        isKnowledgePointRepeated(
+          knowledgeSignature,
+          knowledgeConceptSet,
+          matchedKnowledgeKeys,
+          ledger
+        );
+
+      if (repeated) {
+        return {
+          k: 0,
+          app: 0,
+          an: 0,
+          total: 0,
+          isDuplicate: true,
+          knowledgeRepetition: true,
+          foundAppWords: [],
+        };
+      }
+
+      recordKnowledgeCredit(
+        ledger,
+        knowledgeSignature,
+        knowledgeConceptSet ?? new Set<string>(),
+        matchedKnowledgeKeys
+      );
+    }
+
+    // AO2 [App] (max 1 per segment, strictly isolated to this segment).
+    // Every App:1 must use at least one fresh case detail not already credited for App in an earlier paragraph.
     let app: 0 | 1 = 0;
     let foundAppWords: string[] = [];
+    let appRepetition = false;
     if (k === 1 && rubric.ao2Max > 0) {
       if (requiresApp) {
         const pApp = detectCaseContext(trimmed, ao2ContextSet);
         foundAppWords = pApp.foundWords;
-        if (pApp.foundWords.length >= 1 && segWords >= minWordsApp) {
+        const freshAppWords = appLedger ? findFreshAppDetails(foundAppWords, appLedger) : foundAppWords;
+        if (foundAppWords.length >= 1 && freshAppWords.length === 0) {
+          appRepetition = true;
+        } else if (foundAppWords.length >= 1 && segWords >= minWordsApp) {
           app = 1;
+          if (appLedger) {
+            for (const word of foundAppWords) {
+              const key = normalizeKnowledgeKey(word);
+              if (key) appLedger.add(key);
+            }
+          }
         }
       } else if (segWords >= minWordsApp + 2) {
         app = 1;
       }
     }
 
-    // AO3 [An] (max 1 per segment, strictly isolated to this segment)
+    // AO3 [An] (max 1 per segment) — strict: ONLY a clear cause-and-effect chain that explains an
+    // actual business consequence (cash flow, costs, risk, efficiency, profit, decision-making).
     let an: 0 | 1 = 0;
+    let noBusinessConsequence = false;
+    let analysisReason: BusinessConsequenceCheck["reason"] | undefined;
     if (k === 1 && rubric.ao3Max > 0) {
-      const pGuard = hasAo3CausalConnectiveAndMechanism(trimmed);
+      const consequenceCheck = hasClearBusinessConsequenceChain(trimmed);
+      analysisReason = consequenceCheck.reason;
       const pCausal = scanCausalAnalysis(trimmed);
       const p2Scan = scanPaper2CausalChains(trimmed);
       const hasCausalStep =
@@ -2541,12 +2996,24 @@ export async function evaluateStudentEssay(
         p2Scan.singleStepReasons >= 1 ||
         pCausal.strongChains >= 1 ||
         pCausal.basicReasons >= 1;
-      if (pGuard.passed && hasCausalStep && segWords >= minWordsAn) {
+      if (consequenceCheck.passed && hasCausalStep && segWords >= minWordsAn) {
         an = 1;
+      } else {
+        noBusinessConsequence = true;
       }
     }
 
-    return { k, app, an, total: k + app + an, isDuplicate: false, foundAppWords };
+    return {
+      k,
+      app,
+      an,
+      total: k + app + an,
+      isDuplicate: false,
+      foundAppWords,
+      appRepetition,
+      noBusinessConsequence,
+      analysisReason,
+    };
   };
 
   type SegmentBreakdownMeta = {
@@ -2598,26 +3065,48 @@ export async function evaluateStudentEssay(
   const buildCritiqueForBodyPara = (
     label: string,
     seg: string,
-    res: { k: 0 | 1; app: 0 | 1; an: 0 | 1; total: number; isDuplicate: boolean; foundAppWords: string[] },
+    res: IsolatedSegmentResult,
     needsApp: boolean,
     needsAn: boolean,
     aiCritique?: string
   ): string => {
     if (!seg.trim()) return `${label} was not provided.`;
-    if (res.isDuplicate) return `${label} repeated an earlier paragraph; scored 0 under anti-halo rules.`;
-    if (res.k === 0) return `Missing valid Cambridge 0264 syllabus knowledge point inside this paragraph.`;
-    const missing: string[] = [];
-    if (needsApp && res.app === 0) missing.push("case study application inside this paragraph");
-    if (needsAn && res.an === 0) missing.push("cause-and-effect analysis chain inside this paragraph");
-    if (missing.length === 0) {
+    if (res.isDuplicate || res.knowledgeRepetition) {
+      return `${label} repeated a syllabus point already credited in an earlier paragraph — K:0, App:0 and An:0 withheld under the Anti-Repetition rule.`;
+    }
+    if (res.k === 0) {
+      return `Missing valid Cambridge 0264 syllabus knowledge point inside this paragraph (K:0).`;
+    }
+
+    const notes: string[] = [];
+    if (needsApp && res.app === 0) {
+      notes.push(
+        res.appRepetition
+          ? "App:0 withheld — this paragraph reuses a case-study fact/figure already credited in an earlier paragraph; App:1 requires a fresh, uncredited case detail."
+          : "App:0 withheld — no concrete case-study detail inside this paragraph."
+      );
+    }
+    if (needsAn && res.an === 0) {
+      notes.push(
+        res.noBusinessConsequence
+          ? "An:0 withheld — no clear cause-and-effect chain explaining an actual business consequence (cash flow, costs, risk, efficiency, profit, or decision-making); restating the point or summarising case facts is not analysis."
+          : "An:0 withheld — missing a cause-and-effect analysis chain inside this paragraph."
+      );
+    }
+    if (notes.length === 0) {
       return aiCritique && aiCritique.length >= 10
         ? aiCritique
         : `Awarded full marks inside this isolated paragraph${res.foundAppWords.length ? ` (applied: ${res.foundAppWords.slice(0, 2).join(", ")})` : ""}.`;
     }
-    return `Credited Knowledge, but missing ${missing.join(" and ")} inside this quote.`;
+    const credited = [res.k ? "K" : "", res.app ? "App" : ""].filter(Boolean).join(" + ");
+    return `Credited ${credited || "no marks"}; ${notes.join(" ")}`;
   };
 
-  const computePaper1EightMarkIsolated = (aiAudit?: QwenParagraphAuditResult) => {
+  const computePaper1EightMarkIsolated = (
+    aiAudit: QwenParagraphAuditResult | undefined,
+    knowledgeLedger: KnowledgeCreditLedger,
+    appDetailLedger: Set<string>
+  ) => {
     const paragraphs = responseSegments;
 
     let bodyPara1 = "";
@@ -2654,11 +3143,15 @@ export async function evaluateStudentEssay(
       minWordsK: 6,
       minWordsApp: 8,
       minWordsAn: 12,
+      knowledgeLedger,
+      appDetailLedger,
     });
     const p2Raw = evaluateIsolatedSegment(bodyPara2, bodyPara1 ? [bodyPara1] : [], (aiP2?.k_score ?? 0) >= 1, {
       minWordsK: 6,
       minWordsApp: 8,
       minWordsAn: 12,
+      knowledgeLedger,
+      appDetailLedger,
     });
 
     const p1 = { ...p1Raw, isDuplicateOfP1: false };
@@ -2803,8 +3296,11 @@ export async function evaluateStudentEssay(
 
   // Strict Paper 1 2-mark, 4-mark, 6-mark, and 8-mark Scoring Engine (Total = sum(p.subtotal))
   const computeCalibratedPaper1Scores = (aiAudit?: QwenParagraphAuditResult) => {
+    const knowledgeLedger = createKnowledgeCreditLedger();
+    const appDetailLedger = new Set<string>();
+
     if (isPaper1EightMark) {
-      return computePaper1EightMarkIsolated(aiAudit);
+      return computePaper1EightMarkIsolated(aiAudit, knowledgeLedger, appDetailLedger);
     }
 
     const aiParas = aiAudit?.paragraphs || [];
@@ -2864,7 +3360,10 @@ export async function evaluateStudentEssay(
 
       if (responseSegments.length <= 1 && !requiresTwoSeparatePoints) {
         const aiP1 = matchAiParagraphAudit(seg1, 0, aiAudit, "body_point");
-        const p1Raw = evaluateIsolatedSegment(seg1, [], (aiP1?.k_score ?? 0) >= 1, { minWordsK: 3 });
+        const p1Raw = evaluateIsolatedSegment(seg1, [], (aiP1?.k_score ?? 0) >= 1, {
+          minWordsK: 3,
+          knowledgeLedger,
+        });
         const hasTwoDefinitionComponents =
           !vagueFillerOnly &&
           p1Raw.k === 1 &&
@@ -2928,8 +3427,16 @@ export async function evaluateStudentEssay(
 
       const aiP1 = matchAiParagraphAudit(seg1, 0, aiAudit, "body_point");
       const aiP2 = matchAiParagraphAudit(seg2, 1, aiAudit, "body_point");
-      const p1Raw = evaluateIsolatedSegment(seg1, [], (aiP1?.k_score ?? 0) >= 1, { minWordsK: 2 });
-      const p2Raw = evaluateIsolatedSegment(seg2, seg1 ? [seg1] : [], (aiP2?.k_score ?? 0) >= 1, { minWordsK: 2 });
+      const p1Raw = evaluateIsolatedSegment(seg1, [], (aiP1?.k_score ?? 0) >= 1, {
+        minWordsK: 2,
+        knowledgeLedger,
+        appDetailLedger,
+      });
+      const p2Raw = evaluateIsolatedSegment(seg2, seg1 ? [seg1] : [], (aiP2?.k_score ?? 0) >= 1, {
+        minWordsK: 2,
+        knowledgeLedger,
+        appDetailLedger,
+      });
       const p1 = { k: p1Raw.k, app: 0 as 0 | 1, an: 0 as 0 | 1, total: p1Raw.k, isDuplicateOfP1: false, foundAppWords: [] as string[] };
       const p2 = { k: p2Raw.k, app: 0 as 0 | 1, an: 0 as 0 | 1, total: p2Raw.k, isDuplicateOfP1: p2Raw.isDuplicate, foundAppWords: [] as string[] };
 
@@ -3006,8 +3513,18 @@ export async function evaluateStudentEssay(
       const seg2 = responseSegments[1] || "";
       const aiP1 = matchAiParagraphAudit(seg1, 0, aiAudit, "body_point");
       const aiP2 = matchAiParagraphAudit(seg2, 1, aiAudit, "body_point");
-      const p1Raw = evaluateIsolatedSegment(seg1, [], (aiP1?.k_score ?? 0) >= 1, { minWordsK: 4, minWordsApp: 5 });
-      const p2Raw = evaluateIsolatedSegment(seg2, seg1 ? [seg1] : [], (aiP2?.k_score ?? 0) >= 1, { minWordsK: 4, minWordsApp: 5 });
+      const p1Raw = evaluateIsolatedSegment(seg1, [], (aiP1?.k_score ?? 0) >= 1, {
+        minWordsK: 4,
+        minWordsApp: 5,
+        knowledgeLedger,
+        appDetailLedger,
+      });
+      const p2Raw = evaluateIsolatedSegment(seg2, seg1 ? [seg1] : [], (aiP2?.k_score ?? 0) >= 1, {
+        minWordsK: 4,
+        minWordsApp: 5,
+        knowledgeLedger,
+        appDetailLedger,
+      });
 
       const p1 = { k: p1Raw.k, app: p1Raw.app, an: 0 as 0 | 1, total: p1Raw.k + p1Raw.app, isDuplicateOfP1: false, foundAppWords: p1Raw.foundAppWords };
       const p2 = { k: p2Raw.k, app: p2Raw.app, an: 0 as 0 | 1, total: p2Raw.k + p2Raw.app, isDuplicateOfP1: p2Raw.isDuplicate, foundAppWords: p2Raw.foundAppWords };
@@ -3095,11 +3612,15 @@ export async function evaluateStudentEssay(
         minWordsK: 5,
         minWordsApp: 7,
         minWordsAn: 10,
+        knowledgeLedger,
+        appDetailLedger,
       });
       const p2Raw = evaluateIsolatedSegment(seg2, seg1 ? [seg1] : [], (aiP2?.k_score ?? 0) >= 1, {
         minWordsK: 5,
         minWordsApp: 7,
         minWordsAn: 10,
+        knowledgeLedger,
+        appDetailLedger,
       });
 
       const p1 = { ...p1Raw, isDuplicateOfP1: false };
@@ -3860,6 +4381,8 @@ export async function evaluatePaper2Answer(
     idx: number,
     seenSegments: string[],
     role: "body_point" | "option",
+    knowledgeLedger: KnowledgeCreditLedger,
+    appDetailLedger: Set<string>,
     aiPara?: ParagraphAuditItem
   ): ParagraphAuditItem => {
     const trimmed = segText.trim();
@@ -3902,9 +4425,12 @@ export async function evaluatePaper2Answer(
     const segWords = trimmed.split(/\s+/).filter(Boolean).length;
     const segVague = isPureVagueFillerAnswer(trimmed);
 
-    // Knowledge (isolated to THIS quote)
+    // Knowledge (isolated to THIS quote) — generous: ANY valid 0264 point earns K:1 immediately.
     let kScore = 0;
-    if (!segVague && segWords >= 5) {
+    let knowledgeSignature: Set<string> | null = null;
+    let knowledgeConceptSet: Set<string> | null = null;
+    let matchedKnowledgeKeys: string[] = [];
+    if (!segVague && segWords >= 3) {
       const pKnowledge = checkKnowledgePointMatches(trimmed, msKps, modelAnswer);
       const pTerms = countSyllabusTerms(trimmed.toLowerCase());
       const pCalc = checkCalculationAccuracy(
@@ -3914,16 +4440,67 @@ export async function evaluatePaper2Answer(
         modelAnswer,
         JSON.stringify(markScheme || {})
       );
+      const validPoint = looksLikeValidCambridgeKnowledgePoint(trimmed);
       const detK = pCalc.isCalculation
         ? pCalc.matchedOutputs >= 1 || pCalc.hasWorking
-        : pKnowledge.matchedCount >= 1 || pKnowledge.domainOverlapCount >= 1 || pTerms >= 1;
-      const llmK = (aiPara?.k_score ?? 0) >= 1 && segWords >= 5;
+        : pKnowledge.matchedCount >= 1 ||
+          pKnowledge.domainOverlapCount >= 1 ||
+          pTerms >= 1 ||
+          validPoint;
+      const llmK = (aiPara?.k_score ?? 0) >= 1 && segWords >= 2;
       if (detK || llmK) kScore = 1;
+
+      knowledgeSignature = extractKnowledgeSignature(trimmed);
+      knowledgeConceptSet = extractConceptSet(trimmed);
+      matchedKnowledgeKeys = pKnowledge.matchedPoints
+        .map((point) => normalizeKnowledgeKey(point))
+        .filter(Boolean);
     }
 
-    // Application (strictly isolated to THIS quote — zero carryover from P1)
+    // Anti-Repetition: repeated syllabus point => K:0, App:0, An:0 for this paragraph.
+    if (kScore === 1) {
+      const repeated =
+        knowledgeSignature !== null &&
+        knowledgeConceptSet !== null &&
+        isKnowledgePointRepeated(
+          knowledgeSignature,
+          knowledgeConceptSet,
+          matchedKnowledgeKeys,
+          knowledgeLedger
+        );
+
+      if (repeated) {
+        return {
+          paragraph_number: idx + 1,
+          role,
+          isolated_quote: trimmed,
+          k_score: 0,
+          app_score: 0,
+          an_score: 0,
+          eval_score: 0,
+          subtotal: 0,
+          max_subtotal: 3,
+          critique:
+            "Repeated a syllabus point already credited in an earlier paragraph — K:0, App:0 and An:0 withheld under the Anti-Repetition rule.",
+          is_duplicate: true,
+          app_words_found: [],
+          has_detailed_an: false,
+        };
+      }
+
+      recordKnowledgeCredit(
+        knowledgeLedger,
+        knowledgeSignature,
+        knowledgeConceptSet ?? new Set<string>(),
+        matchedKnowledgeKeys
+      );
+    }
+
+    // Application (strictly isolated to THIS quote — zero carryover from P1).
+    // Every App:1 must use a fresh, previously uncredited case detail.
     let appScore = 0;
     let foundAppWords: string[] = [];
+    let appRepetition = false;
     if (kScore === 1) {
       if (effectiveAppWords.length > 0) {
         const pApp = detectCaseContext(trimmed, {
@@ -3932,18 +4509,29 @@ export async function evaluatePaper2Answer(
           ao2Max,
         });
         foundAppWords = pApp.foundWords;
-        if (pApp.foundWords.length >= 1 && segWords >= 6) {
+        const freshAppWords = findFreshAppDetails(foundAppWords, appDetailLedger);
+        if (foundAppWords.length >= 1 && freshAppWords.length === 0) {
+          appRepetition = true;
+        } else if (foundAppWords.length >= 1 && segWords >= 6) {
           appScore = 1;
+          for (const word of foundAppWords) {
+            const key = normalizeKnowledgeKey(word);
+            if (key) appDetailLedger.add(key);
+          }
         }
       } else if (segWords >= 8) {
         appScore = 1;
       }
     }
 
-    // Analysis & Detailed-An Depth (strictly isolated to THIS quote)
+    // Analysis & Detailed-An Depth (strictly isolated to THIS quote) — strict business-consequence chain.
     let anScore = 0;
     let hasDetailedAn = false;
+    let noBusinessConsequence = false;
+    let analysisReason: BusinessConsequenceCheck["reason"] | undefined;
     if (kScore === 1) {
+      const consequenceCheck = hasClearBusinessConsequenceChain(trimmed);
+      analysisReason = consequenceCheck.reason;
       const pGuard = hasAo3CausalConnectiveAndMechanism(trimmed);
       const p2SegScan = scanPaper2CausalChains(trimmed);
       const segCausal = scanCausalAnalysis(trimmed);
@@ -3957,7 +4545,7 @@ export async function evaluatePaper2Answer(
         segCausal.strongChains >= 1 ||
         segCausal.basicReasons >= 1 ||
         ((aiPara?.an_score ?? 0) >= 1 && segWords >= 12);
-      if ((pGuard.passed || hasValidatedScan) && hasCausalSignal && segWords >= 10) {
+      if (consequenceCheck.passed && hasCausalSignal && segWords >= 10) {
         anScore = 1;
         const twoSidedOrOpImpact =
           p2SegScan.validatedChains >= 1 ||
@@ -3968,6 +4556,8 @@ export async function evaluatePaper2Answer(
           (pDetail?.hasTwoSidedContrast && (pDetail.proHasCausal || pDetail.conHasCausal)) ||
           (segWords >= 22 && pGuard.connectivesFound.length >= 1 && pGuard.mechanismsFound.length >= 2);
         hasDetailedAn = Boolean(twoSidedOrOpImpact);
+      } else {
+        noBusinessConsequence = true;
       }
     }
 
@@ -3983,8 +4573,22 @@ export async function evaluatePaper2Answer(
           ? aiPara.critique
           : `Strong ${hasDetailedAn ? "detailed " : ""}K + App + An inside this paragraph${foundAppWords.length ? ` (${foundAppWords.slice(0, 2).join(", ")})` : ""}.`
         : kScore === 0
-        ? "Missing valid Cambridge 0264 syllabus knowledge point in this paragraph."
-        : `Credited ${[kScore ? "K" : "", appScore ? "App" : "", anScore ? "An" : ""].filter(Boolean).join(" + ")}; missing ${missing.join(" and ")}.`;
+        ? "Missing valid Cambridge 0264 syllabus knowledge point in this paragraph (K:0)."
+        : [
+            `Credited ${[kScore ? "K" : "", appScore ? "App" : "", anScore ? "An" : ""].filter(Boolean).join(" + ")}.`,
+            appScore === 0 && appRepetition
+              ? "App:0 withheld — this paragraph reuses a case-study fact/figure already credited in an earlier paragraph; App:1 requires a fresh, uncredited case detail."
+              : appScore === 0
+              ? "App:0 withheld — no concrete case-study detail inside this paragraph."
+              : "",
+            anScore === 0 && noBusinessConsequence
+              ? "An:0 withheld — no clear cause-and-effect chain explaining an actual business consequence (cash flow, costs, risk, efficiency, profit, or decision-making); restating the point or summarising case facts is not analysis."
+              : anScore === 0
+              ? "An:0 withheld — missing a cause-and-effect analysis chain inside this paragraph."
+              : "",
+          ]
+            .filter(Boolean)
+            .join(" ");
 
     return {
       paragraph_number: idx + 1,
@@ -4012,6 +4616,8 @@ export async function evaluatePaper2Answer(
     // =========================================================================
     if (markValue === 8) {
       const seenSegments: string[] = [];
+      const knowledgeLedger = createKnowledgeCreditLedger();
+      const appDetailLedger = new Set<string>();
       const auditedParagraphs: ParagraphAuditItem[] = [];
 
       const segmentsToAudit = p2Segments.length > 0 ? p2Segments : [answer];
@@ -4060,7 +4666,15 @@ export async function evaluatePaper2Answer(
           return;
         }
 
-        const audited = auditPaper2BodyParagraph(segText, idx, seenSegments, "body_point", aiPara);
+        const audited = auditPaper2BodyParagraph(
+          segText,
+          idx,
+          seenSegments,
+          "body_point",
+          knowledgeLedger,
+          appDetailLedger,
+          aiPara
+        );
         if (!audited.is_duplicate && audited.isolated_quote) {
           seenSegments.push(audited.isolated_quote);
         }
@@ -4219,9 +4833,19 @@ export async function evaluatePaper2Answer(
     const conclusionRawPara = hasExplicitConclusionPara ? lastText : "";
 
     const seenOptions: string[] = [];
+    const knowledgeLedger = createKnowledgeCreditLedger();
+    const appDetailLedger = new Set<string>();
     const auditedOptionParas: ParagraphAuditItem[] = optionRawParas.map((seg, idx) => {
       const aiPara = matchAiPara(seg, idx, aiAudit, false);
-      const audited = auditPaper2BodyParagraph(seg, idx, seenOptions, "option", aiPara);
+      const audited = auditPaper2BodyParagraph(
+        seg,
+        idx,
+        seenOptions,
+        "option",
+        knowledgeLedger,
+        appDetailLedger,
+        aiPara
+      );
       if (!audited.is_duplicate && audited.isolated_quote) {
         seenOptions.push(audited.isolated_quote);
       }

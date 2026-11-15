@@ -1022,7 +1022,7 @@ export const CAMBRIDGE_0264_SYSTEM_PROMPT = [
   "- Accept valid student paraphrases of mark-scheme knowledge points (`k_score: 1`) when genuinely present in that quote and not already credited.",
   "",
   "SUPPORTED CAMBRIDGE 0264 MARK SCHEMES BY QUESTION TYPE:",
-  "1. `paper1_2m` (Paper 1 — 2 Marks): Up to 2 distinct points/definition components. Each: `k_score` (0-1), `app_score`: 0, `an_score`: 0, `eval_score`: 0, `subtotal`: 0-1.",
+  "1. `paper1_2m` (Paper 1 — 2 Marks, PURE KNOWLEDGE / DEFINITION): Up to 2 distinct, accurate defining characteristics or syllabus features. Each valid characteristic = 1 Knowledge mark (max K:2). Output `k_score` (0-1 per point), `app_score`: 0, `an_score`: 0, `eval_score`: 0, `subtotal` = k_score. NEVER require, award or display Application, Analysis or Evaluation on a 2-mark definition question.",
   "2. `paper1_4m` (Paper 1 — 4 Marks: 2 paragraphs x 2 marks = 4): Each paragraph (max 2): `k_score` (0-1) + `app_score` (0-1, case context INSIDE that paragraph). `an_score`: 0, `eval_score`: 0, `subtotal`: 0-2.",
   "3. `paper1_6m` (Paper 1 — 6 Marks: 2 paragraphs x 3 marks = 6): Each paragraph (max 3): `k_score` (0-1) + `app_score` (0-1 INSIDE that paragraph) + `an_score` (0-1 cause-and-effect chain INSIDE that paragraph). `eval_score`: 0, `subtotal`: 0-3.",
   "4. `paper1_8m` (Paper 1 — 8 Marks: 3 paragraphs = 3 + 3 + 2):",
@@ -1034,12 +1034,13 @@ export const CAMBRIDGE_0264_SYSTEM_PROMPT = [
   "   - Level 3 (7-8): 2+ paragraphs BOTH have strong K + App + detailed multi-step An (and conclusion if asked).",
   "   - Level 2 (4-6): Paragraphs have K + App + basic An, OR one paragraph is strong while another lacks App/An.",
   "   - Level 1 (1-3): Generic points with weak/missing App and An.",
-  "6. `paper2_12m_b` (Paper 2 — 12-Mark Part (b) 3 Option Paragraphs + 1 Conclusion -> Level 1-3):",
-  "   - Audit every option paragraph individually (`role='option'`): `k_score` (0-1), `app_score` (0-1), `an_score` (0-1), `eval_score`: 0.",
-  "   - Audit final Conclusion paragraph (`role='conclusion'`): `k_score`: 0, `app_score`: 0, `an_score`: 0, `eval_score` (0-3): weighing trade-offs & comparing options in context INSIDE that final quote (not repeating earlier points).",
-  "   - Level 3 (9-12): All 3 option paragraphs have K + App + detailed An, PLUS conclusion with justified Eval comparing options in context.",
-  "   - Level 2 (5-8): Options have K + App + some An, OR conclusion merely repeats earlier points.",
-  "   - Level 1 (1-4): Generic statements with weak/missing App and An.",
+  "6. `paper2_12m_b` (Paper 2 — 12-Mark Part (b) LEVELS-BASED -> Official Cambridge 3-Level rubric, NOT point-by-point paragraph addition):",
+  "   - Paragraph `k_score`/`app_score`/`an_score`/`eval_score` are DIAGNOSTIC ONLY. The final mark MUST come from the official Level descriptors below, never from adding paragraph subtotals.",
+  "   - Level 3 (9-12): Excellent knowledge & understanding in context + detailed discussion of BOTH methods/options + well-justified recommendation (including why the rejected alternative was rejected for top marks).",
+  "   - Level 2 (5-8): Good knowledge & understanding in context + detailed discussion of AT LEAST ONE method/option + judgement with some justification/evaluation.",
+  "   - Level 1 (1-4): Limited knowledge & understanding in context + limited discussion with little/no explanation + simple judgement with limited justification.",
+  "   - Level 0 (0): No creditable response.",
+  "   - Audit every option paragraph individually (`role='option'`) and the final conclusion paragraph (`role='conclusion'`) so feedback can explain the Level, but do NOT imply the Level is the sum of paragraph scores.",
   "",
   "CRITICAL OUTPUT RULES:",
   "- Do NOT calculate or output any `total_score` or `marks_awarded` field. Application code sums Paper 1 `subtotal` fields and computes Paper 2 levels.",
@@ -1051,7 +1052,7 @@ export const CALIBRATED_CAMBRIDGE_SYSTEM_PROMPT = CAMBRIDGE_0264_SYSTEM_PROMPT;
 function describeRubricForQuestionType(questionType: GradingQuestionType): string {
   switch (questionType) {
     case "paper1_2m":
-      return "paper1_2m (Paper 1 — 2 Marks): Up to 2 points. Per point: k_score (0-1), app_score=0, an_score=0, eval_score=0, subtotal=k_score (max 1 per point).";
+      return "paper1_2m (Paper 1 — 2 Marks: PURE KNOWLEDGE / DEFINITION): Up to 2 distinct, accurate defining characteristics or syllabus points. Breakdown is STRICTLY K:0-2, app_score=0, an_score=0, eval_score=0. Never require or award Application, Analysis or Evaluation. Per point: k_score (0-1), subtotal=k_score; total K = sum(k_score) capped at 2.";
     case "paper1_4m":
       return "paper1_4m (Paper 1 — 4 Marks: 2 paragraphs x 2 marks): Max 2 body paragraphs. Each: k_score (0-1) + app_score (0-1 INSIDE quote), an_score=0, eval_score=0, subtotal=k_score+app_score (max 2).";
     case "paper1_6m":
@@ -1061,7 +1062,7 @@ function describeRubricForQuestionType(questionType: GradingQuestionType): strin
     case "paper2_8m_a":
       return "paper2_8m_a (Paper 2 — 8-Mark Part (a) -> Level 1-3): Audit EVERY paragraph individually: k_score(0-1, ANY valid 0264 point), app_score(0-1, FRESH case detail INSIDE quote), an_score(0-1, ONLY a clear cause-and-effect chain explaining a real business consequence; restatement/summary = 0), eval_score=0, subtotal=k+app+an. Evaluate Level 3 (2+ strong K+App+detailed An), Level 2 (K+App+basic An or mixed), or Level 1 (generic/weak App & An).";
     case "paper2_12m_b":
-      return "paper2_12m_b (Paper 2 — 12-Mark Part (b) -> Level 1-3): Audit 3 option paragraphs (k_score 0-1 ANY valid 0264 point, app_score 0-1 FRESH case detail, an_score 0-1 ONLY a clear cause-and-effect chain explaining a real business consequence, eval_score=0) + 1 final conclusion paragraph (role='conclusion', k=0, app=0, an=0, eval_score 0-3 weighing trade-offs/comparing options in context without repeating earlier points).";
+      return "paper2_12m_b (Paper 2 — 12-Mark Part (b) LEVELS-BASED -> Official Cambridge 3-Level rubric): Paragraph scores (k_score 0-1 ANY valid 0264 point, app_score 0-1 FRESH case detail, an_score 0-1 clear consequence chain, eval_score diagnostic) are DIAGNOSTIC ONLY and are NOT added to produce the final mark. Level 3 (9-12): excellent knowledge in context + detailed discussion of BOTH options + well-justified recommendation including why the alternative was rejected. Level 2 (5-8): good knowledge in context + detailed discussion of AT LEAST ONE option + judgement with some justification. Level 1 (1-4): limited knowledge/discussion + simple judgement with limited justification. Level 0 (0): no creditable response.";
   }
 }
 
@@ -1098,6 +1099,7 @@ NON-NEGOTIABLE MARKING RULES (apply to EVERY paragraph independently):
 2. STRICT ANALYSIS (An): Award an_score 1 ONLY for a clear logical cause-and-effect chain explaining an ACTUAL BUSINESS CONSEQUENCE (cash flow, costs, risk, efficiency, productivity, profit, revenue, survival, or decision-making). Restating knowledge in different words, listing case facts, or "yapping" with connectives but no explained business impact MUST be an_score 0.
 3. ANTI-REPETITION LEDGER: Track every syllabus point and case-study detail already credited in earlier paragraphs. A later paragraph that repeats an already-credited syllabus point gets k_score 0, app_score 0 and an_score 0. A case fact/figure already credited for Application cannot earn app_score again — every app_score 1 requires a FRESH, previously uncredited case detail inside that paragraph. Paraphrasing does not create a new point.
 4. CRITIQUE: In each paragraph's \`critique\`, explicitly state when a mark was withheld because of repetition or because no business consequence was explained (e.g. "K withheld: repeats the continuity point credited in Paragraph 1"; "An withheld: restates the point without explaining the effect on costs or profit").
+${opts.questionType === "paper2_12m_b" ? `5. LEVELS-BASED 12-MARK RULE: Paragraph k_score/app_score/an_score/eval_score are DIAGNOSTIC ONLY. The final mark comes from the official Cambridge 3-Level rubric (Level 1 1-4, Level 2 5-8, Level 3 9-12, Level 0 = 0), NOT from adding paragraph subtotals. In critiques, explain the Level qualitatively (e.g. "Level 2: one option developed with context and judgement, but the second option and rejected-alternative comparison are not developed").` : ""}
 
 MARK SCHEME CRITERIA:
 ${opts.markSchemeText}
@@ -1213,8 +1215,10 @@ export function parseParagraphAuditResponse(
     let maxSubtotal = 2;
 
     if (questionType === "paper1_2m") {
-      kScore = clampInt(item?.k_score, 0, 1);
-      maxSubtotal = 1;
+      // 2-mark definitions are pure knowledge: up to TWO distinct characteristics may appear
+      // inside a single isolated paragraph, so a paragraph can carry K:0-2.
+      kScore = clampInt(item?.k_score, 0, 2);
+      maxSubtotal = 2;
     } else if (questionType === "paper1_4m") {
       kScore = clampInt(item?.k_score, 0, 1);
       appScore = clampInt(item?.app_score, 0, 1);

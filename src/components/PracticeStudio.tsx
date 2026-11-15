@@ -874,6 +874,11 @@ export function PracticeStudio({
 
   const wordCount = studentAnswer.trim() ? studentAnswer.trim().split(/\s+/).length : 0;
   const isBookmarked = bookmarkedIds.includes(currentActiveId);
+  // Paper 1 2-mark definitions are pure knowledge: K only, never App/An/Eval.
+  const isTwoMarkKnowledgeOnly = Boolean(
+    evaluationResult &&
+      (evaluationResult.maxMarks === 2 || evaluationResult.questionType === "paper1_2m")
+  );
 
   return (
     <div className="study-page">
@@ -1957,7 +1962,7 @@ export function PracticeStudio({
           </div>
 
           {/* Rule Enforcement Status Cards */}
-          {evaluationResult.ruleEnforcement && (
+          {evaluationResult.ruleEnforcement && !isTwoMarkKnowledgeOnly && (
             <div className="p-4 bg-slate-50 dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 space-y-2 text-xs">
               <strong className="text-slate-900 dark:text-slate-100 block font-mono text-[11px] uppercase tracking-wider">
                 Website Code Rules Enforcement Audit:
@@ -2048,7 +2053,11 @@ export function PracticeStudio({
           )}
 
           {/* Assessment Objectives Breakdown (AO1, AO2, AO3, AO4) */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 font-mono text-xs">
+          <div
+            className={`grid gap-3 font-mono text-xs ${
+              isTwoMarkKnowledgeOnly ? "grid-cols-1" : "grid-cols-2 sm:grid-cols-4"
+            }`}
+          >
             <div className="p-3 bg-slate-50 dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800">
               <span className="text-[10px] text-slate-500 block">AO1 Knowledge</span>
               <strong className="text-lg text-slate-800 dark:text-slate-200">
@@ -2059,6 +2068,7 @@ export function PracticeStudio({
               </p>
             </div>
 
+            {!isTwoMarkKnowledgeOnly && (
             <div
               className={`p-3 rounded-xl border ${
                 evaluationResult.ruleEnforcement?.ao2CappedToZero ||
@@ -2114,7 +2124,9 @@ export function PracticeStudio({
                 {evaluationResult.aoBreakdown.ao2.feedback}
               </p>
             </div>
+            )}
 
+            {!isTwoMarkKnowledgeOnly && (
             <div className="p-3 bg-amber-50 dark:bg-amber-950/40 rounded-xl border border-amber-200 dark:border-amber-900">
               <span className="text-[10px] text-amber-500 block">AO3 Analysis</span>
               <strong className="text-lg text-amber-800 dark:text-amber-200">
@@ -2124,7 +2136,9 @@ export function PracticeStudio({
                 {evaluationResult.aoBreakdown.ao3.feedback}
               </p>
             </div>
+            )}
 
+            {!isTwoMarkKnowledgeOnly && (
             <div
               className={`p-3 rounded-xl border ${
                 evaluationResult.aoBreakdown.ao4.max === 0
@@ -2183,6 +2197,7 @@ export function PracticeStudio({
                 {evaluationResult.aoBreakdown.ao4.feedback}
               </p>
             </div>
+            )}
           </div>
 
           {/* Anti-Halo Paragraph Audit Breakdown */}
@@ -2229,7 +2244,11 @@ export function PracticeStudio({
                       </div>
 
                       <div className="flex flex-wrap items-center gap-2 font-mono text-[11px]">
-                        {p.role === "conclusion" ? (
+                        {isTwoMarkKnowledgeOnly ? (
+                          <span className="text-slate-700 dark:text-slate-300">
+                            K: {p.k_score}/{p.max_subtotal ?? 2}
+                          </span>
+                        ) : p.role === "conclusion" ? (
                           <span className="text-slate-700 dark:text-slate-300">
                             Eval: {p.eval_score ?? 0}/{p.max_subtotal ?? 2}
                           </span>

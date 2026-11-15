@@ -34,6 +34,7 @@ import {
   evaluatePaper2Answer,
   Paper2EvaluationResult,
 } from "../lib/engine/evaluator";
+import type { ParagraphAuditItem } from "../lib/types";
 import {
   initializeWebLLM,
   isQwenCachedLocally,
@@ -56,6 +57,44 @@ import {
 interface Paper2PracticeViewProps {
   initialScenarioId?: string;
   onOpenStudySpace?: () => void;
+}
+
+/**
+ * Cambridge 0264 12-mark questions are Levels-based. Paragraph cards show qualitative
+ * diagnostic tags only — never K/App/An/Eval or X/Y counters that can sum differently
+ * from the official Level mark.
+ */
+function getTwelveMarkParagraphStatusTags(p: ParagraphAuditItem): string[] {
+  if (p.is_duplicate) return ["Repeated Point — No Additional Credit"];
+
+  if (p.role === "conclusion") {
+    const evalScore = p.eval_score ?? 0;
+    if (evalScore >= 2) return ["Justified Judgement — Weighs Trade-offs"];
+    if (evalScore === 1) return ["Basic Judgement — Weigh Trade-offs"];
+    return ["Needs Contextual Judgement"];
+  }
+
+  const tags: string[] = [];
+  if (p.k_score >= 1 && p.app_score >= 1) tags.push("Knowledge & Context Shown");
+  else if (p.k_score >= 1) tags.push("Knowledge Shown — Needs Case Context");
+  else tags.push("Needs Knowledge");
+
+  if (p.an_score >= 1) {
+    tags.push(p.has_detailed_an ? "Developed Consequence Chain" : "Basic Consequence Chain");
+  } else {
+    tags.push("Needs Consequence Chain");
+  }
+  return tags;
+}
+
+function getTwelveMarkTagClasses(tag: string): string {
+  if (tag.startsWith("Repeated")) {
+    return "bg-rose-100 dark:bg-rose-950/60 text-rose-800 dark:text-rose-200 border-rose-300 dark:border-rose-800";
+  }
+  if (tag.startsWith("Needs")) {
+    return "bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-200 border-amber-300 dark:border-amber-800";
+  }
+  return "bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-200 border-emerald-300 dark:border-emerald-800";
 }
 
 export function Paper2PracticeView({
@@ -512,6 +551,7 @@ export function Paper2PracticeView({
 
   const currentEval = evaluations[currentQuestionIdx];
   const isCurrentQuestionCompleted = completedIndices.includes(currentQuestionIdx);
+  const isTwelveMarkQuestion = activeQuestion.mark_value === 12;
 
   // Render Appendix 2 table nicely if formatted as table
   const renderAppendix2Content = (data: any) => {
@@ -1606,7 +1646,9 @@ export function Paper2PracticeView({
                         Cambridge 0264 Anti-Halo Paragraph Audit
                       </h4>
                       <span className="text-[11px] font-mono text-neutral-500">
-                        Zero carry-over between paragraphs
+                        {isTwelveMarkQuestion
+                          ? "Qualitative diagnostics only — official mark is the Level score above"
+                          : "Zero carry-over between paragraphs"}
                       </span>
                     </div>
 
@@ -1636,26 +1678,41 @@ export function Paper2PracticeView({
                               </span>
                               {p.is_duplicate && (
                                 <span className="px-2 py-0.5 rounded bg-rose-200 dark:bg-rose-900/70 text-rose-900 dark:text-rose-200 font-mono text-[10px] font-bold">
-                                  Duplicate (0 marks)
+                                  {isTwelveMarkQuestion
+                                    ? "Repeated Point — No Additional Credit"
+                                    : "Duplicate (0 marks)"}
                                 </span>
                               )}
                             </div>
 
-                            <div className="flex flex-wrap items-center gap-2 font-mono text-[11px]">
-                              {p.role === "conclusion" ? (
-                                <span className="text-neutral-700 dark:text-neutral-300">
-                                  Eval:{p.eval_score ?? 0}/{p.max_subtotal ?? 3}
+                            {isTwelveMarkQuestion ? (
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                {getTwelveMarkParagraphStatusTags(p).map((tag) => (
+                                  <span
+                                    key={tag}
+                                    className={`px-2 py-0.5 rounded border text-[10px] font-semibold ${getTwelveMarkTagClasses(tag)}`}
+                                  >
+                                    {tag}
+                                  </span>
+                                ))}
+                              </div>
+                            ) : (
+                              <div className="flex flex-wrap items-center gap-2 font-mono text-[11px]">
+                                {p.role === "conclusion" ? (
+                                  <span className="text-neutral-700 dark:text-neutral-300">
+                                    Eval:{p.eval_score ?? 0}/{p.max_subtotal ?? 3}
+                                  </span>
+                                ) : (
+                                  <span className="text-neutral-700 dark:text-neutral-300">
+                                    K:{p.k_score} · App:{p.app_score} · An:{p.an_score}
+                                    {p.has_detailed_an ? "+" : ""}
+                                  </span>
+                                )}
+                                <span className="px-2 py-0.5 rounded bg-[#0F2042] dark:bg-[#38BDF8] text-white dark:text-black font-bold">
+                                  {p.subtotal}/{p.max_subtotal ?? 3}
                                 </span>
-                              ) : (
-                                <span className="text-neutral-700 dark:text-neutral-300">
-                                  K:{p.k_score} · App:{p.app_score} · An:{p.an_score}
-                                  {p.has_detailed_an ? "+" : ""}
-                                </span>
-                              )}
-                              <span className="px-2 py-0.5 rounded bg-[#0F2042] dark:bg-[#38BDF8] text-white dark:text-black font-bold">
-                                {p.subtotal}/{p.max_subtotal ?? 3}
-                              </span>
-                            </div>
+                              </div>
+                            )}
                           </div>
 
                           {p.isolated_quote && (

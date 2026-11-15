@@ -301,6 +301,12 @@ async function runTests() {
   assert.equal(res12.aoBreakdown.ao3.score, 4, `Full two-sided chains + mitigation must unlock AO3 = 4/4, got ${res12.aoBreakdown.ao3.score}`);
   assert.equal(res12.aoBreakdown.ao4?.score, 3, `Expected AO4 = 3/3, got ${res12.aoBreakdown.ao4?.score}`);
   assert.equal(res12.totalScore, 12, `Expected 12/12, got ${res12.totalScore}`);
+  const res12ConclusionAudit = res12.paragraphAudits?.find((p) => p.role === "conclusion");
+  assert.equal(
+    res12ConclusionAudit?.eval_score,
+    res12.aoBreakdown.ao4?.score,
+    "12-mark conclusion paragraph audit must be synced with the final AO4 summary score"
+  );
 
   // 5. Six single-step reasons across 3 options + comparative Recommendation -> AO3 = 3/4, Level 3 (10/12)
   const sixReasonsRes = await evaluatePaper2Answer({
@@ -786,6 +792,36 @@ Overall, I recommend venture capital because avoiding interest on a $1,700,000 l
   });
   assert.equal(p1TwoDupRes.totalScore, 1, `Paper 1 2m duplicate point must cap at 1/2, got ${p1TwoDupRes.totalScore}`);
 
+  // 12a-ii. 2-mark definition = pure knowledge (K:0-2 only, no App/An/Eval display/logic).
+  const p1DefineRes = await evaluateStudentEssay({
+    questionTitle: "Paper 1 Q1(a) (2 marks)",
+    questionPrompt: "Define what is meant by a private limited company (Ltd).",
+    caseContext: BCT_CASE_STEM,
+    marks: 2,
+    rubric: {
+      totalMarks: 2,
+      // Deliberately advertise AO2/AO3/AO4 to prove they are forced off for a 2-mark definition.
+      ao1Max: 2,
+      ao2Max: 1,
+      ao3Max: 1,
+      ao4Max: 1,
+      descriptors: { ao1: ["Definition"], ao2: [], ao3: [] },
+      indicativeContent: ["shares sold to friends/family and not on stock exchange", "limited liability"],
+      sampleStrongPoint: "A private limited company cannot sell shares publicly and gives owners limited liability.",
+    },
+    studentAnswer:
+      "A business that can sell shares to friends and family but not in the stock exchange. The owners have limited liability over their investments.",
+    validAppWords: [],
+    modelAnswer: "A private limited company cannot sell shares publicly and gives owners limited liability.",
+  });
+  assert.equal(p1DefineRes.totalScore, 2, `2-mark definition example must score 2/2, got ${p1DefineRes.totalScore}`);
+  assert.equal(p1DefineRes.aoBreakdown.ao1.score, 2, "2-mark definition must award K:2");
+  assert.equal(p1DefineRes.aoBreakdown.ao2.max, 0, "2-mark definition must never display/require AO2 Application");
+  assert.equal(p1DefineRes.aoBreakdown.ao3.max, 0, "2-mark definition must never display/require AO3 Analysis");
+  assert.equal(p1DefineRes.aoBreakdown.ao4.max, 0, "2-mark definition must never display/require AO4 Evaluation");
+  assert.equal(p1DefineRes.paragraphAudits?.[0]?.app_score, 0, "2-mark definition paragraph card must have App:0");
+  assert.equal(p1DefineRes.paragraphAudits?.[0]?.max_subtotal, 2, "2-mark definition paragraph card must show K out of 2 only");
+
   // 12b. Paper 1 4m (2 + 2 = 4) -> Single point capped at 2/4; Point 2 missing App = 3/4; Full = 4/4
   const p1FourRubric = {
     totalMarks: 4,
@@ -1120,6 +1156,14 @@ BCT should choose Direct technical interviews because confirming specifications 
   });
   assert.ok(!p2TwelveHaloCapRes.level.includes("Level 3"), `Missing App/An on Option 3 must prevent Level 3, got ${p2TwelveHaloCapRes.level}`);
   assert.ok(p2TwelveHaloCapRes.totalScore <= 8, `Missing App/An on Option 3 must cap at <= 8/12, got ${p2TwelveHaloCapRes.totalScore}`);
+  const haloConclusionAudit = p2TwelveHaloCapRes.paragraphAudits?.find((p) => p.role === "conclusion");
+  if (haloConclusionAudit) {
+    assert.equal(
+      haloConclusionAudit.eval_score,
+      p2TwelveHaloCapRes.aoBreakdown.ao4?.score,
+      "12-mark conclusion Eval badge must match the Level-gated AO4 summary score"
+    );
+  }
 
   // 13g. buildParagraphAuditUserPrompt respects concise prompt and includes structured schema fields
   const shortPrompt = buildParagraphAuditUserPrompt({

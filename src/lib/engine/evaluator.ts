@@ -2663,7 +2663,14 @@ function findFreshAppDetails(foundWords: string[], credited: Set<string>): strin
 export async function evaluateStudentEssay(
   input: EvaluatorInput
 ): Promise<EvaluationResult> {
-  const { marks, rubric, studentAnswer, webllmEngine, deterministicRules, modelAnswer } = input;
+  const { marks, studentAnswer, webllmEngine, deterministicRules, modelAnswer } = input;
+  // Cambridge 0264 2-mark questions assess PURE KNOWLEDGE (AO1) only.
+  // Force the breakdown to K:0-2 with zero Application/Analysis/Evaluation, even if a
+  // caller passes a rubric that incorrectly advertises AO2/AO3/AO4 marks.
+  const rubric =
+    marks <= 2
+      ? { ...input.rubric, ao1Max: 2, ao2Max: 0, ao3Max: 0, ao4Max: 0 }
+      : input.rubric;
   const answer = studentAnswer.trim();
   const lowerAnswer = answer.toLowerCase();
   const wordCount = answer ? answer.split(/\s+/).length : 0;
@@ -5022,9 +5029,12 @@ export async function evaluatePaper2Answer(
           ao2Score = Math.max(0, totalScore - ao1Score);
         }
       }
-      levelBand = "Level 1 (1–4 marks)";
-      bandTitle = "Limited / Descriptive";
-      levelDescription = "Generic statements with weak or missing isolated Case Application and Analysis.";
+      levelBand = totalScore === 0 ? "Level 0 (0 marks)" : "Level 1 (1–4 marks)";
+      bandTitle = totalScore === 0 ? "No Creditable Response" : "Limited / Descriptive";
+      levelDescription =
+        totalScore === 0
+          ? "No creditable response."
+          : "Limited knowledge & understanding in context; limited discussion with little/no explanation and a simple judgement with limited justification.";
       const missing: string[] = [];
       if (ao2Score === 0) missing.push("apply concrete case facts/figures inside each paragraph (AO2)");
       if (ao3Score < 2) missing.push("develop 'because -> therefore' causal chains inside each option paragraph (AO3)");
@@ -5068,10 +5078,10 @@ export async function evaluatePaper2Answer(
       levelBand = "Level 2 (5–8 marks)";
       bandTitle = "Developed Analysis in Context";
       levelDescription = concIsDuplicateOfOptions
-        ? "Conclusion repeated earlier points instead of weighing trade-offs in context; capped at Level 2."
+        ? "Good knowledge & understanding in context + detailed discussion of at least one option + judgement with some justification, but the conclusion repeated earlier points instead of weighing trade-offs."
         : !hasAllThreeCompleteOptions
-        ? "Some option paragraphs have K + App + An, but not all 3 options contain isolated Case Application and detailed Analysis."
-        : "Developed causal analysis applied to context, but missing Level 3 supported contextual evaluation.";
+        ? "Good knowledge & understanding in context + detailed discussion of at least one option + judgement with some justification, but not all options contain isolated Case Application and detailed Analysis."
+        : "Good knowledge & understanding in context + detailed discussion of at least one option + judgement with some justification/evaluation.";
       const missing: string[] = [];
       if (!hasAllThreeCompleteOptions) missing.push("ensure ALL 3 option paragraphs contain K + App + detailed An");
       if (ao2Score < 2) missing.push("apply distinct case details inside each paragraph (AO2 >= 2/3)");
@@ -5089,12 +5099,22 @@ export async function evaluatePaper2Answer(
       bandTitle = "Supported Evaluation & Recommendation";
       levelDescription =
         ao4Score === 3
-          ? "All 3 option paragraphs have K + App + detailed An, plus a Conclusion weighing trade-offs and mitigation in case context."
-          : "All 3 option paragraphs have K + App + detailed An, plus a justified Conclusion comparing options in context.";
+          ? "Excellent knowledge & understanding in context + detailed discussion of both options + a well-justified recommendation, including why the alternative was rejected and how drawbacks are managed."
+          : "Excellent knowledge & understanding in context + detailed discussion of both options + a well-justified recommendation explaining why the alternative was rejected.";
       requirementToLevel3 =
         totalScore < 12
           ? "To reach 12/12: Ensure 3/3 AO2, 4/4 two-sided AO3 across all 3 options, and 3/3 AO4 weighing trade-offs/mitigation in context."
           : "Full Level 3 Cambridge 0264 standard achieved.";
+    }
+
+    // Keep the conclusion paragraph audit numerically synced with the final Level-gated AO4
+    // score so the UI never shows AO4: 0/3 in the summary while claiming Eval: 1/3 below.
+    if (markValue === 12) {
+      const conclusionAudit = auditedParagraphs.find((p) => p.role === "conclusion");
+      if (conclusionAudit) {
+        conclusionAudit.eval_score = ao4Score;
+        conclusionAudit.subtotal = ao4Score;
+      }
     }
 
     const levelNumberMatch = levelBand.match(/Level\s+(\d)/);

@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { Analytics } from '@vercel/analytics/react';
 import { Header } from "./components/Header";
 import { PracticeStudio } from "./components/PracticeStudio";
 import { Paper2PracticeView } from "./components/Paper2PracticeView";
@@ -427,6 +428,9 @@ export default function App() {
           </a>
         </p>
       </footer>
+      
+      {/* Vercel Web Analytics */}
+      <Analytics />
     </div>
   );
 }

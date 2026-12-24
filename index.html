@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en" class="h-full antialiased scroll-smooth">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>EcBiz | Interactive Lessons</title>
+    <meta
+      name="description"
+      content="EcBiz platform featuring 24 Interactive Lessons with hidden-term hints and confidence tracking, Sections 1-6 Topical Practice, 100-Case Paper 2 Simulator with Appendices 1-3, and local in-browser Qwen 3.5 0.8B level assessment engine."
+    />
+    <meta property="og:title" content="EcBiz | Interactive Lessons" />
+    <meta
+      property="og:description"
+      content="EcBiz platform featuring 24 Interactive Lessons with hidden-term hints and confidence tracking, Sections 1-6 Topical Practice, 100-Case Paper 2 Simulator with Appendices 1-3, and local in-browser Qwen 3.5 0.8B level assessment engine."
+    />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="anonymous" />
+    <link
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:ital,wght@0,400;0,500;0,600;1,400&family=Plus+Jakarta+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400;1,600&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;0,8..60,700;1,8..60,400;1,600&display=swap"
+      rel="stylesheet"
+    />
+    <script>
+      (function () {
+        try {
+          var cookies = document.cookie.split(";");
+          var theme = null;
+          for (var i = 0; i < cookies.length; i++) {
+            var c = cookies[i].trim();
+            if (c.indexOf("ecbiz_theme=") === 0) {
+              theme = decodeURIComponent(c.substring("ecbiz_theme=".length));
+              break;
+            }
+          }
+          if (!theme) {
+            theme = localStorage.getItem("ecbiz_theme");
+          }
+          if (theme === "dark") {
+            document.documentElement.classList.add("dark");
+            document.documentElement.style.colorScheme = "dark";
+          }
+        } catch (e) {}
+      })();
+    </script>
+  </head>
+  <body class="min-h-full flex flex-col bg-[#FAF9F6] dark:bg-black text-[#1C1917] dark:text-white selection:bg-[#E2E8F0] selection:text-[#0F172A] transition-colors">
+    <div id="root" class="min-h-full flex flex-col"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

@@ -8,12 +8,14 @@ import { SYLLABUS_SECTIONS } from "../lib/data/syllabus-topics";
 interface SectionsViewProps {
   onSelectTopicForPractice: (sectionCode: string, topicCode: string) => void;
   onReturnToPractice: () => void;
+  onOpenCompare?: (sectionCode: string) => void;
   initialSectionCode?: string;
 }
 
 export function SectionsView({
   onSelectTopicForPractice,
   onReturnToPractice,
+  onOpenCompare,
   initialSectionCode = "1",
 }: SectionsViewProps) {
   const [activeSectionCode, setActiveSectionCode] = useState<string>(initialSectionCode);
@@ -36,9 +38,9 @@ export function SectionsView({
   }
 
   return (
-    <div className="max-w-6xl mx-auto px-6 py-10 transition-colors">
+    <div className="study-page">
       {/* Top Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
+      <div className="study-page-heading">
         <div>
           <div className="flex items-center gap-2 mb-1">
             <span className="w-2 h-2 rounded-full bg-[#0F2042] dark:bg-[#38BDF8]" />
@@ -46,10 +48,10 @@ export function SectionsView({
               Cambridge 0264 / 0450 Syllabus Directory
             </span>
           </div>
-          <h1 className="font-academic-serif text-3xl font-bold text-[#0F2042] dark:text-white">
+          <h1 className="study-title">
             Sections & Chapters Breakdown
           </h1>
-          <p className="text-sm text-[#57534E] dark:text-neutral-400 mt-0.5">
+          <p className="study-description">
             Access official consolidation documents, core chapter concepts, and targeted practice questions.
           </p>
         </div>
@@ -87,6 +89,7 @@ export function SectionsView({
             onSelectSection={setActiveSectionCode}
             onSelectTopic={(topicCode) => onSelectTopicForPractice(activeSectionCode, topicCode)}
             onOpenOnePageSheet={openSheet}
+            onOpenCompare={onOpenCompare}
           />
         </div>
       ) : (
@@ -99,6 +102,7 @@ export function SectionsView({
               onSelectSection={setActiveSectionCode}
               onSelectTopic={(topicCode) => onSelectTopicForPractice(sec.code, topicCode)}
               onOpenOnePageSheet={openSheet}
+              onOpenCompare={onOpenCompare}
             />
           ))}
         </div>

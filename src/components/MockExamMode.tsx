@@ -716,20 +716,15 @@ export function MockExamMode({ onExit }: MockExamModeProps) {
           </div>
         </header>
 
-        <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-8 sm:py-10">
-          <div className="mb-7">
-            <p className="text-xs font-mono font-semibold uppercase tracking-wider text-[#8B1E1E] dark:text-[#F87171] mb-1">
-              Cambridge 0264 · Test Builder
-            </p>
-            <h1 className="font-academic-serif text-3xl font-bold text-[#0F2042] dark:text-white">
-              Choose your mock exam
-            </h1>
-            <p className="mt-2 text-sm text-[#57534E] dark:text-neutral-400 max-w-3xl">
-              Pick a paper below. The countdown starts the moment you begin,
-              and every mock includes the full case study and all relevant
-              appendices you need to apply your answers.
-            </p>
-          </div>
+        <main className="study-page">
+          <header className="study-hero">
+            <div className="study-hero-content">
+              <p className="study-hero-kicker">Cambridge IGCSE Business Studies · 0264 / 0450</p>
+              <h1 className="study-title">Choose your <span>mock exam</span></h1>
+              <p className="study-description">The countdown starts when you choose a paper. Each mock includes its case study and relevant appendices.</p>
+            </div>
+            <div className="study-hero-image" aria-hidden="true" />
+          </header>
 
           <div className="grid md:grid-cols-3 gap-4">
             {EXAM_CONFIGS.map((config) => {
@@ -739,7 +734,7 @@ export function MockExamMode({ onExit }: MockExamModeProps) {
                   key={config.id}
                   type="button"
                   onClick={() => startExam(config.id)}
-                  className={`text-left rounded-2xl border-2 ${accent.border} bg-white dark:bg-neutral-900 p-5 flex flex-col transition-all hover:shadow-lg hover:-translate-y-0.5 cursor-pointer group`}
+                  className={`study-mock-card text-left border ${accent.border} bg-white dark:bg-neutral-900 flex flex-col transition-all hover:shadow-lg hover:-translate-y-0.5 cursor-pointer group`}
                 >
                   <div className="flex items-center justify-between gap-2 mb-3">
                     <span
@@ -758,7 +753,7 @@ export function MockExamMode({ onExit }: MockExamModeProps) {
                     <FileText className="w-4 h-4" />
                   </div>
 
-                  <h2 className="font-academic-serif text-lg font-bold text-[#0F2042] dark:text-white">
+                  <h2 className="study-panel-title text-[#0F2042] dark:text-white">
                     {config.title}
                   </h2>
                   <div className="mt-1 text-xs font-mono font-bold text-[#57534E] dark:text-neutral-400">

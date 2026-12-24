@@ -10,6 +10,7 @@ import { DailyQuickQuiz } from "./components/DailyQuickQuiz";
 import { SectionsView } from "./components/SectionsView";
 import { SyllabusRevisionChecklist } from "./components/SyllabusRevisionChecklist";
 import { CompareNotesView } from "./components/CompareNotesView";
+import { InteractiveLessonsView } from "./components/InteractiveLessonsView";
 import { BossBattleArena } from "./components/BossBattleArena";
 import { AvatarCustomizerModal } from "./components/AvatarCustomizerModal";
 import { AchievementsModal } from "./components/AchievementsModal";
@@ -20,13 +21,24 @@ import {
   loadBookmarkedQuestionIds,
   loadMasteredTerms,
   loadSubmissions,
-  loadTheme,
   saveBookmarkedQuestionIds,
   saveMasteredTerms,
   saveSubmissions,
-  saveTheme,
 } from "./lib/cookies";
+import {
+  getTheme,
+  isThemeUsable,
+  loadThemeId,
+  saveThemeId,
+  type ThemeId,
+} from "./lib/themes";
 import { StudentSubmissionRecord } from "./lib/types";
+import {
+  QWEN_MODELS,
+  getQwenStatusSnapshot,
+  subscribeQwenStatus,
+  type WebLLMStatus,
+} from "./lib/engine/webllm";
 
 export type BusinessTab =
   | "practice"
@@ -38,17 +50,27 @@ export type BusinessTab =
   | "archive"
   | "progress"
   | "boss-battle"
-  | "compare";
+  | "compare"
+  | "lessons";
 
 export default function App() {
-  const [theme, setTheme] = useState<"light" | "dark">(() => {
+  const [theme, setTheme] = useState<ThemeId>(() => {
     if (typeof window !== "undefined") {
-      return loadTheme();
+      const saved = loadThemeId();
+      return isThemeUsable(saved) ? saved : "daylight";
     }
-    return "light";
+    return "daylight";
   });
 
-  // Business Tab state: "practice" | "paper2" | "quick-quiz" | "sections" | "checklist" | "glossary" | "archive" | "progress" | "boss-battle"
+  const [qwenStatus, setQwenStatus] = useState<WebLLMStatus>(() => getQwenStatusSnapshot());
+
+  useEffect(() => {
+    return subscribeQwenStatus((status) => {
+      setQwenStatus(status);
+    });
+  }, []);
+
+  // Business Tab state: "practice" | "paper2" | "quick-quiz" | "sections" | "checklist" | "glossary" | "archive" | "progress" | "boss-battle" | "compare" | "lessons"
   const [businessTab, setBusinessTab] = useState<BusinessTab>(() => {
     if (typeof window !== "undefined") {
       const saved = localStorage.getItem("ecbiz_business_tab");
@@ -65,6 +87,7 @@ export default function App() {
           "progress",
           "boss-battle",
           "compare",
+          "lessons",
         ].includes(saved)
       ) {
         return saved as BusinessTab;
@@ -123,16 +146,12 @@ export default function App() {
 
   // Synchronize documentElement, body, and storage with theme
   useEffect(() => {
-    if (theme === "dark") {
-      document.documentElement.classList.add("dark");
-      document.body.classList.add("dark");
-      document.documentElement.style.colorScheme = "dark";
-    } else {
-      document.documentElement.classList.remove("dark");
-      document.body.classList.remove("dark");
-      document.documentElement.style.colorScheme = "light";
-    }
-    saveTheme(theme);
+    const active = getTheme(theme);
+    document.documentElement.classList.toggle("dark", active.dark);
+    document.body.classList.toggle("dark", active.dark);
+    document.documentElement.style.colorScheme = active.dark ? "dark" : "light";
+    document.documentElement.setAttribute("data-theme", theme);
+    saveThemeId(theme);
   }, [theme]);
 
   // Load records from cookies/storage on mount and handle URL routing params
@@ -147,6 +166,8 @@ export default function App() {
         const openParam = params.get("open") || params.get("tab");
         if (openParam === "paper2") {
           setBusinessTab("paper2");
+        } else if (openParam === "lessons") {
+          setBusinessTab("lessons");
         } else if (openParam === "practice") {
           setBusinessTab("practice");
         } else if (openParam === "glossary") {
@@ -179,9 +200,9 @@ export default function App() {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [showAvatarCustomizerModal, showAchievementsModal, isStudySpaceExpanded]);
 
-  const handleToggleTheme = () => {
-    setTheme((prev) => (prev === "light" ? "dark" : "light"));
-  };
+  // Keep the wrapper in sync with the active theme's dark flag so Tailwind
+  // dark: variants work even on the root container.
+  const themeIsDark = getTheme(theme).dark;
 
   const handleSelectBusinessSection = (sectionCode: string, topicCode?: string) => {
     setSelectedPracticeSection(sectionCode);
@@ -242,8 +263,8 @@ export default function App() {
 
   return (
     <div
-      className={`min-h-screen flex flex-col justify-between bg-[#FAF9F6] dark:bg-black text-[#1C1917] dark:text-white transition-colors ${
-        theme === "dark" ? "dark" : ""
+      className={`min-h-screen flex flex-col justify-between bg-[var(--paper,#f6f4ed)] dark:bg-[#0d1613] text-[var(--ink,#192e28)] dark:text-white transition-colors ${
+        themeIsDark ? "dark" : ""
       }`}
     >
       <div>
@@ -252,7 +273,7 @@ export default function App() {
           activeTab={businessTab}
           setActiveTab={(tab) => setBusinessTab(tab)}
           theme={theme}
-          onToggleTheme={handleToggleTheme}
+          onSelectTheme={(id) => setTheme(id)}
           submissionCount={submissions.length}
           onOpenStudySpace={handleOpenStudySpace}
           onOpenAvatarCustomizer={() => setShowAvatarCustomizerModal(true)}
@@ -287,6 +308,19 @@ export default function App() {
             <Paper2PracticeView onOpenStudySpace={handleOpenStudySpace} />
           )}
 
+          {/* TAB: Interactive Lessons (24 guided concept + practice cards) */}
+          {businessTab === "lessons" && (
+            <InteractiveLessonsView
+              onOpenPractice={(sectionCode) => {
+                setSelectedPracticeSection(sectionCode);
+                setSelectedPracticeTopic(undefined);
+                setPracticeMode("paper1_database");
+                setBusinessTab("practice");
+              }}
+              onOpenChecklist={() => setBusinessTab("checklist")}
+            />
+          )}
+
           {/* TAB 3: Sections & Chapters Breakdown (Sections 1-6) */}
           {businessTab === "sections" && (
             <SectionsView
@@ -297,57 +331,33 @@ export default function App() {
                 setBusinessTab("practice");
               }}
               onReturnToPractice={() => setBusinessTab("practice")}
+              onOpenCompare={(sectionCode) => {
+                setCompareSection(sectionCode);
+                setBusinessTab("compare");
+              }}
             />
           )}
 
           {/* TAB 4: Daily Quick Quiz */}
           {businessTab === "quick-quiz" && (
-            <div className="max-w-4xl mx-auto px-6 py-10 transition-colors">
-              <div className="mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div>
-                  <div className="text-xs font-mono font-semibold text-[#8B1E1E] dark:text-[#F87171] uppercase tracking-wider mb-1 flex items-center gap-1.5">
-                    <span className="w-2 h-2 rounded-full bg-[#8B1E1E] dark:bg-[#EF4444]"></span>
-                    Cambridge 0264 Active Recall
-                  </div>
-                  <h1 className="font-academic-serif text-3xl font-bold text-[#0F2042] dark:text-white">
-                    EcBiz Quick Quiz
-                  </h1>
-                  <p className="text-sm text-[#57534E] dark:text-neutral-400">
-                    Master essential definitions with randomized active recall drills.
-                  </p>
-                </div>
-                <div className="flex items-center gap-2.5">
-                  <button
-                    onClick={() => setBusinessTab("glossary")}
-                    className="px-3.5 py-2 bg-white dark:bg-neutral-900 border border-[#D6D3D1] dark:border-neutral-700 hover:bg-[#F5F5F4] dark:hover:bg-neutral-800 text-xs font-semibold rounded-lg text-[#0F2042] dark:text-[#38BDF8] transition-colors"
-                  >
-                    0264 Flashcards 🎴
-                  </button>
-                  <button
-                    onClick={() => setBusinessTab("practice")}
-                    className="px-3.5 py-2 bg-[#0F2042] hover:bg-[#1E3A8A] dark:bg-[#38BDF8] dark:hover:bg-[#0284C7] text-white dark:text-[#0F172A] text-xs font-semibold rounded-lg transition-colors"
-                  >
-                    Practice Studio →
-                  </button>
-                </div>
-              </div>
-
-              <DailyQuickQuiz
-                onOpenFullGlossary={() => setBusinessTab("glossary")}
-                onOpenStudySpace={handleOpenStudySpace}
-              />
-            </div>
+            <DailyQuickQuiz
+              onOpenFullGlossary={() => setBusinessTab("glossary")}
+              onOpenStudySpace={handleOpenStudySpace}
+              onOpenPractice={() => setBusinessTab("practice")}
+            />
           )}
 
           {/* TAB 5: 0264 Syllabus Revision Checklist */}
           {businessTab === "checklist" && (
-            <SyllabusRevisionChecklist
-              onSelectTopicForPractice={(_subj, secCode, topCode) => {
-                setSelectedPracticeSection(secCode);
-                setSelectedPracticeTopic(topCode);
-                setBusinessTab("practice");
-              }}
-            />
+            <div className="study-page">
+              <SyllabusRevisionChecklist
+                onSelectTopicForPractice={(_subj, secCode, topCode) => {
+                  setSelectedPracticeSection(secCode);
+                  setSelectedPracticeTopic(topCode);
+                  setBusinessTab("practice");
+                }}
+              />
+            </div>
           )}
 
           {/* TAB 6: Key Terms & Glossary */}
@@ -410,8 +420,13 @@ export default function App() {
       </div>
 
       {/* Footer */}
-      <footer className="border-t border-[#E7E5E4] dark:border-neutral-800 bg-[#FAF9F6] dark:bg-black py-4 px-6 text-center text-xs text-[#78716C] dark:text-neutral-500">
-        <p>EcBiz • Powered by Local in-Browser Qwen 3.5 0.8B AI</p>
+      <footer className="border-t border-[var(--line,#d4d9cf)] dark:border-neutral-800 bg-[var(--paper,#f6f4ed)] dark:bg-[#0d1613] py-4 px-6 text-center text-xs text-[var(--muted,#4b5c54)] dark:text-neutral-400">
+        <p>
+          EcBiz • Powered by Local in-Browser {QWEN_MODELS[qwenStatus.activeTier].footerLabel} •{" "}
+          <a href="/dashboard" className="font-semibold underline hover:text-[#8B1E1E]">
+            Student Dashboard
+          </a>
+        </p>
       </footer>
       
       {/* Vercel Web Analytics */}
